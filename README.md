@@ -13,7 +13,7 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `plan/nakupny-zoznam.csv` | Nákup na trup, pôvodná a úsporná verzia (kópia z 22. 12. 2026) |
 | `model/cln-padla.obj` | Čln s pádlami |
 | `model/cln-plachta.obj` | Čln s postavenou plachtou |
-| `model/cln-strecha.obj` | Čln s plachtou ako strechou |
+| `model/cln-strecha.obj` | Čln s plachtou ako strechou a sieťkou proti komárom (objekt `sietka`) |
 | `model/cln-data.json` | Hmotnosti, rozmery, stabilita a limity vetra |
 | `hra/index.html` | **Tu sa to spúšťa.** Simulátor, či loď vydrží: skutočných 10 km Váhu v mierke 1 : 1, päť druhov podmienok, pádla, motor, plachta a strecha. Otvor dvojklikom, internet netreba. |
 | `hra/vyprava/` | Zdroj 3D člna, posádky, zvuku a etáp |

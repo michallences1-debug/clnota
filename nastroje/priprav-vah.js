@@ -219,7 +219,7 @@ function inside(p, R) {
   const G = JSON.parse(fs.readFileSync(path.join(root, 'plan', 'cln.html'), 'utf8').match(/const G=(\{.*?\});\n/s)[1]);
   const lid = [...G.S.filter((p, i) => i % 3 === 0 || i === G.S.length - 1).map(p => p.map(v => v / 1000))];
   const js = { ...data, vysky: zlib.deflateSync(Buffer.from(cm.buffer), { level: 9 }).toString('base64'),
-    cln: { obj: fs.readFileSync(path.join(root, 'model', 'cln-padla.obj'), 'utf8'), mtl: fs.readFileSync(path.join(root, 'model', 'cln.mtl'), 'utf8'), okraj: lid, tvar: { C: G.C, S: G.S } } };
+    cln: { obj: fs.readFileSync(path.join(root, 'model', 'cln-padla.obj'), 'utf8'), mtl: fs.readFileSync(path.join(root, 'model', 'cln.mtl'), 'utf8'), siet: fs.readFileSync(path.join(root, 'model', 'cln-strecha.obj'), 'utf8'), okraj: lid, tvar: { C: G.C, S: G.S } } };
   fs.writeFileSync(path.join(game, 'data.js'), '// Vytvoril nastroje/priprav-vah.js. ' + data.zdroj + '\nwindow.VAH=' + JSON.stringify(js) + ';\n');
 
   const widths = axis.filter((_, i) => i % 20 === 10).map((p, i) => { const k = i * 20 + 10, a = axis[k - 1], b = axis[k + 1], l = dist(a, b), n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; let w = 0; for (const s of [1, -1]) for (let t = 0; t < 250; t += 2) { if (!at([p[0] + n[0] * t * s, p[1] + n[1] * t * s], wet)) break; w += 2; } return w; });

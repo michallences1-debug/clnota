@@ -39,14 +39,33 @@ function bar(a, b, w) { // hrubá čiara z plánu ako hranol
 function build(mode) {
   const groups = new Map();
   for (const o of scene(mode)) {
-    if (o.r || o.net || PEOPLE.includes(o.f)) continue; // bez posádky a siete
+    if (o.r || o.net || PEOPLE.includes(o.f)) continue; // bez posádky, sieť pridáva siet()
     const color = o.f === 'WATER' ? '#f3f1ea' : o.f;
     if (!NAMES[color]) throw new Error('Neznáma farba ' + color);
     const faces = o.w ? o.p.slice(1).flatMap((p, i) => bar(o.p[i], p, o.w)) : [o.p];
     if (!groups.has(color)) groups.set(color, []);
     groups.get(color).push(...faces);
   }
+  if (mode === 'tabor') groups.set('SIET', siet());
   return groups;
+}
+
+// Sieť proti komárom okolo strechy: boky, zadok a predok po prednú palubu.
+// Horný okraj visí na strešnej plachte, dolný je na okraji člna, takže nikde neostáva medzera.
+function siet() {
+  const S = G.S, at = (x, i) => { for (let k = 1; k < S.length; k++) if (x <= S[k][0]) { const a = S[k - 1], b = S[k]; return a[i] + (b[i] - a[i]) * (x - a[0]) / (b[0] - a[0]); } return S[S.length - 1][i]; };
+  const obluk = y => 1000 + 470 * (1 - (y / 760) ** 2), koniec = y => 3320 - 200 * Math.abs(y) / 760, F = [], N = 10, P = 3700;
+  const hore = (x, e) => [x, e * 760, 1000], dole = (x, e) => [x, e * at(x, 1), at(x, 2)];
+  for (const e of [1, -1]) {
+    for (let i = 0; i < N; i++) { const a = 20 + 3100 * i / N, b = 20 + 3100 * (i + 1) / N; F.push([hore(a, e), hore(b, e), dole(b, e), dole(a, e)]); }
+    for (let i = 0; i < 4; i++) { const a = 3120 + (P - 3120) * i / 4, b = 3120 + (P - 3120) * (i + 1) / 4; F.push([hore(3120, e), dole(b, e), dole(a, e)]); }
+  }
+  for (let i = 0; i < N; i++) {
+    const a = -760 + 1520 * i / N, b = -760 + 1520 * (i + 1) / N;
+    F.push([[20, a, obluk(a)], [20, b, obluk(b)], [20, b * at(20, 1) / 760, at(20, 2)], [20, a * at(20, 1) / 760, at(20, 2)]]);
+    F.push([[koniec(a), a, obluk(a)], [koniec(b), b, obluk(b)], [P, b * at(P, 1) / 760, at(P, 2)], [P, a * at(P, 1) / 760, at(P, 2)]]);
+  }
+  return F;
 }
 
 function write(name, groups) {
@@ -54,7 +73,7 @@ function write(name, groups) {
   const V = [], F = [];
   let tris = 0;
   for (const [color, faces] of groups) {
-    F.push('o ' + NAMES[color], 'usemtl ' + NAMES[color]);
+    const meno = color === 'SIET' ? 'sietka' : NAMES[color]; F.push('o ' + meno, 'usemtl ' + meno);
     for (const f of faces) {
       const ids = f.map(p => { const k = conv(p).join(' '); if (!idx.has(k)) { idx.set(k, idx.size + 1); V.push('v ' + k); } return idx.get(k); })
         .filter((v, i, a) => v !== a[(i + 1) % a.length]);
@@ -73,7 +92,7 @@ write('cln-strecha', build('tabor'));
 fs.writeFileSync(path.join(out, 'cln.mtl'), Object.entries(NAMES).map(([c, n]) => {
   const h = c.length === 4 ? '#' + [...c.slice(1)].map(x => x + x).join('') : c;
   return `newmtl ${n}\nKd ${[1, 3, 5].map(i => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ')}\n`;
-}).join('\n'));
+}).join('\n') + '\nnewmtl sietka\nKd 0.820 0.850 0.820\nd 0.25\n');
 
 const data = {
   jednotky: 'metre, kilogramy, stupne',

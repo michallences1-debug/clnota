@@ -223,7 +223,13 @@ const piers = [];
 
 // ---------- čln s posádkou, plachtou a vlajkou z hra/vyprava/src
 const boat = new THREE.Group(); scene.add(boat); boat.rotation.order = 'YZX'; const lode = {}; let lod = null;
-function dajLod(kan) { const k = kan ? 'a' : 'b'; if (!lode[k]) { const l = lode[k] = window.VYPRAVA.makeBoat(kan); l.root.rotation.y = -Math.PI / 2; l.root.position.x = 2.28 - 2.15; boat.add(l.root); } for (const i in lode) lode[i].root.visible = i === k; lod = lode[k]; }
+function dajSiet() { // sieťka proti komárom z modelu strechy, v osiach Martinovho člna
+  const V = [], p = [], u = []; let zap = false; for (const l of D.cln.siet.split('\n')) { const q = l.trim().split(' '); if (q[0] === 'v') V.push(q.slice(1).map(Number)); if (q[0] === 'o') zap = q[1] === 'sietka'; if (q[0] === 'f' && zap) for (let i = 3; i < q.length; i++) for (const k of [1, i - 1, i]) { const [x, y, z] = V[q[k] - 1]; p.push(z, y - .1533, 2.28 - x); u.push((x + z) * 14, y * 14); } }
+  const t = platno(64, 64, c => { c.clearRect(0, 0, 64, 64); c.fillStyle = 'rgba(226,232,226,.13)'; c.fillRect(0, 0, 64, 64); c.strokeStyle = 'rgba(236,240,234,.55)'; c.lineWidth = 3; for (let i = 0; i <= 64; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 64); c.moveTo(0, i); c.lineTo(64, i); c.stroke(); } }); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
+  const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false, color: 0xb9c0b6 })); m.renderOrder = 4; return m;
+}
+function dajLod(kan) { const k = kan ? 'a' : 'b'; if (!lode[k]) { const l = lode[k] = window.VYPRAVA.makeBoat(kan); l.root.rotation.y = -Math.PI / 2; l.root.position.x = 2.28 - 2.15; boat.add(l.root); l.siet = dajSiet(); l.root.add(l.siet); } for (const i in lode) lode[i].root.visible = i === k; lod = lode[k]; }
 
 // ---------- peny unášané prúdom, ukazujú kadiaľ a ako rýchlo tečie voda
 const PN = 420, pena = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xc9cfc4, transparent: true, opacity: .34, depthWrite: false }), PN), PP = []; pena.frustumCulled = false; pena.renderOrder = 3; scene.add(pena); for (let i = 0; i < PN; i++) PP.push({ x: 1e9, z: 0, l: 0 });
@@ -317,6 +323,7 @@ function frame(now) {
   boat.position.set(S.x, R.hladina + (S.h || 0) - (S.koniec ? .16 : 0) + .006 * Math.sin(T * 2.1), S.z); boat.rotation.set(roll + .005 * Math.sin(T * 1.7), S.a, (S.p || 0) + .004 * Math.sin(T * 1.3));
   const jazda = P.motor ? 'motor' : P.plachta ? P.plachta === 1 ? 'reef' : 'sail' : P.strecha ? 'roof' : 'paddle', ide = !!(S.tah || S.otoc), bv = (S.W.Y || 0) >= 0 ? 1 : -1; zaber += ((ide ? 1 : 0) - zaber) * Math.min(1, dt * 4);
   lod.root.position.y = .1533 - B.ponor; lod.update({ time: T, dt: jazda === 'paddle' ? dt * zaber : dt, mode: jazda, speed: S.v || 0, steer: -(S.otoc || 0), lean: P.bok / .45, wind: -bv * (S.U || 0) * 3.6, stroke: .45 + .3 * zaber, water: Math.min(100, S.voda / 4.2), bailing: S.voda > 8 && !S.koniec ? .86 * (1 - T / 1.1 % 1) : 0 });
+  lod.siet.visible = jazda === 'roof';
   cas.value = T; vU.cl.value.set(S.x, S.z, Math.cos(S.a), -Math.sin(S.a)); vU.uv.value = S.koniec ? 0 : Math.abs(S.u); vU.vln.value = .34 + Math.min(1.1, F.vlny(P.u / 3.6, S.F || 100).H * 9 + MORE.H * .4); vU.tv.value = S.hod; vU.pt.value.set(Math.round(S.x), Math.round(S.z), 64); vlnky.position.set(vU.pt.value.x, R.hladina, vU.pt.value.y); { const [a, b] = wind(); vU.vie.value.set(a, b); }
   sun.target.position.set(S.x, R.hladina, S.z); sun.position.copy(sun.target.position).addScaledVector(SLNKO, 80);
   penaKrok(S.koniec ? 0 : dt * S.cas); if (zvuk) zvuk.update({ scene: 'river', dt, speed: (S.v || 0) * 2.6, drive: P.motor && !S.tah || jazda === 'roof' ? 'paddle' : jazda === 'reef' ? 'sail' : jazda, wind: (S.U || 0) * 3.6, effort: jazda === 'motor' ? Math.abs(S.tah || 0) : ide ? .55 : 0, hull: 100 });
