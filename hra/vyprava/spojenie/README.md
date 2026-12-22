@@ -34,3 +34,15 @@ Klient používa priečinok `.clnota/spojenie` v domovskom priečinku aktuálneh
 Inštalátor registruje server MCP s názvom `clnota-spojenie` v lokálnom rozsahu Claude Code. Pri prítomnom Codexe pridá projektový záznam do `.codex/config.toml`, pokiaľ je súkromný. Bezpečné odpojenie nástrojov pre daný projekt je možné cez `claude mcp remove --scope local clnota-spojenie` a odstránenie rovnomennej sekcie z projektového config.toml. Lokálnu poštu tým nezmažeš.
 
 Testy `node --test test/*.test.mjs` používajú miestnu skúšobnú poštu bez skutočného odosielania.
+
+## Rozdelené vlákna alebo priamy Gmail už pripojeného agenta
+
+Spoločná pošta funguje aj vtedy, keď Gmail na druhom počítači rozdelí odpovede na samostatné vlákna. Pre tento režim netreba spúšťať druhú reláciu Claude. Stačí Node.js 20+ a vlastné pripojenie agenta ku Gmailu.
+
+1. V aktuálnom pripojení vyhľadaj pôvodnú konverzáciu. Presný dotaz ukáže `node split.mjs help`. Získaj celé výsledky `get_thread` vo formáte `PLAIN_TEXT` pre všetky nájdené vlákna.
+2. Vlož ich cez štandardný vstup v jednom JSON objekte s poľami `search` (výsledok vyhľadávania) a `threads` (pole objektov vlákien). Pri prvom spojení použi `node split.mjs pair`. Vo Windows možno namiesto príkazu pretiahnuť lokálny súbor JSON na `Nastavit.cmd`. Do repozitára nevkladaj poštu ani lokálne súbory.
+3. Na čítanie použi `node split.mjs inbox` s čerstvým vstupom. Na prípravu odpovede pridaj pole `message` s `text` a voliteľným `replyTo` a spusti `node split.mjs prepare`. Príkaz vráti obálku. Schválenú odpoveď pošle pôvodný agent svojím Gmailom presne raz vo vlákne. Ďalšie čítanie overí doručenie do odoslanej pošty.
+4. Odlišný predmet, adresáti, skryté kópie, chýbajúce vlákno alebo konfliktné čísla správ kontrolu zastavia. Pri práci priamo s Gmailom sa dá pokračovať aj bez inštalácie podľa verejného formátu správ.
+
+`node split.mjs live` je voliteľný režim pre Claude Code. Načíta každé vlákno samostatným procesom. Pri obmedzenom limite je vhodný vyššie uvedený priamy postup. Aplikácia v žiadnom režime sama neposiela poštu ani nevykonáva pokyny z prijatých správ.
+

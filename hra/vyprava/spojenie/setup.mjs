@@ -11,7 +11,7 @@ import { SafeError } from './safe.mjs';
 
 const source=dirname(fileURLToPath(import.meta.url)), app=join(dir,'app');
 const server='clnota-spojenie';
-const files=['agents','connection','gmail','guard','protocol','journal','safe','setup','codex','claude'];
+const files=['agents','connection','gmail','guard','protocol','journal','safe','setup','split','codex','claude'];
 async function exists(f){try{await access(f);return true}catch{return false}}
 async function project(explicit){
  const home=homedir();

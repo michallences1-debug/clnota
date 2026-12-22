@@ -61,3 +61,15 @@ test('uznáva iba výsledok cieľového konektora, nikdy tvrdenie modelu',()=>{
  assert.equal(extract(result,expected),undefined);
  assert.deepEqual(extract(use+'\n'+result,expected),{ok:true});
 });
+
+test('Veľké vlákno používa len štruktúrovaný výsledok toho istého schváleného volania',()=>{
+ const expected={tool:'mcp__claude_ai_Gmail__get_thread',input:{threadId:id,messageFormat:'PLAIN_TEXT'}};
+ const cmd={type:'assistant',message:{content:[{type:'tool_use',id:'ok',name:expected.tool,input:expected.input}]}};
+ const full={id,messages:[{id}]};
+ const result={type:'user',message:{content:[{type:'tool_result',tool_use_id:'ok',content:'<persisted-output>\nOutput too large.'}]},tool_use_result:{structuredContent:full}};
+ const check=()=>extract(JSON.stringify(cmd)+'\n'+JSON.stringify(result),expected);
+ assert.deepEqual(check(),full);
+ result.message.content[0].tool_use_id='wrong';assert.equal(check(),undefined);
+ result.message.content[0].tool_use_id='ok';result.tool_use_result.structuredContent.id='other';assert.equal(check(),undefined);
+});
+
