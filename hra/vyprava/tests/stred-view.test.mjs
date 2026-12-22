@@ -1,6 +1,7 @@
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
+import {win32} from 'node:path';
 import {build} from 'esbuild';
 import * as T from 'three';
 import {Sound} from '../src/audio.js';
@@ -8,6 +9,13 @@ import {paddleStroke} from '../src/paddle.js';
 
 // Exercise the real OBJ, rig and City camera on the CPU. Skip the unrelated
 // town scenery and geography imports. No WebGL, DOM, sockets or audio device.
+// win32.basename accepts both separators, even on a POSIX host.
+const cityModule=file=>win32.basename(file)==='city.js';
+test('Kamerový test odpojí scénu na Windows aj na macOS',()=>{
+  assert.equal(cityModule('C:\\hra\\src\\city.js'),true);
+  assert.equal(cityModule('/hra/src/city.js'),true);
+  assert.equal(cityModule('/hra/src/other-city.js'),false);
+});
 const bundle=await build({
   stdin:{contents:'export {makeBoat} from "./boat.js"; export {City} from "./city.js";',
     resolveDir:fileURLToPath(new URL('../src',import.meta.url))},
@@ -15,7 +23,7 @@ const bundle=await build({
   plugins:[{name:'camera-only',setup(es){
     es.onResolve({filter:/^three$/},()=>({path:import.meta.resolve('three'),external:true}));
     es.onResolve({filter:/^\./},({importer,path})=>{
-      if(importer.endsWith('/city.js')&&path!=='./crew.js'&&path!=='./route.js')
+      if(cityModule(importer)&&path!=='./crew.js'&&path!=='./route.js')
         return {path,namespace:'scenery'};
     });
     es.onLoad({filter:/.*/,namespace:'scenery'},()=>({contents:'module.exports={}'}));
