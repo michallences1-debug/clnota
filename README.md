@@ -22,6 +22,8 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `mapa/vah-sala.json` | Brehy, mosty, cesty, budovy, stromy a hrádze v metroch |
 | `mapa/vah-sala-vyska.png` | 16-bitová výšková mapa, 5 m na bod |
 | `nastroje/zabal.js` | Zabalí `hra/vyprava/` do hry, netreba npm ani server |
+| `plan/optimalizacia.md` | Čo na člne zmeniť a o koľko to pomôže |
+| `nastroje/optimalizuj.js` | Prejde kombinácie úprav člna a vyberie najlepšie |
 | `nastroje/skuska.js` | Rýchla skúška pred zlúčením zmien |
 | `nastroje/export-model.js` | Znova vytvorí `model/` z plánu |
 | `nastroje/priprav-vah.js` | Znova vytvorí `mapa/` a `hra/data.js` z OpenStreetMap |

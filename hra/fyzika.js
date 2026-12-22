@@ -33,7 +33,9 @@ function rieka(os, dno, krok = 25) {
 const vlny = (U, F) => U < .5 || F < 5 ? { H: 0, T: 1 } : { H: .0016 * Math.sqrt(g * F / (U * U)) * U * U / g, T: .2857 * Math.cbrt(g * F / (U * U)) * U / g };
 
 // ================= ČLN
-const DEF = { ludia: 3, naklad: 124, kanistre: true, plachta: 0, lano: 1, bok: 0, sirka: 0, vyska: 0, kanVon: 0, stoziar: 0, motor: false, voda: 0, vystuha: .02, strecha: false };
+const DEF = { ludia: 3, naklad: 124, kanistre: true, plachta: 0, lano: 1, bok: 0, sirka: 0, vyska: 0, kanVon: 0, stoziar: 0, motor: false, voda: 0, vystuha: .02, strecha: false, dnoHr: .009, nakladZ: .41, trupKg: null };
+// hmotnosť trupu podľa úprav: preglejka asi 550 kg/m3, smrek 450 kg/m3, epoxid a spoje 20 % navyše
+const vahaTrupu = n => n.trupKg ?? TRUP + 1.2 * (n.sirka * 4.3 * n.dnoHr * 550 + n.sirka * 2.2 * .009 * 550 + 2 * n.vyska * 4.7 * .006 * 550 + (n.dnoHr - .009) * 4.1 * 550 + (n.vystuha - .02) * .045 * 3 * 3.1 * 450);
 const TRUP = 110, CLOVEK = 90;
 // plachta 2 = celá 6,1 m², 1 = zmenšená 3,7 m²; ťažisko plochy podľa plánu
 const PLACHTA = [null, { S: 3.7, z: 2.3, ar: 1.05 }, { S: 6.1, z: 2.96, ar: 1.8 }];
@@ -41,9 +43,9 @@ const PLACHTA = [null, { S: 3.7, z: 2.3, ar: 1.05 }, { S: 6.1, z: 2.96, ar: 1.8 
 function at(P, x, i) { for (let k = 1; k < P.length; k++) if (x <= P[k][0]) { const a = P[k - 1], b = P[k]; return a[i] + (b[i] - a[i]) * (x - a[0]) / (b[0] - a[0]); } return P[P.length - 1][i]; }
 
 function cln(G, vstup) {
-  const n = { ...DEF, ...vstup }, m = TRUP + n.ludia * CLOVEK + n.naklad + n.voda;
+  const n = { ...DEF, ...vstup }, trup = vahaTrupu(n), m = trup + n.ludia * CLOVEK + n.naklad + n.voda;
   // ťažisko: trup, sediaci ľudia, náklad (výška doladená podľa tabuľky stability v pláne)
-  const KG = (TRUP * .24 + n.ludia * CLOVEK * .56 + n.naklad * .41 + n.voda * .12) / m;
+  const KG = (trup * .24 + n.ludia * CLOVEK * .56 + n.naklad * n.nakladZ + n.voda * .12) / m;
   const DX = .1, st = [];
   for (let x = DX / 2; x < 4.6; x += DX) {
     const X = x * 1000, f = Math.min(1, (4.63 - x) / 1.2), bw = Math.max(.002, (X < 4340 ? at(G.C, X, 1) : 0) / 1000 + n.sirka / 2 * f), sw = at(G.S, X, 1) / 1000 + n.sirka / 2 * f, bz = (X < 4340 ? at(G.C, X, 2) : 140 + (X - 4340) * 1.53) / 1000, sz = at(G.S, X, 2) / 1000 + n.vyska;
@@ -63,13 +65,13 @@ function cln(G, vstup) {
     return { zw, M: m * g * (my / v - KG * s) - n.voda * g * presun * c, fb }; // kladný moment vracia čln späť
   }
   const krivka = []; for (let d = 0; d <= 40; d++) krivka.push(poloha(d * RAD));
-  const o = { ...n, m, KG, krivka, ponor: krivka[0].zw, volny: krivka[0].fb };
+  const o = { ...n, m, trup, KG, krivka, ponor: krivka[0].zw, volny: krivka[0].fb };
   o.moment = phi => { const e = Math.abs(phi) / RAD, d = Math.min(39.99, e), i = Math.floor(d), a = krivka[i].M, b = krivka[i + 1].M; return Math.sign(phi) * (a + (b - a) * (d - i)) * (e > 40 ? Math.max(-.4, 1 - (e - 40) / 32) : 1); };
   o.zaliatie = (vlna = 0) => { for (let i = 1; i <= 40; i++) if (krivka[i].fb < vlna / 2) { const a = krivka[i - 1].fb - vlna / 2, b = krivka[i].fb - vlna / 2; return a <= 0 ? 0 : i - 1 + a / (a - b); } return 40; };
   o.vydrzi = vlna => { const z = o.zaliatie(vlna); let M = 0; for (let d = 0; d <= z; d += .5) M = Math.max(M, o.moment(d * RAD)); return M; };
   o.naklon = M => { const z = 40; for (let d = 0; d < z; d += .1) if (o.moment(d * RAD) >= M) return d; return 90; };
   // odpor vo vode: trenie a vlny, ktoré prudko rastú pri rýchlosti trupu
-  const Lw = 4.2, wet = 16 * Math.pow(m / 504, .6), wav = m * g * .035;
+  const Lw = 4.2, wet = 16 * Math.pow(m / 504, .6) * (1 + n.sirka / 1.3), wav = m * g * .035;
   o.odpor = u => { const a = Math.abs(u); return Math.sign(u) * (wet * a * a + wav * Math.pow(a / Math.sqrt(g * Lw) / .4, 6)); };
   o.tah = n.motor ? 400 : 27 * n.ludia; // odhad: 27 N na človeka trvalo, motor pod 4 kW asi 400 N
   o.maxRychlost = F => { let a = 0, b = 6; for (let i = 0; i < 30; i++) { const q = (a + b) / 2; o.odpor(q) < F ? a = q : b = q; } return a; };
@@ -136,9 +138,9 @@ function krokMore(cln, S, vstup, M, t, dt) {
   S.voda = Math.max(0, (S.voda || 0) + (q * RHO - (vstup.vylievat || 0) * .9) * dt); S.fb = fb; return { ...v, fb, pritok: q * RHO, B };
 }
 // Namáhanie. Tlak na dno rastie s vlnami a rýchlosťou, rádovo ako v pravidlách pre malé člny.
-function pevnost(B, H, u, silaPlachty) {
-  const p = Math.max(RHO * g * B.ponor * 1.5, (2.4 * Math.pow(B.m, .33) + 20) * 500 * Math.min(.75, .10 + .52 * Math.sqrt(H)) * (1 + .06 * Math.abs(u)));
-  const b = .25, t = .009, L = 1.0, dno = p * b * b / 12 / (t * t / 6); // preglejka medzi výstuhami
+function pevnost(B, H, u, silaPlachty, neistota = 1) {
+  const p = neistota * Math.max(RHO * g * B.ponor * 1.5, (2.4 * Math.pow(B.m, .33) + 20) * 500 * Math.min(.75, .10 + .52 * Math.sqrt(H)) * (1 + .06 * Math.abs(u)));
+  const b = .25, t = B.dnoHr, L = 1.0, dno = p * b * b / 12 / (t * t / 6); // preglejka medzi výstuhami
   const h = B.vystuha, w = .045, A1 = b * t, A2 = w * h, y = (A1 * t / 2 + A2 * (t + h / 2)) / (A1 + A2), I = A1 * (y - t / 2) ** 2 + b * t ** 3 / 12 + A2 * (t + h / 2 - y) ** 2 + w * h ** 3 / 12, vys = p * b * L * L / 12 * (t + h - y) / I;
   const D = .06, d = .054, sto = B.plachta ? silaPlachty * (PLACHTA[B.plachta].z + B.stoziar - .45) / (Math.PI * (D ** 4 - d ** 4) / (32 * D)) : 0;
   return { tlak: p, dno: dno / 12e6, vystuhy: vys / 22e6, stoziar: sto / 200e6 }; // podiel z dovoleného: preglejka 12, smrek 22, hliník 6082 T6 200 MPa
