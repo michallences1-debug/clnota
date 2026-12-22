@@ -14,12 +14,13 @@ button{font:inherit;color:#fff;background:#39443f;border:0;border-radius:4px;min
 #osm{position:fixed;right:12px;bottom:12px;font-size:12px;color:#12303f;background:rgba(255,255,255,.7);padding:2px 6px;border-radius:3px}#osm a{color:inherit}
 #nast{right:12px;top:182px;width:286px;max-height:calc(100% - 232px);overflow:auto;padding:0}#nast details{padding:8px 12px}#nast details+details{border-top:1px solid rgba(255,255,255,.18)}summary{cursor:pointer;font-weight:600;min-height:28px;line-height:28px}summary:focus-visible{outline:2px solid #fff}
 label{display:grid;grid-template-columns:1fr auto;font-size:14px;margin-top:7px}label output{font-variant-numeric:tabular-nums;font-weight:600}label input[type=range]{grid-column:1/3;width:100%;margin:3px 0 0;accent-color:#f0b45a;height:20px}select{font:inherit;color:#fff;background:#39443f;border:0;border-radius:4px;min-height:32px;padding:0 6px}label.c{align-items:center}label.c input{width:20px;height:20px;accent-color:#f0b45a}
-#nast p{margin:7px 0 0;font-size:13.5px;color:#dce8ee}.bar{height:9px;background:rgba(255,255,255,.18);border-radius:5px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%}table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px;font-variant-numeric:tabular-nums}td,th{padding:3px 0;text-align:right;border-top:1px solid rgba(255,255,255,.14);font-weight:400}td+td,th+th{white-space:nowrap;padding-left:10px}td:first-child,th:first-child{text-align:left}th{color:#b9ccd6}
+#nast p{margin:7px 0 0;font-size:13.5px;color:#dce8ee}.v0{color:#9be0a4!important}.v1{color:#f5c680!important}.v2{color:#ff9a80!important}#eval>p:first-child{font-size:16px}#hud.zle{background:rgba(120,34,16,.8)}#eval label{margin-top:5px;font-size:13.5px}.bar{height:9px;background:rgba(255,255,255,.18);border-radius:5px;margin-top:5px;overflow:hidden}.bar i{display:block;height:100%}table{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px;font-variant-numeric:tabular-nums}td,th{padding:3px 0;text-align:right;border-top:1px solid rgba(255,255,255,.14);font-weight:400}td+td,th+th{white-space:nowrap;padding-left:10px}td:first-child,th:first-child{text-align:left}th{color:#b9ccd6}
 #kon{left:50%;top:34%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 24px));padding:18px;text-align:center;background:#161d1c;z-index:5}#kon h2{margin:0 0 6px;font-size:22px}#kon p{margin:0 0 12px}[hidden]{display:none!important}
+#menu{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;justify-content:flex-end;gap:22px;padding:6vh 6vw;background:linear-gradient(180deg,rgba(8,14,14,.10),rgba(8,14,14,.30) 45%,rgba(8,14,14,.88))}#menu h1{margin:0;font:900 clamp(56px,12vw,132px)/.86 "Arial Narrow",Impact,"Helvetica Neue",sans-serif;letter-spacing:-.03em;text-transform:uppercase}#menu p{margin:0;max-width:52ch;font-size:16px;color:#dfe5df}#volby{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;max-width:1100px}#volby>*{display:block;text-align:left;text-decoration:none;color:#fff;font:inherit;background:rgba(12,20,20,.72);border:1px solid rgba(255,255,255,.28);border-radius:3px;padding:16px 18px;cursor:pointer}#volby b{display:block;font-size:21px;line-height:1.2;margin-bottom:4px}#volby span{font-size:14.5px;color:#cfd7d1}#volby>*:hover,#volby>*:focus-visible{background:#f0b45a;color:#1b1509;outline:0}#volby>*:hover span,#volby>*:focus-visible span{color:#3b2c10}body.menu .p:not(#load),body.menu #osm{visibility:hidden}
 @media(max-width:900px){#nast{max-height:calc(100% - 336px)}}#dot{display:none}@media(pointer:coarse){#dot{display:flex}#keys{display:none}#dot button{min-width:52px;min-height:48px}}
 #load{inset:0;display:grid;place-items:center;text-align:center;border-radius:0;font-size:20px;background:#161d1c;padding:24px}
 @media(max-width:560px){#mapa canvas{width:96px}#nast{top:128px;width:min(268px,calc(100% - 24px));max-height:calc(100% - 330px)}#osm{bottom:auto;top:12px;left:50%;transform:translateX(-50%);display:none}#ovl #osm2{display:block}}#osm2{display:none;font-size:12px}
-</style></head><body>
+</style></head><body class="menu">
 <div id="hud" class="p"><b id="v">0,0</b> km/h<div id="kde"></div><div id="hl"></div><div id="warn" role="status"></div></div>
 <div id="mapa" class="p"><canvas id="mm" width="300" height="314" aria-label="Mapa úseku"></canvas></div>
 <div id="nast" class="p">
@@ -27,22 +28,24 @@ label{display:grid;grid-template-columns:1fr auto;font-size:14px;margin-top:7px}
 <label>Prietok Váhu<output></output><input type="range" id="q" min="40" max="450" step="10" value="150"></label>
 <label>Vietor<output></output><input type="range" id="u" min="0" max="70" step="1" value="12"></label>
 <label>Vietor fúka od<output></output><input type="range" id="sm" min="0" max="345" step="15" value="315"></label>
-<label>Nárazy<output></output><input type="range" id="nr" min="0" max="100" step="5" value="45"></label></details>
+<label>Nárazy<output></output><input type="range" id="nr" min="0" max="100" step="5" value="45"></label>
+<label>Vlny<output></output><input type="range" id="vl" min="0" max="120" step="5" value="0"></label></details>
 <details id="dc"><summary>Čln a posádka</summary>
-<label class="c">Plachta<select id="pl"><option value="0">spustená</option><option value="1">zmenšená 3,7 m²</option><option value="2">celá 6,1 m²</option></select></label>
 <label>Lano plachty<output></output><input type="range" id="ln" min="0" max="100" step="5" value="100"></label>
 <label>Ľudia<output></output><input type="range" id="lu" min="1" max="3" step="1" value="3"></label>
 <label>Náklad a výbava<output></output><input type="range" id="na" min="40" max="420" step="10" value="120"></label>
 <label>Posádka na strane<output></output><input type="range" id="bo" min="-45" max="45" step="5" value="0"></label>
 <label class="c">Kanistre po bokoch<input type="checkbox" id="ka" checked></label></details>
-<details id="de"><summary>Vyhodnotenie</summary><div id="eval"></div></details></div>
+<details id="de" open><summary>Vydrží to?</summary><div id="eval"></div></details></div>
 <div id="kon" class="p" role="alertdialog" aria-labelledby="kt" hidden><h2 id="kt"></h2><p id="kp"></p><button id="zn">Skúsiť znova</button></div>
 <div id="ovl" class="p">
+<div class="r" id="pohon"><button data-p="padla">Pádla</button><button data-p="motor">Motor</button><button data-p="plachta">Plachta</button><button data-p="mala">Zmenšená plachta</button><button data-p="strecha">Strecha</button></div>
 <div class="r" id="miesta"></div>
-<div class="r"><button id="motor" aria-pressed="false">Motor</button><button id="zvuk" aria-pressed="true">Zvuk</button><span>Čas</span><button data-t="1" aria-pressed="true">1×</button><button data-t="5" aria-pressed="false">5×</button><button data-t="20" aria-pressed="false">20×</button></div>
+<div class="r"><button id="domov">Menu</button><button id="zvuk" aria-pressed="true">Zvuk</button><span>Čas</span><button data-t="1" aria-pressed="true">1×</button><button data-t="5" aria-pressed="false">5×</button><button data-t="20" aria-pressed="false">20×</button></div>
 <div class="r" id="dot"><button data-k="a">◀</button><button data-k="w">Vpred</button><button data-k="s">Späť</button><button data-k="d">▶</button></div>
 <div class="r" id="keys">W/S alebo šípky: pádluj. A/D: zatáčaj. Myš: pohľad.</div><div id="osm2">© OpenStreetMap</div></div>
 <div id="osm">Mapa © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></div>
+<div id="menu"><div><h1>Člnota</h1><p>Vydrží to? Skutočný Váh pri Šali v mierke 1 : 1 a váš čln podľa plánu. Vyber podmienky.</p></div><div id="volby"></div></div>
 <div id="load" class="p">Načítavam Váh…</div>
 <script src="three.js"></script><script src="data.js"></script><script src="fyzika.js"></script><script src="vyprava.js"></script>
 <script type="module">
@@ -110,15 +113,24 @@ const wn = (() => { // opakovateľná normálová mapa z mnohých vĺn
   const t = new THREE.DataTexture(d, S, S); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 })();
 const hm = (() => { const d = new Uint8Array(W * H); for (let i = 0; i < d.length; i++) d[i] = Math.max(0, Math.min(255, (cm[i] / 100 + 8) / 12 * 255)); const t = new THREE.DataTexture(d, W, H, THREE.RedFormat); t.magFilter = t.minFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
-const vU = { t: cas, slnko, wn: { value: wn }, hm: { value: hm }, r0: { value: new THREE.Vector4(M.x0 - C / 2, M.z0 - C / 2, W * C, H * C) }, hl: { value: 0 }, vln: { value: .3 }, vie: { value: new THREE.Vector2(1, 0) }, cl: { value: new THREE.Vector4(0, 0, 1, 0) }, uv: { value: 0 }, mlha: { value: HAZE } };
-const water = new THREE.Mesh(new THREE.PlaneGeometry(W * C, H * C), new THREE.ShaderMaterial({ transparent: true, uniforms: vU, vertexShader: 'varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}', fragmentShader: NEBO + `
+const vU = { t: cas, slnko, wn: { value: wn }, hm: { value: hm }, r0: { value: new THREE.Vector4(M.x0 - C / 2, M.z0 - C / 2, W * C, H * C) }, hl: { value: 0 }, vln: { value: .3 }, vie: { value: new THREE.Vector2(1, 0) }, cl: { value: new THREE.Vector4(0, 0, 1, 0) }, uv: { value: 0 }, mlha: { value: HAZE }, tv: { value: 0 }, pt: { value: new THREE.Vector3(0, 0, 64) }, vz: { value: Array.from({ length: 5 }, () => new THREE.Vector4()) }, fz: { value: [0, 0, 0, 0, 0] } };
+const water = new THREE.Mesh(new THREE.PlaneGeometry(W * C, H * C), new THREE.ShaderMaterial({ transparent: true, uniforms: vU, defines: { BLIZKO: 0 }, vertexShader: `uniform vec3 pt;uniform vec4 vz[5],r0;uniform float fz[5],tv,hl;uniform sampler2D hm;varying vec3 w;void main(){vec4 p=modelMatrix*vec4(position,1.);
+#if BLIZKO==1
+float h=hl-(texture2D(hm,(p.xz-r0.xy)/r0.zw).r*12.-8.),m=smoothstep(0.,1.4,h)*(1.-smoothstep(pt.z*.62,pt.z*.97,length(p.xz-pt.xy)));for(int i=0;i<5;i++){float k=length(vz[i].xy);p.y+=m*vz[i].w*(1.-smoothstep(1.7,3.2,k))*cos(dot(vz[i].xy,p.xz)-vz[i].z*tv+fz[i]);}
+#endif
+w=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}`, fragmentShader: NEBO + `
+uniform vec3 pt;uniform vec4 vz[5];uniform float fz[5],tv;
 uniform sampler2D wn,hm;uniform vec4 r0,cl;uniform float hl,vln,uv;uniform vec2 vie;uniform vec3 mlha;varying vec3 w;
 vec2 vl(vec2 p){return texture2D(wn,p).rg*2.-1.;}
 void main(){vec2 p=w.xz;float dno=texture2D(hm,(p-r0.xy)/r0.zw).r*12.-8.,h=hl-dno;vec3 V=cameraPosition-w;float D=length(V);V/=D;
 float slab=.72+.5*fb(p*.018+t*.02);vec2 n=vl(p*.31-vie*t*.13)*.30+vl(p.yx*.117+vie.yx*t*-.05)*.42+vl(p*.033-vie*t*.021)*.34;n*=vln*slab/(1.+D*.0035);
+#if BLIZKO==0
+if(max(abs(p.x-pt.x),abs(p.y-pt.y))<pt.z-.5)discard;
+#endif
+for(int i=0;i<5;i++)n+=vz[i].xy*vz[i].w*sin(dot(vz[i].xy,p)-vz[i].z*tv+fz[i])*(1.-smoothstep(70.,420.,D))*.9;
 vec2 q=p-cl.xy;float za=-(q.x*cl.z+q.y*cl.w)-1.2,bo=q.y*cl.z-q.x*cl.w,sil=clamp(uv/1.8,0.,1.6),pe=0.;
-if(za>-3.4&&za<46.){float zb=max(za+3.2,0.),s=.42+zb*.24,e=(abs(bo)-s)/(.16+.035*zb),br=exp(-e*e)*exp(-zb*.075)*sil;n+=vec2(-cl.w,cl.z)*sign(bo)*sin(e*4.5)*br*.42;pe+=br*smoothstep(.45,.8,ns(p*4.+t*.6))*.55;
-float st=exp(-bo*bo/(.18+.05*max(za,0.)))*exp(-max(za,0.)*.11)*step(0.,za)*sil;n+=vl(p*.8+t*.2)*st*.5;pe+=st*smoothstep(.5,.85,ns(p*5.+t))*.6;}
+if(za>-3.4&&za<46.){float zb=max(za+3.2,0.),s=.42+zb*.24,e=(abs(bo)-s)/(.16+.035*zb),br=exp(-e*e)*exp(-zb*.075)*sil;n+=vec2(-cl.w,cl.z)*sign(bo)*sin(e*4.5)*br*.26;pe+=br*smoothstep(.40,.74,fb(p*6.5+t*.5))*.42;
+float st=exp(-bo*bo/(.18+.05*max(za,0.)))*exp(-max(za,0.)*.11)*step(0.,za)*sil;n+=vl(p*.8+t*.2)*st*.5;pe+=st*smoothstep(.36,.72,fb(p*8.+t*.7))*.50;}
 vec3 N=normalize(vec3(n.x,1.,n.y));float f=.022+.978*pow(1.-max(dot(N,V),0.),5.);f=min(f,.86);vec3 R=reflect(-V,N);R.y=abs(R.y)+.004;R=normalize(R);
 vec3 od=nebo(R,.75);od=mix(vec3(.060,.070,.036),od,smoothstep(.015,.115,R.y));
 vec3 te=mix(vec3(.150,.122,.062),vec3(.030,.054,.040),smoothstep(.05,2.1,h));te*=.80+.35*fb(p*.05+3.);
@@ -130,6 +142,7 @@ c=mix(c,mlha*mlha*.95,smoothstep(260.,2300.,D));gl_FragColor=vec4(c,smoothstep(-
 #include <colorspace_fragment>
 }` }));
 water.rotation.x = -Math.PI / 2; water.renderOrder = 2; water.position.set(M.x0 + W * C / 2, 0, M.z0 + H * C / 2); scene.add(water);
+const vlnky = new THREE.Mesh(new THREE.PlaneGeometry(128, 128, 170, 170).rotateX(-Math.PI / 2), water.material.clone()); vlnky.material.uniforms = vU; vlnky.material.defines = { BLIZKO: 1 }; vlnky.renderOrder = 2; vlnky.frustumCulled = false; scene.add(vlnky); // skutočné vlny okolo člna
 
 // ---------- pomocníci na plochy
 class Soup { // zbiera trojuholníky do jednej siete
@@ -221,9 +234,9 @@ function poloha(all) { // najbližší bod osi, hľadá len v okolí
   let b = 1e9; const lo = all ? 1 : Math.max(1, S.i - 8), hi = all ? A.length - 1 : Math.min(A.length - 1, S.i + 8);
   for (let i = lo; i <= hi; i++) { const p = A[i - 1], q = A[i], dx = q[0] - p[0], dz = q[1] - p[1], l = dx * dx + dz * dz, t = Math.max(0, Math.min(1, ((S.x - p[0]) * dx + (S.z - p[1]) * dz) / l)), d = Math.hypot(S.x - p[0] - t * dx, S.z - p[1] - t * dz); if (d < b) { b = d; S.i = i; S.km = (i - 1 + t) * 25 / 1000; S.t = [dx / Math.sqrt(l), dz / Math.sqrt(l)]; } }
 }
-function skoc(km) { const i = Math.max(1, Math.min(A.length - 2, Math.round(km * 40))); S.x = A[i][0]; S.z = A[i][1]; S.a = Math.atan2(-(A[i + 1][1] - A[i - 1][1]), A[i + 1][0] - A[i - 1][0]); S.u = S.s = S.w = S.r = S.rw = 0; S.km = 0; for (const p of PP) p.x = 1e9; poloha(true); look.yaw = .55; }
+function skoc(km) { const i = Math.max(1, Math.min(A.length - 2, Math.round(km * 40))); S.x = A[i][0]; S.z = A[i][1]; S.a = Math.atan2(-(A[i + 1][1] - A[i - 1][1]), A[i + 1][0] - A[i - 1][0]); S.u = S.s = S.w = S.r = S.rw = S.voda = S.p = 0; S.km = 0; for (const p of PP) p.x = 1e9; poloha(true); look.yaw = .55; }
 // nastavenia -> rieka, vlny, čln
-const R = F.rieka(A, vyska), P = { q: 150, u: 12, sm: 315, nr: .45, motor: false, plachta: 0, lano: 1, ludia: 3, naklad: 124, bok: 0, kanistre: true }; let B, dnoY = 0;
+const R = F.rieka(A, vyska), P = { q: 150, u: 12, sm: 315, nr: .45, motor: false, plachta: 0, lano: 1, ludia: 3, naklad: 124, bok: 0, kanistre: true, strecha: false, vlny: 0, pohon: 'padla' }; let B, MORE = F.more(0, 1, 1, 0), voda = {}; const clnV = kg => { const i = Math.min(14, Math.round(kg / 30)); return i ? voda[i] ??= novy({ voda: i * 30 }) : B; };
 const TVAR = D.cln.tvar, wind = () => { const a = P.sm * F.RAD; return [-Math.sin(a), Math.cos(a)]; }; // kam fúka, sever je -Z
 function rozbeh(x, z) { const [a, b] = wind(); let f = 0; while (f < 3000 && vyska(x - a * f, z - b * f) < R.hladina) f += 10; return f; }
 const prud = (x = S.x, z = S.z) => R.rychlost(S.km, vyska(x, z));
@@ -231,8 +244,8 @@ function naraz(t) { const s = .5 + .5 * (.55 * Math.sin(t * .47) + .3 * Math.sin
 function krok(dt) {
   if (S.koniec) return; S.hod += dt;
   const f = (keys.w ? 1 : 0) - (keys.s ? .6 : 0), t = (keys.a ? 1 : 0) - (keys.d ? 1 : 0), p = prud(), U = P.u / 3.6 * naraz(S.hod), [wa, wb] = wind();
-  const k = F.krokClna(B, S, { tah: f, otoc: t, bok: P.bok, prudX: S.t[0] * p, prudZ: S.t[1] * p, vietorX: wa * U, vietorZ: wb * U }, dt), vx = k.vx, vz = k.vz, c = Math.cos(S.a), n = Math.sin(S.a); S.W = k.vietor; S.U = U; S.tah = f; S.otoc = t;
-  const uh = Math.abs(S.r) / F.RAD; if (uh > S.zal) { S.koniec = true; $('kt').textContent = 'Voda cez bok'; $('kp').textContent = `Čln sa naklonil na ${fmt(uh, 0)}° a nabral vodu. Vietor v náraze mal ${fmt(U * 3.6, 0)} km/h. ${B.plachta ? 'Pomôže menšia plachta alebo povolené lano.' : 'Pomôže vyváženie posádky, kanistre alebo menší náklad.'}`; $('kon').hidden = false; $('zn').focus(); zvuk?.fx('splash'); return; }
+  const k = F.krokMore(clnV, S, { tah: f, otoc: t, bok: P.bok, prudX: S.t[0] * p, prudZ: S.t[1] * p, vietorX: wa * U, vietorZ: wb * U, vylievat: S.voda > 8 ? 1 : 0 }, MORE, S.hod, dt), vx = k.vx, vz = k.vz, c = Math.cos(S.a), n = Math.sin(S.a); S.W = k.vietor; S.U = U; S.tah = f; S.otoc = t;
+  const uh = Math.abs(S.r) / F.RAD, prev = uh > 65; if (prev || S.voda > 420) { S.koniec = prev ? 2 : 1; $('kt').textContent = prev ? 'Prevrátili ste sa' : 'Čln je plný vody'; $('kp').textContent = `Vietor v náraze ${fmt(U * 3.6, 0)} km/h, vlny ${fmt(MORE.H * 100, 0)} cm, v člne ${fmt(S.voda, 0)} l vody. ${prev ? '' : 'Vďaka komorám ostáva plávať, ale ovládať sa nedá. '}${B.plachta ? 'Pomôže menšia plachta alebo povolené lano.' : 'Pomôžu kanistre, menší náklad alebo prečkať pri brehu.'}`; $('kon').hidden = false; $('zn').focus(); zvuk?.fx('splash'); return; }
   poloha();
   for (const [l, b] of [[2.3, 0], [-2.1, 0], [0, .95], [0, -.95]]) { // dno a breh
     const x = S.x + l * c + b * n, z = S.z - l * n + b * c; if (vyska(x, z) < R.hladina - B.ponor - .05) continue;
@@ -245,33 +258,41 @@ function krok(dt) {
 
 // ---------- ovládanie
 const K = { KeyW: 'w', ArrowUp: 'w', KeyS: 's', ArrowDown: 's', KeyA: 'a', ArrowLeft: 'a', KeyD: 'd', ArrowRight: 'd' };
-addEventListener('keydown', e => { if (K[e.code]) { keys[K[e.code]] = true; e.preventDefault(); } if (e.code === 'KeyM' && !e.repeat) $('motor').click(); }); addEventListener('keyup', e => { if (K[e.code]) keys[K[e.code]] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+addEventListener('keydown', e => { if ($('menu').hidden === false) return; if (K[e.code]) { keys[K[e.code]] = true; e.preventDefault(); } }); addEventListener('keyup', e => { if (K[e.code]) keys[K[e.code]] = false; }); addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 for (const b of document.querySelectorAll('[data-k]')) { b.onpointerdown = e => { keys[b.dataset.k] = true; b.setPointerCapture(e.pointerId); }; b.onpointerup = b.onpointercancel = () => keys[b.dataset.k] = false; }
 for (const b of document.querySelectorAll('[data-t]')) b.onclick = () => { S.cas = +b.dataset.t; document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b)); b.blur(); };
-$('motor').onclick = () => { P.motor = !P.motor; $('motor').setAttribute('aria-pressed', P.motor); $('motor').blur(); nastav(); };
-$('zn').onclick = () => { S.koniec = false; $('kon').hidden = true; S.r = S.rw = S.u = S.s = S.w = 0; };
+const POHON = { padla: [false, 0, false], motor: [true, 0, false], plachta: [false, 2, false], mala: [false, 1, false], strecha: [false, 0, true] };
+function pohon(k) { P.pohon = k; [P.motor, P.plachta, P.strecha] = POHON[k]; for (const b of document.querySelectorAll('[data-p]')) b.setAttribute('aria-pressed', b.dataset.p === k); nastav(); }
+for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => { pohon(b.dataset.p); b.blur(); };
+$('zn').onclick = () => { S.koniec = false; $('kon').hidden = true; S.r = S.rw = S.u = S.s = S.w = S.voda = S.p = 0; };
 
 // ---------- zvuk z hra/vyprava, spustí sa prvým kliknutím
-let zvuk = null; { const Z = new window.VYPRAVA.Sound(), b = $('zvuk'); let zap = true; Z.set({ volume: .7, music: .45 }); const start = () => { if (!zap) return; Z.init(); zvuk = Z; }; addEventListener('pointerdown', start); addEventListener('keydown', start); b.onclick = () => { zap = !zap; Z.set({ muted: !zap }); if (zap) start(); b.setAttribute('aria-pressed', zap); b.blur(); }; }
+let zvuk = null; { const Z = new window.VYPRAVA.Sound(), b = $('zvuk'); let zap = true; Z.set({ volume: .7, music: 0 }); const start = () => { if (!zap) return; Z.init(); zvuk = Z; }; addEventListener('pointerdown', start); addEventListener('keydown', start); b.onclick = () => { zap = !zap; Z.set({ muted: !zap }); if (zap) start(); b.setAttribute('aria-pressed', zap); b.blur(); }; }
 
 // ---------- nastavenia a vyhodnotenie
 const fmt = (v, n = 1) => v.toFixed(n).replace('.', ','), STR = ['severu', 'severovýchodu', 'východu', 'juhovýchodu', 'juhu', 'juhozápadu', 'západu', 'severozápadu'];
-const vlnaZ = U => F.vlny(U, S.F || 300).H, novy = o => F.cln(TVAR, { ludia: P.ludia, naklad: P.naklad, kanistre: P.kanistre, plachta: P.plachta, lano: P.lano, bok: Math.abs(P.bok), motor: P.motor, ...o });
+const vlnaZ = U => F.vlny(U, S.F || 300).H, novy = o => F.cln(TVAR, { ludia: P.ludia, naklad: P.naklad, kanistre: P.kanistre, plachta: P.plachta, lano: P.lano, bok: Math.abs(P.bok), motor: P.motor, strecha: P.strecha, ...o });
 function nastav() {
-  const v = i => +$(i).value, o = (i, t) => $(i).previousElementSibling.textContent = t; Object.assign(P, { q: v('q'), u: v('u'), sm: v('sm'), nr: v('nr') / 100, plachta: v('pl'), lano: v('ln') / 100, ludia: v('lu'), naklad: v('na') + (v('na') === 120 ? 4 : 0), bok: v('bo') / 100, kanistre: $('ka').checked });
+  const v = i => +$(i).value, o = (i, t) => $(i).previousElementSibling.textContent = t; Object.assign(P, { q: v('q'), u: v('u'), sm: v('sm'), nr: v('nr') / 100, vlny: v('vl') / 100, lano: v('ln') / 100, ludia: v('lu'), naklad: v('na') + (v('na') === 120 ? 4 : 0), bok: v('bo') / 100, kanistre: $('ka').checked });
   R.nastav(P.q); water.position.y = vU.hl.value = R.hladina; o('q', P.q + ' m³/s'); o('u', P.u + ' km/h'); o('sm', STR[Math.round(P.sm / 45) % 8] + ', ' + P.sm + '°'); o('nr', '+' + v('nr') + ' %'); o('ln', P.lano === 1 ? 'pritiahnuté' : P.lano ? v('ln') + ' %' : 'pustené'); o('lu', P.ludia); o('na', P.naklad + ' kg'); o('bo', P.bok ? Math.abs(v('bo')) + ' cm ' + (P.bok > 0 ? 'vpravo' : 'vľavo') : 'v strede');
-  B = novy(); dajLod(P.kanistre); $('ln').disabled = !P.plachta; S.F = rozbeh(S.x, S.z); S.zal = B.zaliatie(vlnaZ(P.u / 3.6)); vyhodnot();
+  B = novy(); voda = {}; dajLod(P.kanistre); $('ln').disabled = !P.plachta; S.F = rozbeh(S.x, S.z); vlnenie(); o('vl', P.vlny ? v('vl') + ' cm' : 'podľa vetra, ' + fmt(MORE.H * 100, 0) + ' cm'); vyhodnot();
+}
+function vlnenie() { // výška vĺn: z posuvníka, inak podľa vetra a dĺžky rozbehu po vode
+  const a = F.vlny(P.u / 3.6 * (1 + P.nr * .4), S.F || 100), H = P.vlny || a.H, T = P.vlny ? P.T && P.T[0] === P.vlny ? P.T[1] : 3.5 * Math.sqrt(H) : Math.max(.7, a.T), [x, z] = wind();
+  MORE = F.more(H, T, x, z); vU.vz.value.forEach((q, i) => { const c = MORE.zlozky[i]; c ? q.set(c.k * c.x, c.k * c.z, c.w, c.a) : q.set(0, 0, 0, 0); vU.fz.value[i] = c ? c.f : 0; });
 }
 let cakaj = 0; const vyhodnot = () => { clearTimeout(cakaj); if ($('de').open) cakaj = setTimeout(posud, 120); };
-function posud() { // najhorší smer vetra, náraz, súčasné nastavenie
-  const U = P.u / 3.6, H = vlnaZ(U), q = F.skuska(B, U, P.nr, H), lim = b => F.hranica(b, P.nr, vlnaZ) * 3.6, L0 = lim(B), pct = Math.min(100, q.vyuzitie * 100), v0 = B.maxRychlost(B.tah), c = R.priemer, ok = q.vyuzitie < .5 && q.naklon < 10, zle = q.vyuzitie >= 1;
-  const navrhy = [['Dno a trup o 10 cm širšie', { sirka: .1 }], ['Boky o 5 cm vyššie', { vyska: .05 }], ['Kanistre o 10 cm ďalej od trupu', P.kanistre && { kanVon: .1 }], ['Nasadiť kanistre', !P.kanistre && { kanistre: true }], ['Náklad o 40 kg menší', P.naklad > 80 && { naklad: P.naklad - 40 }], ['Stred plachty o 30 cm nižšie', P.plachta && { stoziar: -.3 }], ['Zmenšiť plachtu na 3,7 m²', P.plachta === 2 && { plachta: 1 }], ['Povoliť lano na polovicu', P.plachta && P.lano > .5 && { lano: .5 }], ['Posádka do stredu', P.bok && { bok: 0 }]].filter(n => n[1]).map(([t, o]) => { const b = novy(o), s = F.skuska(b, U, P.nr, H); return [t, lim(b) - L0, s.naklon]; }).sort((a, b) => b[1] - a[1]);
-  const cas = v => v > .05 ? (10 / (v * 3.6) < 9.95 ? fmt(10 / (v * 3.6)) + ' h' : 'nad 10 h') : 'neprejdeš';
-  $('eval').innerHTML = `<p><b>${zle ? 'Nejazdi. V náraze naberieš vodu.' : ok ? 'Podľa výpočtu je rezerva dobrá.' : 'Na hrane, rezerva je malá.'}</b></p>
-<div class="bar"><i style="width:${pct}%;background:${zle ? '#ff6b4a' : ok ? '#7fd08a' : '#f0b45a'}"></i></div><p>Náraz využije ${zle ? '100 % a viac' : fmt(pct, 0) + ' %'} toho, čo čln udrží.</p>
-<table><tr><td>Náklon v náraze</td><td>${q.naklon >= 40 ? 'prevráti sa' : fmt(q.naklon) + '°'}</td></tr><tr><td>Voda cez bok</td><td>pri ${fmt(q.zal, 0)}°</td></tr><tr><td>Priemerný vietor, ktorý ešte prežije</td><td>${L0 > 140 ? 'nad 140' : fmt(L0, 0)} km/h</td></tr><tr><td>Ponor</td><td>${fmt(B.ponor * 100, 0)} cm</td></tr><tr><td>Bok nad vodou</td><td>${fmt(B.volny * 100, 0)} cm</td></tr><tr><td>Vlny tu</td><td>${fmt(H * 100, 0)} cm</td></tr><tr><td>${P.motor ? 'Motor' : 'Pádla'} na stojatej vode</td><td>${fmt(v0 * 3.6)} km/h</td></tr><tr><td>10 km po prúde</td><td>${cas(v0 + c)}</td></tr><tr><td>10 km proti prúdu stredom</td><td>${cas(v0 - c)}</td></tr></table>
-<p><b>Čo pomôže najviac</b></p><table><tr><th>Zmena</th><th>limit vetra</th><th>náklon</th></tr>${navrhy.map(([t, a, b]) => `<tr><td>${t}</td><td>${Math.abs(a) < .5 ? '0' : (a > 0 ? '+' : '−') + fmt(Math.abs(a), 0)} km/h</td><td>${b >= 40 ? 'prevráti' : fmt(b) + '°'}</td></tr>`).join('')}</table>
-<p>Počíta sa najhorší smer vetra. Je to odhad, nie skúška na vode: hĺbka rieky aj ťah posádky sú odhadnuté. Bez viest a testu pri brehu tomu never.</p>`;
+function posud() { // naslepo prejde súčasné podmienky z piatich smerov vetra a vlny a vezme najhorší
+  const mk = o => { const c = {}; return kg => { const i = Math.min(14, Math.round(kg / 30)); return c[i] ??= novy({ ...o, voda: i * 30 }); }; }, tah = P.plachta ? 0 : 1;
+  const beh = (l, uh, t) => F.plavba(l, { vietor: P.u / 3.6, naraz: P.nr, H: MORE.H, T: MORE.T, uhol: uh * F.RAD, trvanie: t, tah }), zle = r => r.koniec ? 5000 - r.cas : r.voda * 3 + r.naklon, l0 = mk({}); let w = null;
+  for (const uh of [0, 45, 90, 135, 180]) { const r = beh(l0, uh, 150); if (!w || zle(r) > zle(w)) w = { ...r, uh }; }
+  const slab = r => [['výstuhy dna', r.vystuhy], ['dno', r.dno], ['stožiar', r.stoziar]].sort((a, b) => b[1] - a[1])[0], [kto, kolko] = slab(w);
+  const stav = w.koniec ? 2 : kolko > 1 || w.voda > 60 || w.naklon > 22 ? 1 : 0, text = w.koniec ? `Nevydrží. Čln je ${w.koniec} ${w.cas < 5 ? 'takmer hneď' : 'za ' + fmt(w.cas, 0) + ' s'}.` : stav ? kolko > 1 ? `Na hrane. Prvé povolia ${kto === 'dno' ? 'dosky dna' : kto}.` : 'Na hrane. Naberá vodu alebo sa veľmi nakláňa.' : 'Podľa výpočtu vydrží.';
+  const bar = (n, x, t) => `<label>${n}<output>${t}</output></label><div class="bar"><i style="width:${Math.min(100, x * 100)}%;background:${x >= 1 ? '#ff6b4a' : x > .7 ? '#f0b45a' : '#7fd08a'}"></i></div>`, vys = r => r.koniec ? r.koniec : `${fmt(r.naklon, 0)}° · ${fmt(r.voda, 0)} l · ${fmt(slab(r)[1] * 100, 0)} %`;
+  const n = [['Kanistre po bokoch', !P.kanistre && { kanistre: true }], ['Zmenšená plachta', P.plachta === 2 && { plachta: 1 }], ['Plachta dole', P.plachta && { plachta: 0 }], ['Povolené lano', P.plachta && P.lano > .5 && { lano: .4 }], ['Strecha dole', P.strecha && { strecha: false }], ['Výstuhy dna vysoké 40 mm', { vystuha: .04 }], ['Boky o 5 cm vyššie', { vyska: .05 }], ['Trup o 10 cm širší', { sirka: .1 }], ['Náklad o 40 kg menší', P.naklad > 80 && { naklad: P.naklad - 40 }]].filter(q => q[1]).map(([t, o]) => { const r = beh(mk(o), w.uh, 90); return [t, r, zle(r) + slab(r)[1] * 60]; }).sort((a, b) => a[2] - b[2]).slice(0, 6);
+  $('eval').innerHTML = `<p class="v${stav}"><b>${text}</b></p>` + bar('Náklon', w.naklon / 25, fmt(w.naklon, 0) + '°') + bar('Voda v člne', w.voda / 420, fmt(w.voda, 0) + ' l') + bar('Dosky dna', w.dno, fmt(w.dno * 100, 0) + ' %') + bar('Výstuhy dna', w.vystuhy, fmt(w.vystuhy * 100, 0) + ' %') + (P.plachta ? bar('Stožiar', w.stoziar, fmt(w.stoziar * 100, 0) + ' %') : '')
+    + `<p><b>Čo by pomohlo</b><br>náklon · voda · najslabší diel</p><table><tr><td>Teraz</td><td>${vys(w)}</td></tr>${n.map(([t, r]) => `<tr><td>${t}</td><td>${vys(r)}</td></tr>`).join('')}</table>
+<p>Ponor ${fmt(B.ponor * 100, 0)} cm, bok nad vodou ${fmt(B.volny * 100, 0)} cm, spolu ${fmt(B.m, 0)} kg.</p><p>Odhad, nie skúška na vode. Lámajúce sa vlny, náraz do kmeňa ani chyby v lepení sa nepočítajú.</p>`;
 }
 $('nast').addEventListener('input', nastav); $('de').addEventListener('toggle', vyhodnot);
 const look = { yaw: .55, pit: .17, r: 8.6 }; let drag = null; const cv = renderer.domElement;
@@ -292,19 +313,24 @@ let last = 0, T = 0, hudT = 0, zaber = 0; const eye = new THREE.Vector3();
 function frame(now) {
   const dt = Math.min(.05, (now - last) / 1000 || 0); last = now; T += dt;
   if (!S.koniec) S.r2 = S.r; let sim = dt * S.cas; while (sim > 0) { const q = Math.min(.05, sim); krok(q); sim -= q; } S.hit = Math.max(0, S.hit - dt);
-  const vl = F.vlny(P.u / 3.6, S.F || 100), hv = vl.H / 2, om = 2 * Math.PI / Math.max(.8, vl.T), roll = S.koniec ? S.r2 = S.r2 + (Math.sign(S.r) * 1.9 - S.r2) * dt * 2 : S.r;
-  boat.position.set(S.x, R.hladina + (hv + .008) * Math.sin(T * om), S.z); boat.rotation.set(roll + (hv * .5 + .008) * Math.sin(T * om * .8 + 1), S.a, (hv * .35 + .006) * Math.sin(T * om * .9) + .012 * (S.tah || 0));
-  const jazda = P.motor ? 'motor' : P.plachta ? P.plachta === 1 ? 'reef' : 'sail' : 'paddle', ide = !!(S.tah || S.otoc), bv = (S.W.Y || 0) >= 0 ? 1 : -1; zaber += ((ide ? 1 : 0) - zaber) * Math.min(1, dt * 4);
-  lod.root.position.y = .1533 - B.ponor; lod.update({ time: T, dt: jazda === 'paddle' ? dt * zaber : dt, mode: jazda, speed: S.v || 0, steer: -(S.otoc || 0), lean: P.bok / .45, wind: -bv * (S.U || 0) * 3.6, stroke: .45 + .3 * zaber });
-  cas.value = T; vU.cl.value.set(S.x, S.z, Math.cos(S.a), -Math.sin(S.a)); vU.uv.value = S.koniec ? 0 : Math.abs(S.u); vU.vln.value = .34 + Math.min(1.5, vl.H * 9); { const [a, b] = wind(); vU.vie.value.set(a, b); }
+  const roll = S.koniec === 2 ? S.r2 = S.r2 + (Math.sign(S.r) * 1.9 - S.r2) * dt * 2 : S.r;
+  boat.position.set(S.x, R.hladina + (S.h || 0) - (S.koniec ? .16 : 0) + .006 * Math.sin(T * 2.1), S.z); boat.rotation.set(roll + .005 * Math.sin(T * 1.7), S.a, (S.p || 0) + .004 * Math.sin(T * 1.3));
+  const jazda = P.motor ? 'motor' : P.plachta ? P.plachta === 1 ? 'reef' : 'sail' : P.strecha ? 'roof' : 'paddle', ide = !!(S.tah || S.otoc), bv = (S.W.Y || 0) >= 0 ? 1 : -1; zaber += ((ide ? 1 : 0) - zaber) * Math.min(1, dt * 4);
+  lod.root.position.y = .1533 - B.ponor; lod.update({ time: T, dt: jazda === 'paddle' ? dt * zaber : dt, mode: jazda, speed: S.v || 0, steer: -(S.otoc || 0), lean: P.bok / .45, wind: -bv * (S.U || 0) * 3.6, stroke: .45 + .3 * zaber, water: Math.min(100, S.voda / 4.2), bailing: S.voda > 8 && !S.koniec ? .86 * (1 - T / 1.1 % 1) : 0 });
+  cas.value = T; vU.cl.value.set(S.x, S.z, Math.cos(S.a), -Math.sin(S.a)); vU.uv.value = S.koniec ? 0 : Math.abs(S.u); vU.vln.value = .34 + Math.min(1.1, F.vlny(P.u / 3.6, S.F || 100).H * 9 + MORE.H * .4); vU.tv.value = S.hod; vU.pt.value.set(Math.round(S.x), Math.round(S.z), 64); vlnky.position.set(vU.pt.value.x, R.hladina, vU.pt.value.y); { const [a, b] = wind(); vU.vie.value.set(a, b); }
   sun.target.position.set(S.x, R.hladina, S.z); sun.position.copy(sun.target.position).addScaledVector(SLNKO, 80);
-  penaKrok(S.koniec ? 0 : dt * S.cas); if (zvuk) zvuk.update({ scene: 'river', dt, speed: (S.v || 0) * 2.6, drive: P.motor && !S.tah ? 'paddle' : jazda === 'reef' ? 'sail' : jazda, wind: (S.U || 0) * 3.6, effort: jazda === 'motor' ? Math.abs(S.tah || 0) : ide ? .55 : 0, hull: 100 });
+  penaKrok(S.koniec ? 0 : dt * S.cas); if (zvuk) zvuk.update({ scene: 'river', dt, speed: (S.v || 0) * 2.6, drive: P.motor && !S.tah || jazda === 'roof' ? 'paddle' : jazda === 'reef' ? 'sail' : jazda, wind: (S.U || 0) * 3.6, effort: jazda === 'motor' ? Math.abs(S.tah || 0) : ide ? .55 : 0, hull: 100 });
+  if (!$('menu').hidden) look.yaw = .9 + .35 * Math.sin(T * .06);
   const y = S.a + Math.PI + look.yaw, r = look.r * Math.cos(look.pit); const HL = R.hladina; eye.set(S.x + Math.cos(y) * r, HL + .9 + look.r * Math.sin(look.pit), S.z - Math.sin(y) * r); eye.y = Math.max(eye.y, vyska(eye.x, eye.z) + .6, HL + .5); cam.position.copy(eye); cam.lookAt(S.x, HL + (P.plachta ? 1.7 : .9), S.z);
   sky.position.copy(eye);
   for (const o of cells) { const c = o.userData.c; o.visible = Math.abs(c[0] - eye.x) < c[2] && Math.abs(c[1] - eye.z) < c[2]; }
   renderer.render(scene, cam);
-  if (now - hudT > 120) { hudT = now; $('v').textContent = fmt((S.v || 0) * 3.6); $('kde').textContent = fmt(S.km, 2) + ' z 10 km'; $('hl').innerHTML = `Prúd ${fmt(prud() * 3.6)} km/h<br>Vietor ${fmt((S.U || 0) * 3.6, 0)} km/h<br>Náklon ${fmt(Math.abs(S.r) / F.RAD)}°<br>Hĺbka ${fmt(Math.max(0, R.hladina - vyska(S.x, S.z)))} m`; if (now - (S.fT || 0) > 1500) { S.fT = now; S.F = rozbeh(S.x, S.z); S.zal = B.zaliatie(vlnaZ(P.u / 3.6)); } $('warn').textContent = S.hit ? S.co : '';
+  if (now - hudT > 120) { hudT = now; $('v').textContent = fmt((S.v || 0) * 3.6); $('kde').textContent = fmt(S.km, 2) + ' z 10 km'; $('hud').classList.toggle('zle', S.voda > 30 || Math.abs(S.r) > .35); $('hl').innerHTML = `Prúd ${fmt(prud() * 3.6)} km/h<br>Vietor ${fmt((S.U || 0) * 3.6, 0)} km/h<br>Náklon ${fmt(Math.abs(S.r) / F.RAD)}°<br>Vlny ${fmt(MORE.H * 100, 0)} cm<br>Voda v člne ${fmt(S.voda || 0, 0)} l<br>Hĺbka ${fmt(Math.max(0, R.hladina - vyska(S.x, S.z)))} m`; if (now - (S.fT || 0) > 1500) { S.fT = now; S.F = rozbeh(S.x, S.z); vlnenie(); } $('warn').textContent = S.hit ? S.co : '';
     mc.drawImage(base, 0, 0); const [a, b] = mp(S.x, S.z); mc.save(); mc.translate(a, b); mc.rotate(-S.a); mc.fillStyle = '#ff5a36'; mc.strokeStyle = '#fff'; mc.lineWidth = 2; mc.beginPath(); mc.moveTo(12, 0); mc.lineTo(-8, 7); mc.lineTo(-8, -7); mc.closePath(); mc.fill(); mc.stroke(); mc.restore(); const [wx, wz] = wind(); mc.save(); mc.translate(36, 36); mc.rotate(Math.atan2(wz, wx)); mc.strokeStyle = '#fff'; mc.fillStyle = '#fff'; mc.lineWidth = 4; mc.beginPath(); mc.moveTo(-24, 0); mc.lineTo(12, 0); mc.stroke(); mc.beginPath(); mc.moveTo(26, 0); mc.lineTo(8, 9); mc.lineTo(8, -9); mc.fill(); mc.restore(); }
 }
-skoc(.1); nastav(); window.hra = { S, P, R, F, nastav, get B() { return B; }, keys, krok, skoc, vyska, prud, look, renderer, frame }; $('load').remove(); renderer.setAnimationLoop(frame);
+skoc(.1); pohon('padla'); window.hra = { S, P, R, F, nastav, pohon, get MORE() { return MORE; }, get B() { return B; }, keys, krok, skoc, vyska, prud, look, renderer, frame }; $('load').remove(); renderer.setAnimationLoop(frame);
+const PODM = [['Pokojný deň', 'Slabý vietor, bežná voda.', { q: 150, u: 10, nr: 40, vl: 0 }], ['Veterný deň', 'Vietor 30 km/h s nárazmi.', { q: 150, u: 30, nr: 50, vl: 0 }], ['Veľká voda', 'Rýchly prúd, zdvihnutá hladina.', { q: 450, u: 20, nr: 45, vl: 0 }], ['Vlna od veľkej lode', 'Pol metra vysoké vlny, ako ich spraví remorkér.', { q: 150, u: 12, nr: 40, vl: 50 }, 2.6], ['Búrka', 'Vietor 60 km/h a metrové vlny. Toto by ste na vode nemali zažiť.', { q: 300, u: 60, nr: 50, vl: 100 }, 3.6]];
+const menu = z => { $('menu').hidden = !z; document.body.classList.toggle('menu', z); };
+for (const [n, t, o, T0] of PODM) { const b = document.createElement('button'); b.innerHTML = `<b>${n}</b><span>${t}</span>`; b.onclick = () => { b.blur(); for (const k in o) $(k).value = o[k]; P.T = o.vl ? [o.vl / 100, T0] : null; S.koniec = false; $('kon').hidden = true; skoc(.1); nastav(); menu(false); }; $('volby').append(b); }
+$('domov').onclick = () => { $('domov').blur(); menu(true); }; if (location.hash === '#sala') menu(false);
 </script></body></html>

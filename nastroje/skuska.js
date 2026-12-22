@@ -25,6 +25,15 @@ const plav = (B, vstup, t, dt = 1 / 60, S = {}) => { S = { x: 0, z: 0, a: 0, u: 
   const a = plav(P, { tah: .5, otoc: .2, vietorX: 3, vietorZ: 4, prudX: .5 }, 20), b = plav(P, { tah: .5, otoc: .2, vietorX: 3, vietorZ: 4, prudX: .5 }, 20, 1 / 120); over(Math.hypot(a.x - b.x, a.z - b.z) < .3, 'výsledok nezávisí od počtu snímok za sekundu');
 }
 
+// vlny, voda v člne a pevnosť
+{
+  const mk = o => { const c = {}; return kg => { const i = Math.min(14, Math.round(kg / 30)); return c[i] ??= F.cln(G, { ...o, voda: i * 30 }); }; }, uhol = Math.PI * .75;
+  const pokoj = F.plavba(mk({}), { vietor: 3, naraz: .4, H: .04, T: 1, uhol, trvanie: 120 }), burka = F.plavba(mk({ plachta: 2 }), { vietor: 16, naraz: .5, H: 1, T: 3.6, uhol, trvanie: 120, tah: 0 });
+  over(!pokoj.koniec && pokoj.voda < 1 && pokoj.naklon < 6, `pokojný deň: náklon ${pokoj.naklon.toFixed(0)}°, voda ${pokoj.voda.toFixed(0)} l`); over(!!burka.koniec, `búrka s celou plachtou: ${burka.koniec}`);
+  const p1 = F.pevnost(F.cln(G, {}), .5, 1, 0), p2 = F.pevnost(F.cln(G, { vystuha: .04 }), .5, 1, 0); over(p2.vystuhy < p1.vystuhy * .5, `vyššie výstuhy dna pomáhajú: ${(p1.vystuhy * 100).toFixed(0)} % -> ${(p2.vystuhy * 100).toFixed(0)} %`);
+  over(F.cln(G, { voda: 120 }).moment(.2) < F.cln(G, {}).moment(.2), 'voda v člne zhoršuje stabilitu');
+}
+
 const okno = {}; new Function('window', read('hra/data.js'))(okno); const D = okno.VAH, M = D.mriezka;
 const b = zlib.inflateSync(Buffer.from(D.vysky, 'base64')), h = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
 over(h.length === M.sirka * M.vyska, 'výšky sedia s mriežkou');
@@ -36,6 +45,7 @@ for (const Q of [40, 150, 450]) { R.nastav(Q); over(R.priemer > .2 && R.max < 2.
 
 const html = read('hra/index.html');
 try { new (Object.getPrototypeOf(async function () {}).constructor)(html.match(/<script type="module">([\s\S]*?)<\/script>/)[1]); over(true, 'kód ukážky nemá preklep v syntaxi'); } catch (e) { over(false, 'kód ukážky: ' + e.message); }
+{ const { execFileSync } = require('child_process'), pred = read('hra/vyprava.js'); let po = ''; try { execFileSync(process.execPath, [path.join(__dirname, 'zabal.js')], { stdio: 'pipe' }); po = read('hra/vyprava.js'); } catch (e) { console.log(String(e.stderr || e).slice(0, 400)); } over(po === pred, 'čln a zvuk sú zabalené z aktuálneho zdroja'); }
 over(/OpenStreetMap contributors/.test(html), 'zdroj mapy je uvedený');
 over(!/^(<{7}|>{7}) /m.test(html + read('hra/fyzika.js') + read('README.md')), 'nezostali značky konfliktu');
 console.log(chyby ? `\nNeprešlo: ${chyby}` : '\nVšetko prešlo.'); process.exit(chyby ? 1 : 0);

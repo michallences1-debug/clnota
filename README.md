@@ -15,10 +15,13 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `model/cln-plachta.obj` | Čln s postavenou plachtou |
 | `model/cln-strecha.obj` | Čln s plachtou ako strechou |
 | `model/cln-data.json` | Hmotnosti, rozmery, stabilita a limity vetra |
-| `hra/index.html` | **Hrateľná ukážka:** čln na 10 km Váhu, prúd, vietor, plachta, vyhodnotenie. Otvor dvojklikom, internet netreba. |
+| `hra/index.html` | **Tu sa to spúšťa.** Simulátor, či loď vydrží: skutočných 10 km Váhu v mierke 1 : 1, päť druhov podmienok, pádla, motor, plachta a strecha. Otvor dvojklikom, internet netreba. |
+| `hra/vyprava/` | Zdroj 3D člna, posádky, zvuku a etáp |
+| `hra/vyprava.js` | Čln, posádka a zvuk zabalené z `hra/vyprava/`, vytvára ho skript |
 | `hra/fyzika.js` | Výpočty prúdu, vetra, vĺn a stability bez grafiky |
 | `mapa/vah-sala.json` | Brehy, mosty, cesty, budovy, stromy a hrádze v metroch |
 | `mapa/vah-sala-vyska.png` | 16-bitová výšková mapa, 5 m na bod |
+| `nastroje/zabal.js` | Zabalí `hra/vyprava/` do hry, netreba npm ani server |
 | `nastroje/skuska.js` | Rýchla skúška pred zlúčením zmien |
 | `nastroje/export-model.js` | Znova vytvorí `model/` z plánu |
 | `nastroje/priprav-vah.js` | Znova vytvorí `mapa/` a `hra/data.js` z OpenStreetMap |
@@ -47,6 +50,8 @@ git clone https://github.com/michallences1-debug/clnota.git
 - **Prúd:** prietok sa v každom reze rozdelí podľa hĺbky (Manningov vzťah), hladina podľa neho stúpa a klesá. Prietok 150 m³/s ako bežný stav je približný.
 - **Vietor:** pôsobí na trup, posádku a plachtu, počíta sa zdanlivý vietor aj nárazy. Vlny vychádzajú z dĺžky rozbehu po vode.
 - **Náklon:** počíta sa z tvaru trupu a kanistrov. Od tabuľky stability v pláne sa líši najviac o 2 %, ťažisko nákladu je podľa nej doladené.
+- **Vlny a voda v člne:** nepravidelné vlny zdvíhajú a nakláňajú čln, cez nízky bok preteká voda, tá sa prelieva a zhoršuje stabilitu. Lámajúce sa vlny sa nepočítajú.
+- **Pevnosť:** ohyb dosiek dna, výstuh a stožiara. Tlak na dno je odhad, rádovo ako v pravidlách pre malé člny. Neposudzuje lepené spoje.
 - **Odhadnuté:** ťah posádky 27 N na človeka, motor 400 N, odpor trupu a plachty.
 
 Zhoda s plánom znamená zhodu dvoch výpočtov, nie skúšku na vode.
@@ -55,12 +60,11 @@ Zhoda s plánom znamená zhodu dvoch výpočtov, nie skúšku na vode.
 
 - Modely sú v metroch, os Y hore, prova smeruje na +X. Y = 0 je najnižší bod dna, plný čln má hladinu asi v Y = 0,15.
 - OBJ otvorí Blender, Unity, Godot aj Unreal. Súbor `cln.mtl` s farbami nechaj vedľa modelov.
-- Posádka v modeloch nie je. Miesta na sedenie sú v `sedadla_x_od_zrkadla`.
+- Posádka v OBJ modeloch nie je, je v `hra/vyprava/modely/clnota.glb`. Miesta na sedenie sú v `sedadla_x_od_zrkadla`.
 - Model je zjednodušený, z jednostranných plôch a bez UV. V engine zapni obojstranný materiál alebo ho použi ako predlohu v Blenderi.
 - `stabilita` je moment v N·m, ktorý čln vracia späť pri danom náklone. Človek s 90 kg na okraji (0,5 m od stredu) ho nakláňa momentom asi 441 N·m.
 - Voda sa cez bok preleje pri náklone 28° s kanistrami a 25° bez nich.
 
-Nápady na mechaniky priamo z plánu: vyvažovanie posádky, zmenšovanie plachty nad 16 km/h, prenáška okolo hrádze, plachta ako strecha na noc.
 
 ## Zmena modelu
 
@@ -72,4 +76,4 @@ node nastroje/export-model.js
 
 ## Licencie
 
-Údaje v `mapa/` a `hra/data.js`: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencia ODbL 1.0. V hre musí byť tento zdroj uvedený. Knižnica `hra/three.js` má licenciu MIT.
+Údaje v `mapa/` a `hra/data.js`: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencia ODbL 1.0. V hre musí byť tento zdroj uvedený. Knižnica `hra/three.js` (r180) má licenciu MIT.

@@ -3,5 +3,6 @@
 hra/data.js -diff -merge linguist-generated
 mapa/*.json -diff -merge linguist-generated
 model/* -merge linguist-generated
+hra/vyprava.js -diff -merge linguist-generated
 hra/three.js -diff linguist-vendored
 *.png binary
