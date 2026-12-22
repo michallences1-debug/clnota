@@ -1,10 +1,12 @@
 import * as T from 'three';
 import rails from '../assets/sala/rail.json' with {type:'json'};
 import {skin,workshop} from './landmarks.js';
+import {busFinish,parkedBuses} from './sala-bus.js';
+import {busSize,busStands,standLength,stationYaw} from './sala-bus-layout.js';
 
 // Local X follows the railway towards Trnovec. +Z faces the trains.
 // The single transform at the bottom of the file also places the bus bays.
-const {abs,atan2,cos,sin,hypot,PI}=Math;
+const {abs,cos,sin,hypot,PI}=Math;
 const signs=[-1,1],zinc=0xb9bdbb,iron=0x3e4444,cream=0xe6e4d7;
 const cornflower=0x6485b6,gutter=0x3463a1,blue=0x244d8a,white=0xf5f3e7;
 const timber=17,lit=18,pavers=19,lane=20,locator=21;
@@ -53,11 +55,11 @@ function stationPaint(surface){
   const mat=surface.material;
   const compile=mat.onBeforeCompile;
   mat.side=T.DoubleSide;
-  mat.customProgramCacheKey=()=> 'sala-station-v1';
+  mat.customProgramCacheKey=()=> 'sala-station-v2';
   mat.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
     const hook='#include <alphamap_fragment>';
-    shader.fragmentShader=shader.fragmentShader.replace(hook,stationFinish+'\n'+hook);
+    shader.fragmentShader=shader.fragmentShader.replace(hook,stationFinish+busFinish+'\n'+hook);
   };
   return workshop(true,surface);
 }
@@ -165,7 +167,7 @@ function crossing(b,a,c){
     ground(b,aisle+d*q-.024,aisle+d*q+.024,a,c,.041,white,skin.paint);
 }
 function roadway(b){
-  ground(b,-76.13,-10.65,-57.49,-20.94,.027,0x9a9794,lane);
+  ground(b,-76.13,-10.65,-57.49,-20.94,busSize.road,0x9a9794,lane);
   ground(b,-61.68,-20.39,-57.53,-56.91,.039,0xaeaa9c,pavers);
   ground(b,-76.13,-10.65,-20.95,-15.27,.028,asphalt,lane);
   ground(b,-76.13,-10.65,-15.28,-7.77,.032,0xbbb7ac,pavers);
@@ -179,9 +181,9 @@ function roadway(b){
   const mark=0xe6e1d6;
   for(const [edge,sign] of [[-23.91,-1],[-35.92,1],[-39.65,-1],[-51.76,1]]){
     const z=edge+sign*3.35;
-    for(const x of [-60.53,-33.49]){
-      ground(b,x,x+12.17,z-.066,z+.066,.034,mark,skin.paint);
-      for(const q of [x,x+12.17]){
+    for(const x of busStands){
+      ground(b,x,x+standLength,z-.066,z+.066,.034,mark,skin.paint);
+      for(const q of [x,x+standLength]){
         ground(b,q-.069,q+.069,z,z-sign*1.35,.034,mark,skin.paint);
       }
     }
@@ -419,7 +421,7 @@ function verandah(b){
 
 export function stationModel(material){
   const [x,z,height]=rails.station,b=stationPaint(material);
-  const yaw=-atan2(.36117832,.93249677),c=cos(yaw),s=sin(yaw);
+  const yaw=stationYaw,c=cos(yaw),s=sin(yaw);
   const outline=[];
   for(let i=0;i<rails.outline.length;i+=2){
     const a=rails.outline[i]*.1-x,d=rails.outline[i+1]*.1-z;
@@ -502,6 +504,7 @@ export function stationModel(material){
   for(let i=0;i<2;i++)b.box(-4.071,.078+i*.037,-7.76+i*.191,4.57-i*.246,.076+i*.063,.49,0x93938a);
   verandah(b);
   const station=b.finish('Šaľa · výpravná budova');
+  station.children[0].add(parkedBuses(material));
   station.position.set(x,0,z);
   station.rotation.y=yaw;
   return station;

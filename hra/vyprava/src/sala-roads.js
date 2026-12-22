@@ -3,6 +3,7 @@ import streets from '../assets/sala/streets.json' with {type:'json'};
 import {bridgeHeight} from './sala-bridges.js';
 import {makeTraffic,signalAxis,signalState} from './sala-traffic.js';
 import {makePeople} from './sala-people.js';
+import {isTerminalStop} from './sala-bus-layout.js';
 import aggregate from '../assets/sala/materials/asphalt_03_diff_1k.webp';
 import asphaltNormal from '../assets/sala/materials/asphalt_03_nor_gl_1k.webp';
 import paving from '../assets/sala/materials/concrete_pavement_diff_1k.webp';
@@ -960,7 +961,7 @@ function furniture(map,network,surface,objects,lamps){
         const stop=stops.find(q=>q[0]===px&&q[1]===pz),name=stop?.[4]??-1;
         bus(objects(a,b),a,b,dx,dz,name);counts.stops++;
         const X=a-dx*2.88-dz*1.14,Z=b-dz*2.88+dx*1.14;
-        if(name!==-1&&away(X,Z)&&away(X-1.74*dx,Z-1.74*dz)&&reserve(X,Z,2.49)){
+        if(name!==-1&&!isTerminalStop(x,z)&&away(X,Z)&&away(X-1.74*dx,Z-1.74*dz)&&reserve(X,Z,2.49)){
           shelter(objects(X,Z),X,Z,-dz,dx);counts.shelters++;
         }
       }
