@@ -25,6 +25,8 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 
 ## Spolupráca
 
+Aktuálny stav, poradie prác a kto čo robí je v [STAV.md](STAV.md).
+
 Robíme naraz viacerí, každý vo svojej vetve, a spájame to cez pull requesty do `main`. Pravidlá pre ľudí aj AI sú v [AGENTS.md](AGENTS.md).
 
 ```

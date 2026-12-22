@@ -13,6 +13,18 @@ for (const [kanistre, stlpec, meno] of [[false, 2, 'bez kanistrov'], [true, 4, '
   over(max < .03, `stabilita ${meno}: rozdiel od plánu ${(max * 100).toFixed(1)} %`);
 }
 
+// spoločný krok pohybu člna
+const plav = (B, vstup, t, dt = 1 / 60, S = {}) => { S = { x: 0, z: 0, a: 0, u: 0, s: 0, w: 0, r: 0, rw: 0, ...S }; let v; for (let i = 0; i < Math.round(t / dt); i++) v = F.krokClna(B, S, vstup, dt); return { ...S, ...v }; };
+{
+  const B = F.cln(G, {}), P = F.cln(G, { plachta: 2 }), blizko = (a, b, e) => Math.abs(a - b) <= e;
+  let p = plav(B, { tah: 1 }, 120); over(blizko(p.u, B.maxRychlost(B.tah), .02) && blizko(p.z, 0, 1e-9), `pádlovanie ide rovno a ustáli sa na ${(p.u * 3.6).toFixed(1)} km/h`);
+  p = plav(B, { prudX: .6, prudZ: -.2 }, 120); over(blizko(p.x, 72, 2) && blizko(p.z, -24, 1), 'bez pádlovania čln unáša prúd');
+  p = plav(B, { tah: 1, otoc: 1 }, 3); over(p.a > 0 && p.z < 0, 'kladné otočenie točí vľavo, na sever');
+  p = plav(P, { vietorZ: 5 }, 30); const q = plav(P, { vietorZ: -5 }, 30); over(p.u > .3 && p.r > 0 && blizko(p.r, -q.r, 1e-9) && blizko(p.u, q.u, 1e-9), `plachta ťahá z oboch strán rovnako, ${(p.u * 3.6).toFixed(1)} km/h`);
+  p = plav(B, { bok: .3 }, 20); over(blizko(B.moment(p.r), 3 * 90 * 9.81 * .3 * Math.cos(p.r), 5), `náklon posádky sa ustáli na ${(p.r / F.RAD).toFixed(1)}°`);
+  const a = plav(P, { tah: .5, otoc: .2, vietorX: 3, vietorZ: 4, prudX: .5 }, 20), b = plav(P, { tah: .5, otoc: .2, vietorX: 3, vietorZ: 4, prudX: .5 }, 20, 1 / 120); over(Math.hypot(a.x - b.x, a.z - b.z) < .3, 'výsledok nezávisí od počtu snímok za sekundu');
+}
+
 const okno = {}; new Function('window', read('hra/data.js'))(okno); const D = okno.VAH, M = D.mriezka;
 const b = zlib.inflateSync(Buffer.from(D.vysky, 'base64')), h = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
 over(h.length === M.sirka * M.vyska, 'výšky sedia s mriežkou');
