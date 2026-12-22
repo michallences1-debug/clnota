@@ -102,16 +102,21 @@ const bocny = (b, u, s) => -Math.sign(s) * (.5 * RHO * .95 * 4.3 * b.ponor * s *
 // a = 0 je +X, kladné natočenie na sever (-Z). u je rýchlosť dopredu a s na pravobok voči vode, w rýchlosť otáčania,
 // r náklon (kladný na pravobok), rw jeho rýchlosť.
 // vstup: tah -0,6 až 1, otoc -1 vpravo až 1 vľavo, bok posun posádky v m (kladný na pravobok),
+// pohon {motor, padla, padluju} nahradí tah a dovolí motor, pádla aj plachtu naraz (plachta je v B.plachta).
 // prudX, prudZ, vietorX, vietorZ vo svetových m/s; vietor je vo výške 10 m a smeruje, kam fúka.
 // Zrážky, vlny, nárazy vetra a zaliatie rieši volajúci. Vráti rýchlosť voči brehu a sily vetra.
 const KROK = 1 / 60;
+// Motor, pádla a plachta naraz. motor -0,6 až 1, padla -0,6 až 1, padluju počet ľudí pri pádlach.
+// Pádlujúci dá trvalo asi 27 N, najviac však 50 W, a nad 10 km/h už vodu nestíha: záber postupne mizne.
+const tahPadla = u => Math.min(27, 50 / Math.max(.1, u)) * clamp((4 - u) / 1.2, 0, 1);
+function tahSpolu(B, u, { motor = 0, padla = 0, padluju = B.ludia } = {}) { const p = clamp(padla, -.6, 1); return 400 * clamp(motor, -.6, 1) + p * padluju * (p > 0 ? tahPadla(Math.max(0, u)) : 27); }
 function krokClna(B, S, vstup, dt) {
   const v = { tah: 0, otoc: 0, bok: 0, prudX: 0, prudZ: 0, vietorX: 0, vietorZ: 0, sklon: 0, ...vstup }, m = B.m, n = Math.max(1, Math.ceil(dt / KROK - 1e-6)), h = dt / n;
   const tah = clamp(v.tah, -.6, 1), otoc = clamp(v.otoc, -1, 1); let vx = 0, vz = 0, w = null;
   for (let i = 0; i < n; i++) {
     const c = Math.cos(S.a), k = Math.sin(S.a); vx = S.u * c + S.s * k + v.prudX; vz = -S.u * k + S.s * c + v.prudZ;
     const ax = v.vietorX - vx, az = v.vietorZ - vz; w = vietorNaCln(B, ax * c - az * k, ax * k + az * c); // zdanlivý vietor v osiach člna
-    S.u += (B.tah * tah + w.X - B.odpor(S.u)) / (m * 1.05) * h; S.s += (w.Y + bocny(B, S.u, S.s)) / (m * 1.6) * h;
+    S.u += ((v.pohon ? tahSpolu(B, S.u, v.pohon) : B.tah * tah) + w.X - B.odpor(S.u)) / (m * 1.05) * h; S.s += (w.Y + bocny(B, S.u, S.s)) / (m * 1.6) * h;
     S.w += (otoc * (.32 + .07 * Math.abs(S.u)) - S.w) * 1.4 * h; S.a += S.w * h;
     const M = w.naklon + B.ludia * CLOVEK * g * v.bok * Math.cos(S.r) + m * S.w * S.u * .3; S.rw += (M - B.moment(S.r - v.sklon) - 260 * S.rw) / (m * .3) * h; S.r += S.rw * h;
     S.x += vx * h; S.z += vz * h;
@@ -167,5 +172,5 @@ function skuska(b, U, naraz, vlna) {
 function hranica(b, naraz, vlnaZ, uhol) { // vietor (m/s), pri ktorom náraz dosiahne uhol, alebo čln naberie vodu
   let a = 0, c = 40; for (let i = 0; i < 24; i++) { const U = (a + c) / 2, s = skuska(b, U, naraz, vlnaZ(U)), zle = uhol == null ? s.vyuzitie >= 1 : s.naklon >= uhol || s.vyuzitie >= 1; zle ? c = U : a = U; } return a;
 }
-root.FYZ = { g, RHO, AIR, RAD, Q0, CLOVEK, TRUP, PLACHTA, DEF, VYS, clamp, rieka, vlny, cln, vietorNaCln, bocny, krokClna, more, krokMore, pevnost, plavba, skuska, hranica };
+root.FYZ = { g, RHO, AIR, RAD, Q0, CLOVEK, TRUP, PLACHTA, DEF, VYS, clamp, rieka, vlny, cln, vietorNaCln, bocny, tahSpolu, krokClna, more, krokMore, pevnost, plavba, skuska, hranica };
 })(typeof window === 'undefined' ? globalThis : window);

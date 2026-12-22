@@ -21,6 +21,8 @@ const plav = (B, vstup, t, dt = 1 / 60, S = {}) => { S = { x: 0, z: 0, a: 0, u: 
   p = plav(B, { prudX: .6, prudZ: -.2 }, 120); over(blizko(p.x, 72, 2) && blizko(p.z, -24, 1), 'bez pádlovania čln unáša prúd');
   p = plav(B, { tah: 1, otoc: 1 }, 3); over(p.a > 0 && p.z < 0, 'kladné otočenie točí vľavo, na sever');
   p = plav(P, { vietorZ: 5 }, 30); const q = plav(P, { vietorZ: -5 }, 30); over(p.u > .3 && p.r > 0 && blizko(p.r, -q.r, 1e-9) && blizko(p.u, q.u, 1e-9), `plachta ťahá z oboch strán rovnako, ${(p.u * 3.6).toFixed(1)} km/h`);
+  { const V = { vietorZ: 5 }, r = (b, pohon) => plav(b, { ...V, pohon }, 90).u * 3.6, m = r(B, { motor: 1 }), s = r(P, {}), ms = r(P, { motor: 1 }), msp = r(P, { motor: 1, padla: 1, padluju: 1 }), sp = r(P, { padla: 1, padluju: 2 });
+    over(ms > m && ms > s && msp >= ms && sp > s, `pohony sa sčítajú: motor ${m.toFixed(1)}, plachta ${s.toFixed(1)}, motor s plachtou ${ms.toFixed(1)}, aj s pádlom ${msp.toFixed(1)}, plachta s dvoma pádlami ${sp.toFixed(1)} km/h`); }
   p = plav(B, { bok: .3 }, 20); over(blizko(B.moment(p.r), 3 * 90 * 9.81 * .3 * Math.cos(p.r), 5), `náklon posádky sa ustáli na ${(p.r / F.RAD).toFixed(1)}°`);
   const a = plav(P, { tah: .5, otoc: .2, vietorX: 3, vietorZ: 4, prudX: .5 }, 20), b = plav(P, { tah: .5, otoc: .2, vietorX: 3, vietorZ: 4, prudX: .5 }, 20, 1 / 120); over(Math.hypot(a.x - b.x, a.z - b.z) < .3, 'výsledok nezávisí od počtu snímok za sekundu');
 }
