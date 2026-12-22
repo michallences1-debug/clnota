@@ -1,1 +1,1 @@
-Aktívna verzia obsahuje detailnejšiu Šaľu, funkčné priecestia, premávku a nový breh. O otvorí Dielňu, T vyhľadávanie a reset, I 56 meraní. Otestované od Šale po Sulinu.
+U otvorí skupiny živých grafov priamo na palube, I všetky merania a export CSV. V nastaveniach T môžeš cez Zmenené vrátiť aj jediný parameter. N zapne priestorový zvuk.

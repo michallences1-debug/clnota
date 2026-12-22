@@ -98,7 +98,7 @@ button svg,svg{flex-shrink:0;display:block}button span{pointer-events:none}butto
 @media(max-width:810px){#traces{width:166px}#traces .scope{font-size:12px}#traces b{font-size:11px}#ui[data-page=log] #traces,#ui[data-page=tools] #traces{display:none}#warning{top:108px;max-width:40vw}}
 @media(max-width:540px){#traces{top:146px;width:143px;padding:1px 7px 4px}#traces .scope{gap:2px;padding:6px 0 2px;font-size:11px}#traces b{font-size:10px}#traces header button{font-size:14px}.scope canvas{height:18px}#traces header{gap:3px}#traces small{font-size:9px}#warning{left:auto;right:0;transform:none;max-width:45%;top:146px}.detailTabs button{font-size:14px;padding:11px 4px}.rangeRow button{font-size:11px;padding:9px 5px}.detailStats b,.drawer [data-stat]{font-size:12px}.summary b{font-size:21px}}
 @media(max-height:550px){#traces{width:155px;top:53px;padding:1px 8px 4px}#traces .scope{font-size:12px;padding:5px 0 2px;gap:1px}.scope canvas{height:14px}#traces b{font-size:11px}#warning{top:84px;max-width:43%;font-size:13px}}
-@media(max-height:390px){#traces .scope:nth-child(n+4){display:none}#traces{top:48px}#traces header button{padding:2px}.scope canvas{height:10px}}
+@media(max-height:390px){#traces:not(.expanded) .scope:nth-child(n+4){display:none}#traces{top:48px}#traces header button{padding:2px}.scope canvas{height:10px}}
 
 #fields{padding:0;border:0;margin:0;min-width:0}#fields:disabled{opacity:.68}
 
@@ -312,7 +312,7 @@ button svg,svg{flex-shrink:0;display:block}button span{pointer-events:none}butto
 #ui[data-page]:not([data-page=""]) #shipDev{display:none}
 @media(min-height:700px){#shipDev{top:calc(143px + clamp(125px,12vw,180px) + 35px);max-height:calc(100% - 373px - clamp(125px,12vw,180px))}}
 @media(max-height:699px),(max-width:925px){#shipDev{top:113px;max-height:calc(100% - 290px)}}
-@media(max-width:540px){#shipDev{top:146px;max-height:calc(100% - 350px)}#ui .hud:has(#shipDev.slim) #compassMap{top:192px}#ui .hud:has(#shipDev:not(.slim)) #compassMap,#ui .hud:has(#shipDev:not(.slim)) #traces{display:none}#shipDev:not(.slim){width:100%}}
+@media(max-width:540px){#shipDev{top:146px;max-height:calc(100% - 350px)}#ui .hud:has(#shipDev.slim) #compassMap{top:192px}#ui .hud:has(#shipDev:not(.slim)) #compassMap,#ui .hud:has(#shipDev:not(.slim)) #traces:not(.expanded){display:none}#shipDev:not(.slim){width:100%}}
 @media(max-height:460px){#shipDev{top:86px;max-height:calc(100% - 179px)}}
 
 #peers [data-act=trial],#peers [data-act=returnCrew]{color:#102121;background:var(--gold);font-weight:700}
@@ -346,3 +346,79 @@ button svg,svg{flex-shrink:0;display:block}button span{pointer-events:none}butto
 .stormChoices small{display:block;color:#b1c2bb;margin-top:3px;font:500 11px/1.5 var(--mono)}
 .stormChoices [aria-pressed=true]{background:#e8c27d14;color:var(--gold)}
 @media(max-width:390px){.stormRuns button{font-size:11px}.stormRuns>*{padding:9px 4px}.benchModes button{font-size:15px}}
+/* A local bank of gauges, independent of the shared controls. */
+#traces header [data-act="deck"]{padding:3px;min-width:21px;color:#cbd9d0}
+#traces header [data-act="deck"][aria-pressed=true]{color:var(--gold);background:#ffd2931a}
+#traces header{gap:5px}
+#traces.expanded{width:min(410px,40vw);display:flex;flex-direction:column;max-height:calc(100% - 216px);overflow:hidden}
+#traces.expanded header{flex:none}
+#deckBar{display:grid;grid-template-columns:1fr minmax(61px,auto) 30px;align-items:center;gap:7px;flex:none;padding:3px 0 10px}
+#traces select{min-width:0;font:600 16px/1.1 var(--cond);width:100%;margin:0;padding:7px;color:#e8eee8;background:#203433;border:1px solid #d6e0d229;border-radius:4px}
+#deckBar button{padding:0;min-width:0}
+#deckBar button svg{width:18px}
+#traces.expanded #sparks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 15px;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#586965 transparent}
+#traces.expanded .scope{min-width:0;display:grid;white-space:normal;grid-template-columns:1fr;gap:2px;align-content:space-between;font-size:13px}
+#traces.expanded .scope b{font-size:15px}
+#traces.expanded .scope span{font-size:14px;line-height:1.04;color:#dfe9df}
+#traces.expanded .scope canvas{height:clamp(22px,3.8vh,40px);grid-column:span 1}
+#traces.expanded .scope:hover{background:#ffffff0b}
+@media(min-width:1450px) and (min-height:790px){#traces.expanded{width:min(470px,35vw)}#traces.expanded .scope{grid-template-columns:1fr auto;align-items:center;min-height:70px}#traces.expanded .scope b{font-size:13px}#traces.expanded .scope canvas{grid-column:span 2}}
+@media(max-width:980px),(max-height:620px){
+ #traces header button[data-act=log] svg,#traces:not(.expanded) header small{display:none}
+ #traces header button[data-act=log]{margin-right:auto}
+ #traces.expanded{width:clamp(220px,39vw,320px);top:81px;max-height:calc(100% - 198px)}
+ #traces.expanded #sparks{gap:0 8px}
+ #traces.expanded .scope span{font:600 13px/1.14 var(--cond)}
+ #traces.expanded .scope b{font-size:12px}
+ #deckBar{gap:3px}
+ #traces select{font-size:14px;padding:5px}
+ #traces.expanded .scope canvas{height:23px}
+}
+@media(max-height:550px){
+ #traces.expanded{top:48px;max-height:calc(100% - 158px);width:min(34vw,274px)}
+ #traces.expanded .scope canvas{height:15px}
+ #traces.expanded header{min-height:23px}
+ #traces.expanded #deckBar{grid-template-columns:1fr 59px 23px;padding:0 0 5px}
+ #traces.expanded .scope{padding-top:4px}
+}
+@media(max-width:540px){
+ #traces.expanded{top:146px;width:min(254px,75vw);max-height:calc(100% - 378px)}
+ #traces header{gap:4px}
+ #traces header [data-act="deck"]{padding:1px;min-width:17px}
+ .hud:has(#traces.expanded) #compassMap,.hud:has(#traces.expanded) #shipDev:not(.slim){display:none!important}
+ #traces.expanded .scope canvas{height:21px}
+}
+@media(max-width:420px) and (max-height:640px){#traces.expanded{max-height:calc(100% - 333px)}}
+
+/* Individual reset only affects the selected setting in the shared room. */
+.filterParams{gap:7px;align-items:stretch}
+.filterParams input{flex:1;min-width:0}
+.filterParams button{flex:none;padding:6px 10px;background:#1a2c2a;font:600 16px var(--cond);color:#e0eae5;border:1px solid #eef5eb30}
+.filterParams button[aria-pressed=true]{color:var(--gold);border-color:#cfaa72}
+.filterParams button:disabled{opacity:.55}
+.parameter[data-changed=true]{position:relative;padding-left:13px;border-left:2px solid #f4bc6b9c;margin-bottom:12px}
+.parameter[data-changed=true] .field{margin-bottom:0}
+.parameter[data-changed=true] .rule{padding-bottom:3px}
+#fields .restoreOne{display:flex;align-items:center;font:600 14px/1.24 var(--cond);color:var(--gold);gap:4px;padding:4px 7px 4px 0}
+#fields .restoreOne[hidden]{display:none}
+#fields .restoreOne svg{width:15px;height:15px}
+
+
+@media(max-width:540px){
+ #traces.expanded{width:min(255px,calc(100% - 77px));max-height:calc(100% - 412px)}
+ #shipDev.slim{padding:7px 8px}
+ .hud:has(#traces.expanded) #shipDev.slim small{display:none}
+ .hud:has(#traces.expanded) #shipDev.slim button{font-size:15px;gap:4px}
+ #traces.expanded .scope span{font-size:12px}
+ #traces.expanded .scope b{font-size:11px}
+}
+@media(max-width:540px) and (max-height:675px){
+ #traces.expanded{max-height:calc(100% - 371px);min-height:110px}
+ #deckBar{padding:2px 0 4px}
+}
+@media(max-height:460px){
+ #traces.expanded header small{display:none}
+ #traces.expanded .scope span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #traces.expanded .scope{grid-template-columns:minmax(0,1fr)}
+ #traces.expanded #sparks{max-height:calc(100% - 50px)}
+}

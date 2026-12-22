@@ -1,4 +1,5 @@
 const d={
+ grid:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  graph:'M3 3v18h18M6 14l4-6 4 5 7-10M6 17l3-3 5 3 6-5',
  roof:'M3 8h18L18 4H6L3 8Zm2 0v12m14-12v12M3 20h18',
  boat:'M2 14l3-1 7-2 7 2 3 1-3 5M5 19l-3-5M6 12V6h12v6M12 6V3m-8 18q2-2 4 0t4 0q2-2 4 0t4 0',

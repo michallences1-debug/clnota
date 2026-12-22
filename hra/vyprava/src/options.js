@@ -1,5 +1,5 @@
 import {groups,params,valid,defaults} from './config.js';
-import {button,esc,fmt} from './icons.js';
+import {button,esc,fmt,icon} from './icons.js';
 function row(a,p,online){
  const [k,label,unit,d,lo,hi,by]=a,x=p[k];
  const names={0:'Plný prierez',off:'Bez lišty',bow:'Na prove',roof:'Na ráme strechy'};
@@ -12,9 +12,29 @@ function row(a,p,online){
  return `<section class="field"><label for="cfg-${k}">${label}</label><span><input type="number" inputmode="decimal" ${props}> ${unit}</span>
     <input id="cfg-${k}" type="range" ${props}></section>`;
 }
+function parameter(a,p,online){
+ const field=row(a,p,online);
+ if(!field)return '';
+ const [k,label,unit,d]=a;
+ const base=typeof d==='boolean'?(d?'zapnuté':'vypnuté'):typeof d==='number'?String(d).replace('.',',')+(unit?' '+unit:''):d==='off'?'bez lišty':d;
+ const changed=p[k]!==d;
+ return `<div class="parameter" data-key="${k}" data-changed="${changed}">
+ ${field}<button type="button" class="restoreOne" data-act="default.${k}" aria-label="Obnoviť ${esc(label)}" ${changed?'':'hidden'}>${icon('reset',14)}Späť na ${esc(base)}</button></div>`;
+}
+function markSettings(){
+ const panel=document.getElementById('fields');
+ if(!panel)return;
+ const count=panel.querySelectorAll('.parameter[data-changed=true]').length;
+ const el=document.querySelector('[data-act=modified]');
+ const only=el.getAttribute('aria-pressed')==='true';
+ el.textContent='Zmenené · '+count;
+ el.disabled=!count&&!only;
+ if(only)filterOptions(document.getElementById('physFilter').value);
+}
 export function controls(app){
  const s=app.town,p=s.config;
  const online=!!app.net;
+ const changed=Object.keys(defaults).filter(k=>(k!=='people'||!online)&&p[k]!==defaults[k]).length;
  const title=online?'Nastavenia platia pre oboch. Každý z vás môže upravovať fyziku.':'Model člna má dĺžku 4,70 m a šírku 1,35 m.';
  return `<div class="summary"><div><small>Celkom</small><span><b id="weight">${fmt(s.hydro?.mass??app.sim.boat.m,1)}</b> kg</span></div>
   <div><small>Ponor</small><span><b id="depthNow"></b> cm</span></div><div><small>Voda dnu</small><span><b id="floodNow"></b> l</span></div></div>
@@ -24,10 +44,10 @@ export function controls(app){
   </div><div id="confirmDefaults" hidden><p>Obnoviť všetky parametre člna a počasia${online?' obom hráčom':''}? Poloha, prejdená trasa a voda v člne zostanú zachované.</p>
   ${button('applyDefaults','Obnoviť pôvodné hodnoty','reset','Obnoviť','primary')} ${button('cancelDefaults','Ponechať nastavenia','','Zrušiť')}</div>
   ${button('work','Porovnať dva člny · O','boat','Dielňa · porovnať dva člny','openWork')}
-  <p id="changeBy" role="status">${title}</p><div class="filterParams"><input type="search" id="physFilter" aria-label="Hľadať parameter" placeholder="Hľadať parameter alebo jednotku…" autocomplete="off"></div>
+  <p id="changeBy" role="status">${title}</p><div class="filterParams"><input type="search" id="physFilter" aria-label="Hľadať parameter" placeholder="Parameter alebo jednotka…" autocomplete="off"><button type="button" data-act="modified" aria-pressed="false" ${changed?'':'disabled'}>Zmenené · ${changed}</button></div>
   <div id="noField" hidden>Nenašiel som taký parameter.</div>
   <fieldset id="fields">${groups.map(([name,rows],i)=>`<details class="params" ${i===(online?0:2)?'open':''}><summary>${name}</summary>
-    ${rows.map(a=>row(a,p,online)).join('')}</details>`).join('')}</fieldset>
+    ${rows.map(a=>parameter(a,p,online)).join('')}</details>`).join('')}</fieldset>
   <details id="prefs"><summary>Obraz a zvuk · len pre teba</summary>
    <label class="rule">Kvalita obrazu<select data-local="quality">${[['high','Vysoká'],['medium','Stredná'],['low','Úsporná']].map(([v,n])=>`<option value="${v}" ${app.settings.quality===v?'selected':''}>${n}</option>`).join('')}</select></label>
    <label class="rule">Pohyb kamery na vlnách<input data-local="motion" type="checkbox" ${app.settings.motion?'checked':''}></label>
@@ -58,7 +78,12 @@ export function mirror(app){
   if(typeof v==='boolean')el.checked=v;
   else el.value=v;
  }
- updateFields(app);
+ for(const node of document.querySelectorAll('#fields .parameter')){
+   const k=node.dataset.key,changed=p[k]!==defaults[k];
+   node.dataset.changed=String(changed);
+   node.querySelector('.restoreOne').hidden=!changed;
+ }
+ markSettings();updateFields(app);
 }
 export function changeOption(app,el){
  if(el.dataset.local){
@@ -75,6 +100,9 @@ export function changeOption(app,el){
  if(!valid(k,value)){
   mirror(app);el.value=app.town.config[k];app.note('Hodnota je mimo rozsahu.');return;
  }
+ commit(app,k,value);
+}
+function commit(app,k,value){
  if(app.net){
   if(!app.net.control()){mirror(app);return}
   app.net.change(k,value);
@@ -88,6 +116,16 @@ export function changeOption(app,el){
 export function resetControls(app,c){
  const panel=document.getElementById('confirmDefaults');
  if(!panel||app.page!=='tools')return;
+ if(c==='modified'){
+   const button=document.querySelector('[data-act=modified]');
+   button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+   filterOptions(document.getElementById('physFilter').value);markSettings();return;
+ }
+ if(c.startsWith('default.')){
+   const k=c.slice(8);
+   if(params.has(k)&&(!app.net||k!=='people'))commit(app,k,defaults[k]);
+   return;
+ }
  if(c==='defaults'){
    if(app.net&&!app.net.control())return;
    panel.hidden=false;panel.querySelector('[data-act=cancelDefaults]').focus({preventScroll:true});return;
@@ -104,18 +142,20 @@ const fold=t=>t.toLocaleLowerCase('sk').normalize('NFD').replace(/[\u0300-\u036f
 export function filterOptions(text){
  const q=fold(text),words=q.split(/\s+/);
  const all=document.querySelectorAll('#fields details');
+ const only=document.querySelector('[data-act=modified]')?.getAttribute('aria-pressed')==='true',active=!!q||only;
  let count=0;
  for(const d of all){
-  if(q&&!d.dataset.before)d.dataset.before=d.open?'yes':'no';
+  if(active&&!d.dataset.before)d.dataset.before=d.open?'yes':'no';
   const section=fold(d.querySelector('summary').textContent);let visible=0;
-  for(const field of d.querySelectorAll('.field,.rule')){
-   const haystack=section+' '+fold(field.textContent);
-   field.hidden=q!==''&&!words.every(w=>haystack.includes(w));
+  for(const field of d.querySelectorAll('.parameter')){
+   const haystack=section+' '+fold(field.firstElementChild.textContent);
+   field.hidden=(only&&field.dataset.changed!=='true')||(q!==''&&!words.every(w=>haystack.includes(w)));
    if(!field.hidden)visible++;
   }
   d.hidden=!visible;count+=visible;
-  if(q)d.open=!!visible;
+  if(active)d.open=!!visible;
   else if(d.dataset.before){d.open=d.dataset.before==='yes';delete d.dataset.before}
  }
- document.getElementById('noField').hidden=count>0;
+ const empty=document.getElementById('noField');
+ empty.hidden=count>0;empty.textContent=only?'Žiadne zmenené parametre vo výbere.':'Nenašiel som taký parameter.';
 }

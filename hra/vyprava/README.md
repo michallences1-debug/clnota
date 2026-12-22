@@ -21,7 +21,8 @@ Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kód
 | Medzerník | Neutrál motora, pri vypnutom motore skrátenie alebo stiahnutie plachty |
 | Q, E | Presun hmotnosti posádky, pri drone zmena výšky |
 | C a ťah myšou | Zmena pohľadu a rozhliadanie |
-| T | Nastavenia, hľadanie parametra a reset |
+| T | Nastavenia, filter zmenených hodnôt, obnova jedného parametra alebo celej zostavy |
+| U | Grafy na palube, výber skupiny a časového okna 15 s až 3 min |
 | I, J | Merania, namáhanie a CSV, zbaliť alebo rozbaliť vlastné grafy |
 | O | Dielňa, rez trupu a porovnanie úprav bez zásahu do plavby |
 | M, V | Mapa, návrat z miestneho výletu na spoločný čln |
@@ -42,7 +43,7 @@ V prehliadači si zvoľ miesto hore vpravo alebo pridaj do odkazu `#zadak`, `#pr
 
 - `npm run test:passage` preplaví model zo Šale do ústia Dunaja bez grafiky. Trvá dlhšie než jednotkové testy a beží samostatne.
 - Pre kontroly rozhrania na porte 8827 treba oddelenú skúšobnú miestnosť. Po `npm run build` spusti v shelli `CLNOTA_PUBLIC="$HOME/.clnota/qa" node tools/publish.mjs` a `CLNOTA_PUBLIC="$HOME/.clnota/qa" PORT=8827 node tools/server.mjs`. Na kontrolu panela v mobilnom teste vlož do tejto kópie aspoň jeden oznam rovnakým nastavením priečinka.
-- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
+- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:gauges`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
 
 ## Rozsah a dáta
 
@@ -50,7 +51,7 @@ Hra vychádza z modelu člna a fyziky spoločného projektu. Štart je na Váhu 
 
 **Iba simulácia.** Tvary budov, terén, výstroj a rozmery nemajú všade rovnakú presnosť. Hĺbka, vietor, vlny, prúd a správanie konštrukcie sú odhady. Výsledok neslúži na navigáciu ani ako schválenie plavby.
 
-[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Čln](docs/model.md) · [Dynamika vĺn](docs/vlny.md) · [Merania](docs/merania.md) · [Rez člna](docs/dielna-model.md) · [Ulice](docs/ulice.md) · [Železnica](docs/zeleznica.md) · [Brehy](docs/breh.md) · [Počasie](docs/pocasie.md)
+[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Čln](docs/model.md) · [Dynamika vĺn](docs/vlny.md) · [Merania](docs/merania.md) · [Zvuk](docs/zvuk.md) · [Rez člna](docs/dielna-model.md) · [Ulice](docs/ulice.md) · [Železnica](docs/zeleznica.md) · [Brehy](docs/breh.md) · [Počasie](docs/pocasie.md)
 
 © OpenStreetMap contributors · Ortofotomozaika SR © GKÚ Bratislava, NLC · Budovy © GKÚ Bratislava
 

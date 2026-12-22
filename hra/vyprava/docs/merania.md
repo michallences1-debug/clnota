@@ -4,6 +4,10 @@
 
 Server používa jednu polohu, jednu zostavu a krok 1/60 s. Prenáša stav 15-krát za sekundu. Prehliadače interpolujú polohu a kameru medzi prijatými vzorkami. Vzorky grafov vznikajú na serveri, nezávisle od snímkovej frekvencie displeja. Režimy mimo člna a porovnanie v Dielni sú lokálne. Pri prechádzke mestom sa držané klávesy prestanú posielať ako povely pre čln.
 
+**U** rozbalí grafy priamo na palube. V prehľade vidíš naraz rýchlosť voči brehu, rýchlosť otáčania, náklon, bok nad vlnou, množstvo vody, odhad hĺbky, ťah motora a pádiel a zaťaženie. Zoznamom prepneš na celú skupinu veličín a zvolíš okno 15, 30, 60 alebo 180 sekúnd. Na nižšom displeji sa dá v grafoch posúvať. Voľba zostane uložená na tomto zariadení. Ďalšie **U** vráti tvoje pripnuté grafy.
+
+V nastaveniach **T** môžeš zobraziť len zmenené parametre a každý obnoviť osobitne. Tlačidlo **Obnoviť nastavenia** po potvrdení obnoví konštrukciu, posádku a počasie naraz. Zachová polohu člna, prejdenú trasu a vodu na dne. Odznova od štartu začneš cez **R**.
+
 Na palube si cez **I** vyber veličinu, otvor meranie a pripni ho. Na jednom zariadení sú najviac štyri vlastné grafy. **J** ich zbalí. Pri opätovnom pripojení príde až 30 s nedávnych meraní. Záznam pre export má najviac 3 600 vzoriek, bežne šesť minút pri 10 Hz. CSV je v UTF-8 so slovenskou desatinnou čiarkou, položky oddeľuje bodkočiarka. Čas je v sekundách od poslednej novej skúšky alebo presunu. Zmena parametrov v pauze nahradí hodnoty v rovnakom okamihu.
 
 ## Sily a pohony

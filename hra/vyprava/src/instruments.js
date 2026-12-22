@@ -5,6 +5,9 @@ import {planWarning} from './loads.js';
 const $=q=>document.querySelector(q);
 const {abs,min,max,round,floor,ceil,log10,PI}=Math;
 const defaults=['heel','margin','peak'];
+const overview=['speed','yawRate','heel','margin','water','depth','drive','peak'];
+const grouped=group=>group==='Prehľad'?overview:catalog.filter(([name])=>name===group).map(([,key])=>key);
+const sections=['Prehľad',...new Set(catalog.map(row=>row[0]))];
 const fmtVal=(v,m)=>Number.isFinite(v)?fmt(v,m.digits):'—';
 const txt=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v};
 const val=(v,unit,d=1)=>Number.isFinite(v)?fmt(v,d)+' '+unit:'—';
@@ -103,7 +106,11 @@ function shortChart(key){
 }
 export function instrumentsHUD(){
  return `<aside class="instrument" id="traces" aria-label="Živé merania">
- <header>${button('log','Merania a grafy · I','graph','Merania')}<small>30 s</small>${button('fold','Zbaliť merania · J','minus')}</header>
+ <header>${button('log','Merania a grafy · I','graph','Merania')}<small>30 s</small>${button('deck','Skupiny grafov na palube · U','grid')+button('fold','Zbaliť merania · J','minus')}</header>
+ <div id="deckBar" hidden><select id="deckGroup" aria-label="Grafy na palube">
+ ${sections.map(g=>`<option value="${g}">${g}</option>`).join('')}</select>
+ <select id="deckSpan" aria-label="Čas na palube">${[15,30,60,180].map(t=>`<option value="${t}">${t===180?'3 min':t+' s'}</option>`).join('')}</select>
+ ${button('recordCSV','Stiahnuť všetky merania CSV','download')}</div>
  <div id="sparks"></div></aside><div id="warning" role="status" hidden></div>`;
 }
 const groups=[...new Set(catalog.map(row=>row[0]))];
@@ -156,13 +163,30 @@ export class Instruments{
   const p=app.settings;
   this.pins=Array.isArray(p.pins)?[...new Set(p.pins.filter(k=>Object.hasOwn(metrics,k)))].slice(0,4):[...defaults];
   if(!this.pins.length)this.pins=[...defaults];
-  this.folded=!!p.folded;this.events=[];this.mount();
+  this.folded=!!p.folded;this.events=[];
+  this.wide=!!p.showGroup;this.deckName=sections.includes(p.deckName)?p.deckName:sections[0];
+  this.deckSpan=[15,30,60,180].includes(p.deckSpan)?p.deckSpan:30;
+  const setDeck=el=>{
+    if(el.id==='deckGroup')p.deckName=this.deckName=el.value;
+    else p.deckSpan=this.deckSpan=+el.value;
+    el.blur();this.mount();app.save();
+  };
+  for(const key of ['#deckSpan','#deckGroup'])$(key).onchange=e=>setDeck(e.target);
+  this.mount();
  }
  mount(){
   const m=$('#traces');m.classList.toggle('folded',this.folded);
   m.querySelector('[data-act=fold]').innerHTML=icon(this.folded?'plus':'minus',17);
-  $('#sparks').innerHTML=this.pins.map(shortChart).join('');
-  this.series=this.pins.map((key,i)=>{
+  const show=this.wide&&!this.folded;
+  const trigger=m.querySelector('[data-act=deck]');
+  trigger.setAttribute('aria-pressed',String(show));trigger.setAttribute('aria-expanded',String(show));
+  trigger.title=show?'Späť na pripnuté grafy · U':'Skupiny grafov na palube · U';
+  $('#deckBar').hidden=!show;$('#deckGroup').value=this.deckName;$('#deckSpan').value=this.deckSpan;
+  m.classList.toggle('expanded',show);
+  const keys=show?grouped(this.deckName):this.pins;
+  $('#sparks').innerHTML=keys.map(shortChart).join('');
+  $('#sparks').scrollTop=0;
+  this.series=keys.map((key,i)=>{
    const node=$('#sparks').children[i];
    return {metric:metrics[key],el:node.querySelector('canvas'),value:node.querySelector('b')};
   });
@@ -188,10 +212,12 @@ export class Instruments{
   m.hidden=s.mode!=='boat'||!!a.excursion||a.page==='map';
   if(m.hidden)$('#warning').hidden=true;
   if(!now||m.hidden)return;
-  txt(m.querySelector('small'),min(30,max(4,4*ceil((now[0]-rec.rows[0][0])/4)))+' s');
+  const span=this.wide?this.deckSpan:30;
+  txt(m.querySelector('small'),min(span,max(4,4*ceil((now[0]-rec.rows[0][0])/4)))+' s');
   const alert=$('#warning');
   let why=a.sim.loss||planWarning(s);
   if(!why&&s.margin<=0)why='Voda dosahuje po okraj člna';
+  if(!why&&s.litres>=5)why='Voda v člne · '+fmt(s.litres,0)+' l · B na vylievanie';
   if(!why&&s.structure?.peak>=1){
    const {mast,rib,bottom,peak}=s.structure;
    why=(peak===mast.ratio?'Sťažeň':peak===rib.ratio?'Výstuha':'Dno')+' · '+round(peak*100)+' % referencie';
@@ -201,11 +227,17 @@ export class Instruments{
   this.lastN=rec.n;this.last=now;
   if(!this.folded)for(const {metric,el,value} of this.series){
     txt(value,unitVal(now[metric.index],metric));
-    if(el.clientWidth)plot(el,rec,metric,30,true);
+    if(el.clientWidth)plot(el,rec,metric,span,true);
   }
   if(a.page==='log')this.detail();
  }
  handle(c){
+  if(c==='deck'){
+   if(this.app.town.mode!=='boat'||this.app.excursion){this.app.note('Grafy sú dostupné na člne.');return true}
+   if(innerWidth<=540&&$('#shipDev:not(.slim)'))$('#shipDev header button')?.click();
+   this.app.settings.showGroup=this.wide=!this.wide||this.folded;
+   this.app.settings.folded=this.folded=false;this.mount();this.app.save();return true;
+  }
   if(c==='fold'){
    this.app.settings.folded=this.folded=!this.folded;this.mount();this.app.save();return true;
   }
@@ -219,7 +251,7 @@ export class Instruments{
    if(has&&this.pins.length===1){this.app.note('Na palube ponechaj aspoň jeden graf.');return true}
    if(has)this.pins=this.pins.filter(k=>k!==key);
    else{if(this.pins.length>=4)this.pins.shift();this.pins.push(key);this.app.settings.folded=this.folded=false}
-   this.app.settings.pins=this.pins;this.app.save();this.mount();this.pinText();return true;
+   this.app.settings.showGroup=this.wide=false;this.app.settings.pins=this.pins;this.app.save();this.mount();this.pinText();return true;
   }
   const [cmd,key]=c.split('.');
   if(cmd==='measure'&&Object.hasOwn(metrics,key)){

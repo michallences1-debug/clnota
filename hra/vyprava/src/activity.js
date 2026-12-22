@@ -12,9 +12,15 @@ export function livePanel(app){
  const set=open=>{
    toggle.setAttribute('aria-expanded',String(open));detail.hidden=!open;
    view.classList.toggle('slim',!open);
+   if(!open)app.instruments?.paint(true);
  };
  set(innerWidth>=1080&&innerHeight>=700);
- toggle.addEventListener('click',()=>set(detail.hidden));
+ const space=matchMedia('(max-width: 925px), (max-height: 699px)');
+ space.addEventListener('change',()=>{if(space.matches)set(false)});
+ toggle.addEventListener('click',()=>{
+   if(detail.hidden&&innerWidth<=540&&app.instruments.wide&&!app.instruments.folded)app.instruments.handle('deck');
+   set(detail.hidden);
+ });
  let seen='',reading=false;
  const time=new Intl.DateTimeFormat('sk-SK',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Bratislava'});
  const refresh=async()=>{

@@ -63,8 +63,8 @@ export class Helm {
  async start(){
   const initial=this.dev&&get(devKey,'sessionStorage'),remember=get(saveKey);
   const old=this.online?{prefs:remember?.prefs}:initial||remember;
-  const {quality,volume,muted,motion,pins,folded,mini}=old?.prefs||{};
-  Object.assign(this.settings,{pins,folded,mini});
+  const {quality,volume,muted,motion,pins,folded,mini,showGroup,deckSpan,deckName}=old?.prefs||{};
+  Object.assign(this.settings,{pins,folded,mini,showGroup,deckSpan,deckName});
   if(['high','medium','low'].includes(quality)&&(!this.dev||quality!=='high'))this.settings.quality=quality;
   if(Number.isFinite(volume))this.settings.volume=clamp(volume);
   if(muted!=null)this.settings.muted=!!muted;
@@ -171,7 +171,7 @@ export class Helm {
      if(e.repeat)return;
      this.activate();
      const cmd={Digit1:'paddle',Digit2:'sail',Digit3:'motor',KeyC:'camera',KeyH:'help',KeyM:'map',KeyP:'pause',KeyN:'audio',
-      KeyO:'work',KeyK:'lock',KeyR:'reset',KeyT:'tools',KeyV:'next',KeyF:'full',KeyB:'bail',KeyL:'lights',KeyG:'horn',KeyI:'log',KeyJ:'fold',Digit4:'roof',Tab:'ui',Escape:this.page?'close':'pause'}[e.code];
+      KeyO:'work',KeyK:'lock',KeyR:'reset',KeyT:'tools',KeyV:'next',KeyF:'full',KeyB:'bail',KeyL:'lights',KeyG:'horn',KeyI:'log',KeyJ:'fold',KeyU:'deck',Digit4:'roof',Tab:'ui',Escape:this.page?'close':'pause'}[e.code];
      if(this.page){
        if(['close',this.page].includes(cmd))this.action('close');
        else if(['log','tools','fold','work'].includes(cmd))this.action(cmd);
@@ -212,7 +212,7 @@ export class Helm {
    if(c==='reset'){this.excursion.reset();w.force=true;return}
    if(c==='lights'){this.excursion.lights=!this.excursion.lights;return}
   }
-  if(['defaults','applyDefaults','cancelDefaults'].includes(c)){resetControls(this,c);return}
+  if(c.startsWith('default.')||['defaults','applyDefaults','cancelDefaults','modified'].includes(c)){resetControls(this,c);return}
   if(c==='roof'){
    const value=!s.config.canopy;
    if(this.net)this.net.change('canopy',value);
@@ -284,7 +284,7 @@ export class Helm {
   }else if(name==='map'){
    this.pilot.open();
   }else{
-   const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Plná, skrátená, stiahnutá plachta','2 opakovane'],['Plyn motora · zadák','− / +'],['Strecha','4'],['LED lišta po pripojení','L'],['Plavebná komora','K'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale a trasy','M'],['Nastavenia fyziky','T'],['Dielňa · porovnanie člnov','O'],['Merania a grafy','I'],['Zbaliť živé grafy','J'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
+   const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Plná, skrátená, stiahnutá plachta','2 opakovane'],['Plyn motora · zadák','− / +'],['Strecha','4'],['LED lišta po pripojení','L'],['Plavebná komora','K'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale a trasy','M'],['Nastavenia fyziky','T'],['Dielňa · porovnanie člnov','O'],['Merania a grafy','I'],['Skupiny živých grafov','U'],['Zbaliť živé grafy','J'],['Zvuk','N'],['Signál','G'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
    this.drawer('Ovládanie',`<p>Pádla, plachtu a motor môžeš zapnúť aj súčasne. Pri motore zadák drží kormidlo a mení plyn posuvníkom alebo klávesmi − a +. Predák pádluje pomocou W a S. Medzerník vráti motor do neutrálu.</p>${help.map(([a,b])=>`<div class="rule">${a}<kbd>${b}</kbd></div>`).join('')}<p>Simulátor vychádza z projektu Člnota. Výpočty a modelové údaje nenahrádzajú skúšku člna na vode.</p>`);
   }
  }
