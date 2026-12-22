@@ -1,1 +1,1 @@
-V Posádke môžu zadák aj predák povoliť stred. U zobrazí grafy vrátane pádiel, plytčín a elektriny. V nastaveniach T otvor Svetlá a batéria, L prepína lištu.
+Y prehrá posledných 30 sekúnd plavby. U ukáže aj vodu cez výrez motora. O → Plán 2 načíta nový návrh člna. Pri stanici v Šali stoja dva autobusy.

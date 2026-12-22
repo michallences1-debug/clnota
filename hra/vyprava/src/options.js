@@ -20,7 +20,7 @@ function parameter(a,p,online){
  const base=typeof d==='boolean'?(d?'zapnuté':'vypnuté'):typeof d==='number'?String(d).replace('.',',')+(unit?' '+unit:''):d==='off'?'bez lišty':d;
  const changed=p[k]!==d;
  return `<div class="parameter" data-key="${k}" data-changed="${changed}">
- ${field}<button type="button" class="restoreOne" data-act="default.${k}" aria-label="Obnoviť ${esc(label)}" ${changed?'':'hidden'}>${icon('reset',14)}Späť na ${esc(base)}</button></div>`;
+ ${field}${k==='planV2'?'<small class="planHelp">Zmení iba tvar. Kompletný druhý plán s latami 45 × 40 mm zvolíš v Dielni cez O.</small>':''}<button type="button" class="restoreOne"  data-act="default.${k}" aria-label="Obnoviť ${esc(label)}" ${changed?'':'hidden'}>${icon('reset',14)}Späť na ${esc(base)}</button></div>`;
 }
 function markSettings(){
  const panel=document.getElementById('fields');

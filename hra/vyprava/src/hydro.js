@@ -2,6 +2,7 @@
 // degrees in the tabulated curve and wind bearings. Positive heel and
 // transverse displacement point to starboard. Positive pitch raises the bow.
 import {updateGround} from './board.js';
+import plan from '../../../model/cln-data.json' with {type:'json'};
 const {PI,abs,sin,cos,tan,atan,sqrt,tanh,exp,min,max,floor,ceil,sign}=Math;
 const rad=PI/180, tau=2*PI;
 const limit=(v,a,b)=>max(a,min(b,v));
@@ -9,6 +10,12 @@ const finite=(v,f=0)=>Number.isFinite(v)?v:f;
 const mix=(a,b,t)=>a+(b-a)*t;
 const bodyLength=4.6, floorLength=2.8, floorWidth=1, sole=.05;
 const shapes=new WeakMap(),loads=new WeakMap(),scratch=new WeakMap();
+
+// Plán V2, výrez na krátku nohu motora. Rozmer 51 mm je dĺžka
+// na sklonenej doske. Medzi (-79,1; 470) a (-70; 420) je zvisle
+// iba 50 mm. Výška prahu ostáva rovnaká aj pri zvýšení bokov.
+const halfCut=.210,cutHeight=.420,cutX=-.070-2.28;
+const datum=plan.rozmery.ponor_plny,cutSegments=64,dy=2*halfCut/cutSegments;
 
 // The drawing is in mm. Sample the same transverse frames and buoyancy
 // cans as FYZ.cln. No new hull equilibrium solve is needed during a stroke.
@@ -18,8 +25,7 @@ function dim(line,x,j){
   const p=line[i-1],q=line[i];
   return mix(p[j],q[j],limit((x-p[0])/(q[0]-p[0]),0,1))*.001;
 }
-function geometry(s,b){
-  const g=s.vah.D.cln.tvar;
+function geometry(g,b){
   let cache=shapes.get(g);
   if(!cache){cache=new Map();shapes.set(g,cache);}
   const spread=finite(b.sirka),extra=finite(b.kanVon);
@@ -105,12 +111,15 @@ function atVolume(table,v){
   return low+dz*(a+limit((v-table[a])/(table[b]-table[a]||1),0,1));
 }
 function reference(s,b){
-  if(loads.has(b))return loads.get(b);
-  const shape=geometry(s,b),rho=finite(s.config?.density,s.vah.F.RHO);
+  const cut=s.config?.planV2===true;
+  const profile=cut&&b.tvar?b.tvar:s.vah.D.cln.tvar;
+  const known=loads.get(b);
+  if(known&&known.cut===cut&&known.profile===profile)return known;
+  const shape=geometry(profile,b),rho=finite(s.config?.density,s.vah.F.RHO);
   const flat=sectionTable(shape,0),deck=b.krivka[0].zw+b.krivka[0].fb;
   const volume=atHeight(flat.volume,deck)-atHeight(flat.volume,b.krivka[0].zw);
   const space=floorLength*floorWidth*(deck-sole);
-  const ref={shape,rho,g:s.vah.F.g,curve:b.krivka,capacity:1000*max(0,min(volume,space))};
+  const ref={shape,profile,cut,rho,g:s.vah.F.g,curve:b.krivka,capacity:1000*max(0,min(volume,space))};
   loads.set(b,ref);
   return ref;
 }
@@ -129,7 +138,14 @@ function hydrostatics(ref,angle,litres){
   return {sink,first,zw:mix(p.zw,q.zw,a)+sink,fb:mix(p.fb,q.fb,a)-sink};
 }
 function floodingAngle(ref,litres,wave){
-  const clearance=i=>ref.curve[i].fb-added(ref,i,litres).sink-wave*.5;
+  // Statická rezerva pri polovici Hs. Lokálne vlny a pozdĺžny
+  // sklon vstupujú samostatne do okamžitej rezervy a prítoku.
+  const clearance=i=>{
+    const r=ref.curve[i];
+    let free=r.fb;
+    if(ref.cut)free=min(free,datum+(cutHeight-datum)*cos(i*rad)-halfCut*sin(i*rad)-r.zw);
+    return free-added(ref,i,litres).sink-wave*.5;
+  };
   let a=0,b=40;
   if(clearance(0)<=0)return 0;
   if(clearance(40)>0)return 40;
@@ -204,13 +220,17 @@ export function renderWaves(s,out=[]){
 
 function sea(s,b,h,ref,dt){
   const {rail,area,ix,iy}=ref.shape;
-  let water=scratch.get(s);
-  if(!water){
-    water=new Float64Array(2*rail.length);
-    scratch.set(s,water);
+  let samples=scratch.get(s);
+  if(!samples||samples.water.length!==2*rail.length){
+    samples={water:new Float64Array(2*rail.length)};
+    scratch.set(s,samples);
   }
+  const water=samples.water;
   water.fill(0);
   const frame=waveFrame(s,ref.g);
+  const transom=ref.cut&&frame.height>0?(samples.transom??={
+    bins:new Float64Array(3*bins.length),levels:new Float64Array(cutSegments+1)
+  }):null;
   // An edit between two ticks must not change the encounter filter or
   // advance the phase. The new seat samples the same wave train.
   h.waveStep=dt||finite(h.waveStep);
@@ -219,6 +239,10 @@ function sea(s,b,h,ref,dt){
   if(frame.height>0){
     for(let i=0;i<bins.length;i++){
       const {k,kx,ky,advance,amplitude}=component(frame,bins[i],s,h.waveStep);
+      if(transom){
+        const q=transom.bins;
+        q[3*i]=kx;q[3*i+1]=ky;q[3*i+2]=amplitude;
+      }
       if(dt)h.phases[i]=(h.phases[i]+advance)%tau;
       const phase=h.phases[i];
       const pressure=exp(-.35*k*b.ponor);
@@ -248,7 +272,7 @@ function sea(s,b,h,ref,dt){
   h.leftWave=leftWave;h.rightWave=rightWave;
   h.bowWave=three?bowWave:rightWave;h.middleWave=middleWave;
   h.seaRoll=atan(heel/ix);
-  return {water,heave:heave/area,pitch:atan(pitch/iy)};
+  return {water,transom,heave:heave/area,pitch:atan(pitch/iy)};
 }
 // Second-order responses keep the pitch, heave and bilge water continuous
 // while heading, wind and encounter frequency change.
@@ -281,6 +305,62 @@ function slosh(s,h,ref,roll,dt){
   h.slope=limit(h.slope,-1.7,1.7);
 }
 
+// Hladina na 65 bodoch výrezu po aktuálnom zdvihu a sklonení
+// člna. Frekvencie, smery aj fázy sú tie isté ako v sea a renderWaves.
+// Po dĺžke prahu sa fáza každej zložky mení lineárne.
+function cutWaves(h,transom,c,u,cp,sp){
+  if(!transom)return null;
+  const {bins:q,levels}=transom;
+  levels.fill(0);
+  const z=cutHeight-datum;
+  const x0=cutX*cp-z*c*sp, y0=z*u;
+  for(let i=0;i<bins.length;i++){
+    const kx=q[3*i],ky=q[3*i+1],amplitude=q[3*i+2];
+    const across=kx*u*sp+ky*c;
+    const phase=h.phases[i]-kx*x0-ky*y0+halfCut*across;
+    const dc=cos(dy*across),ds=sin(dy*across);
+    let x=amplitude*cos(phase),y=amplitude*sin(phase);
+    for(let j=0;j<=cutSegments;j++){
+      levels[j]+=x;
+      const next=x*dc+y*ds;
+      y=y*dc-x*ds;x=next;
+    }
+  }
+  return levels;
+}
+
+// Voľný prepad s rovnakým odhadom súčiniteľa 0,6 ako na bokoch.
+// Integrujeme iba mokrú časť každého úseku. Pri lineárnej hladine
+// sú prietok aj priečny moment v rámci úseku integrované analyticky.
+function transomFlow(s,h,ref,waves,c,u,draft,weir){
+  const pitch=h.pitch+.004*finite(s.ship?.u),cp=cos(pitch),sp=sin(pitch);
+  const levels=cutWaves(h,waves.transom,c,u,cp,sp);
+  const mid=datum+(cutHeight-datum)*c*cp+cutX*sp-draft+h.heave;
+  const tilt=u*cp,projection=sqrt(max(0,1-tilt*tilt));
+  // Na rovnej hladine stačí jedna úsečka aj pri veľkom náklone.
+  const n=levels?cutSegments:1,step=levels?dy:2*halfCut;
+  let head=(levels?.[0]??0)-mid-halfCut*tilt;
+  let highest=head,flow=0,moment=0;
+  for(let i=1;i<=n;i++){
+    const y=-halfCut+i*step,prior=head;
+    head=(levels?.[i]??0)-mid+y*tilt;
+    highest=max(highest,head);
+    if(prior<=0&&head<=0)continue;
+    const a=max(0,prior),b=max(0,head);
+    const start=prior<0?-prior/(head-prior):0;
+    const end=head<0?prior/(prior-head):1;
+    const width=step*(end-start),left=y-step+start*step;
+    const span=width*projection,ra=sqrt(a),rb=sqrt(b);
+    // (b^2.5-a^2.5)/(b-a) bez odčítania takmer rovnakých hodnôt.
+    const mean=.4*(a*a+a*b+b*b+ra*rb*(a+b))/(ra+rb);
+    flow+=span*mean;
+    moment+=span*(left*(a*a+a*b+b*b)/3+width*(a*a+2*a*b+3*b*b)/12);
+  }
+  h.transomMargin=-highest;
+  h.transomIngress=1000*weir*flow;
+  h.impact+=ref.rho*weir*sqrt(2*ref.g)*moment;
+}
+
 // Integrate flow over both gunwales, including the raised bow. The lowest
 // margin and the impact moment use the same local water elevations.
 function overtopping(s,h,ref,waves,roll,draft){
@@ -303,6 +383,13 @@ function overtopping(s,h,ref,waves,roll,draft){
   s.margin=margin;
   h.inflow=flow*1000;
   h.impact=impact;
+  if(ref.cut){
+    transomFlow(s,h,ref,waves,c,u,draft,weir);
+    s.margin=min(s.margin,h.transomMargin);
+    h.inflow+=h.transomIngress;
+  }else{
+    h.transomMargin=null;h.transomIngress=0;
+  }
 }
 
 function initial(){
@@ -347,11 +434,12 @@ function sample(s,h,dt,elapsed,emit){
     s.splash=max(finite(s.splash),min(1,sqrt(h.inflow/16)));
     if(h.inflow>.2&&elapsed>=h.nextSplash){
       h.nextSplash=elapsed+.85;
-      if(typeof emit==='function')emit('splash','Voda cez bok');
+      if(typeof emit==='function')emit('splash',h.transomIngress>h.inflow*.5?'Voda cez výrez zrkadla':'Voda cez bok');
     }
     const before=wet.zw;
     wet=hydrostatics(ref,roll,s.litres);
     s.margin-=wet.zw-before;
+    if(ref.cut)h.transomMargin-=wet.zw-before;
   }
   h.mass=b.m+s.litres*.001*ref.rho;
   h.sink=added(ref,0,s.litres).sink;

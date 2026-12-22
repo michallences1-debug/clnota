@@ -14,6 +14,7 @@
     "publish:local": "node tools/publish.mjs",
     "test:reconnect": "node tools/reconnect.mjs",
     "test:lighting": "node tools/build.mjs --dev && node tools/lighting.mjs",
+    "test:review": "node tools/review.mjs",
     "test:three": "node tools/three.mjs",
     "test:seats": "node tools/seats.mjs",
     "test:gauges": "node tools/gauges.mjs",

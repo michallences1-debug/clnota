@@ -50,7 +50,7 @@ export function plot(el,rec,m,seconds,mini=false,hover=null){
  for(let j=first;j<rows.length;j++){
   const v=rows[j][k];if(!Number.isFinite(v))continue;lo=min(lo,v);hi=max(hi,v);
  }
- if(lo>hi){if(!mini)markText(g,'#ccd5d2','Čakám na údaje',w/2,h/2,'center');return}
+ if(lo>hi){if(!mini)markText(g,'#ccd5d2',m.key.startsWith('transom')?'Výrez má iba druhý plán':m.key==='pullC'?'Stredné miesto nie je otvorené':'Čakám na údaje',w/2,h/2,'center');return}
  let lower,upper,range=max(hi-lo,m.span);
  if(m.signed){upper=max(abs(lo),abs(hi),m.span*.5)*1.12;lower=-upper}
  else{lower=min(lo,max(0,(lo+hi-range)*.5-range*.08));upper=max(hi+range*.08,lower+range*1.16)}
@@ -111,7 +111,7 @@ export function instrumentsHUD(){
  ${sections.map(g=>`<option value="${g}">${g}</option>`).join('')}</select>
  <select id="deckSpan" aria-label="Čas na palube">${[15,30,60,180].map(t=>`<option value="${t}">${t===180?'3 min':t+' s'}</option>`).join('')}</select>
  ${button('recordCSV','Stiahnuť všetky merania CSV','download')}</div>
- <div id="sparks"></div></aside><div id="warning" role="status" hidden></div>`;
+ <div id="sparks"></div></aside><div id="warning" role="status" hidden><span></span>${button('review','Záznam posledných 30 sekúnd · Y','graph','Záznam · Y')}</div>`;
 }
 const groups=[...new Set(catalog.map(row=>row[0]))];
 const groupList=m=>Object.values(metrics).filter(q=>q.group===m.group);
@@ -123,7 +123,8 @@ const directions='Kladný náklon je doprava. Smer vetra k prove je 0° spredu, 
 const captions={
  Plytčina:'Ponor je vzdialenosť od hladiny po najnižší bod. Pri spustenej doske ukazuje, koľko vody by pod ňou zostalo vo zvislej polohe. Mínus znamená, že sa musela odklopiť. Účinok dosky je odhad zostávajúceho bočného odporu. Bez dosky sú jej grafy prázdne. Hĺbka dna je modelová.',
  Plavba:'Rýchlosti rozlišujú pohyb voči vode a voči brehu. Hĺbka a prúd sú odhady. Neznáma hĺbka zostáva prázdna.',
- Stabilita:'Voľný bok sa meria od pokojnej hladiny. Bok nad vlnou zohľadňuje aj okamžitú vlnu a pohyb člna. '+directions,
+ Zaplavenie:'Celkový prítok zahŕňa boky a na druhom pláne aj výrez pre motor. Záporná rezerva výrezu znamená vodu nad jeho prahom. Pôvodný plán výrez nemá, jeho dve merania ostávajú prázdne.',
+ Stabilita:'Voľný bok sa meria od pokojnej hladiny. Rezerva nad vlnou zohľadňuje aj pohyb člna a pri druhom pláne výrez pre motor. '+directions,
  'Vietor a vlny':'Hs je významná výška vĺn. Zdanlivý vietor zahŕňa pohyb člna. '+directions,
  Sily:'Ťah spolu je súčet motora, pádiel a pozdĺžnej zložky sily plachty. Pozdĺžny vietor zahŕňa aj trup. Kladná bočná sila smeruje doprava.',
  Stáčanie:'Kladný moment otáča provu doprava. Na udržanie kurzu pri údajoch nad ±100 % nestačí ani plná výchylka kormidla. Poloha síl aj odpor sú odhady.',
@@ -226,7 +227,8 @@ export class Instruments{
   if(!why&&board?.tankConflict)why='Sklopená doska môže naraziť do kanistra';
   if(!why&&board?.contact)why='Doska sa zdvíha pri dne · účinok '+round(100*board.effect)+' %';
   if(!a.sim.loss&&s.litres>=5)why=(why?why+' · ':'Voda v člne · ')+fmt(s.litres,0)+' l · B na vylievanie';
-  alert.hidden=!why;txt(alert,why);
+  alert.hidden=!why;txt(alert.firstElementChild,why);
+  alert.lastElementChild.hidden=!a.sim.loss;
   if(!force&&this.lastN===rec.n&&this.last===now)return;
   this.lastN=rec.n;this.last=now;
   if(!this.folded)for(const {metric,el,value} of this.series){
@@ -305,10 +307,10 @@ export class Instruments{
   }else{
     body=`<div class="detailStats">${detailField('elapsed','Čas jazdy')+detailField('dist','Vzdialenosť')+detailField('samples','Vzorky')}</div>
     <h3>Od začiatku skúšky</h3>
-    ${peak('Najvyššia rýchlosť','maxSpeed')+peak('Najväčší náklon','maxRoll')+peak('Najnižší bok nad vlnou','low')+peak('Najviac vody v člne','maxWater')+peak('Najsilnejší vietor','maxWind')+peak('Najvyšší ťah','maxThrust')+peak('Najvyššie zaťaženie','maximum')}
+    ${peak('Najvyššia rýchlosť','maxSpeed')+peak('Najväčší náklon','maxRoll')+peak('Najmenšia rezerva nad vlnou','low')+peak('Najviac vody v člne','maxWater')+peak('Najsilnejší vietor','maxWind')+peak('Najvyšší ťah','maxThrust')+peak('Najvyššie zaťaženie','maximum')}
     <h3>Udalosti počas pripojenia</h3><ul id="trialEvents"></ul>`;
   }
-  this.app.drawer('Merania a grafy',tab+body+`<div class="recordFoot">${button('recordCSV','Uložiť všetky merania CSV','download','Stiahnuť CSV')+button('close','Späť na palubu','back','Paluba')}</div><p>${catalog.length} veličín · 10 vzoriek za sekundu simulácie · posledných 6 minút. Pri pripojení sa doplní až 30 sekúnd.</p>`);
+  this.app.drawer('Merania a grafy',tab+body+`<div class="recordFoot">${button('recordCSV','Uložiť všetky merania CSV','download','Stiahnuť CSV')+button('review','Záznam posledných 30 sekúnd · Y','graph','Záznam · Y')+button('close','Späť na palubu','back','Paluba')}</div><p>${catalog.length} veličín · 10 vzoriek za sekundu simulácie · posledných 6 minút. Pri pripojení sa doplní až 30 sekúnd.</p>`);
   $('[data-act="tab.'+this.tab+'"]')?.setAttribute('aria-pressed','true');
   $('[data-act="range.'+this.seconds+'"]')?.setAttribute('aria-pressed','true');
   const sel=$('#groupName');if(sel)sel.onchange=()=>{this.metric=Object.values(metrics).find(q=>q.group===sel.value);this.open()};

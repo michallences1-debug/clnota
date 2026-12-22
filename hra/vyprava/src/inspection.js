@@ -1,4 +1,5 @@
 import hullSource from '../../../model/cln-padla.obj';
+import planV2 from '../assets/navrh/plan-v2.json' with {type:'json'};
 import {pitchFactor,taperStart,taperEnd} from './board.js';
 
 // Drawing axes in metres: x from the transom towards the bow, y above
@@ -20,11 +21,12 @@ const valid=(v,ref,lo,hi)=>Number.isFinite(v)?clamp(v,lo,hi):ref;
 const mix=(a,b,t)=>a+(b-a)*t;
 const order=(a,b)=>a[0]-b[0];
 export const standardDimensions=Object.freeze({
-  widthExtra:0,heightExtra:0,skin:9,ribWidth:45,ribHeight:20,ribSpace:250
+  planV2:false,widthExtra:0,heightExtra:0,skin:9,ribWidth:45,ribHeight:20,ribSpace:250
 });
 
 export function dimensions(cfg={}){
   return {
+    planV2:cfg.planV2===true,
     widthExtra:valid(cfg.widthExtra,0,0,.2),
     heightExtra:valid(cfg.heightExtra,0,0,.15),
     skin:valid(cfg.skin,9,4,22),
@@ -34,8 +36,16 @@ export function dimensions(cfg={}){
   };
 }
 
+// Michal's plan lists [station, half-breadth, elevation] in millimetres.
+// The sides are ruled between C[i] and S[i]. The two ends of each rule
+// have different stations, so extending the side moves the gunwale in X too.
+const metres=([x,w,h])=>[x/1000,h/1000,w/1000];
+const second={bottom:planV2.C.map(metres),top:planV2.S.map(metres)};
+export const motorNotch=Object.freeze({x:-.07,level:.42,half:.21});
+const notch=motorNotch;
 let measurements;
-function reference(){
+function reference(dims){
+  if(dims?.planV2===true)return second;
   if(measurements)return measurements;
   const {trup}=readParts();
   // Only take starboard side faces, excluding the raised foredeck. The
@@ -65,14 +75,38 @@ function at(path,x){
 // grid, while the drawing can evaluate the station at any real x.
 export const halfGain=(x,dims)=>.5*dims.widthExtra*clamp((4.63-x)/1.2,0,1);
 export function hullSection(x,dims=standardDimensions){
-  const {bottom,top}=reference(),c=at(bottom,x),s=at(top,x);
+  const {bottom,top}=reference(dims),c=at(bottom,x),s=at(top,x);
   const shift=halfGain(x,dims);
+  if(dims.planV2===true){
+    const foot=bottom.at(-1),stem=top.at(-1);
+    const u=clamp((x-foot[0])/(stem[0]-foot[0]),0,1);
+    return {x,base:mix(c[1],stem[1]+dims.heightExtra,u),edge:s[1]+dims.heightExtra,
+      bottom:u?mix(halfGain(foot[0],dims),stem[2],u):c[2]+shift,top:s[2]+shift};
+  }
   const base=x<4.34?c[1]:.14+(x-4.34)*1.53;
   return {x,base,edge:s[1]+dims.heightExtra,
           bottom:max(.002,(x<4.34?c[2]:0)+shift),top:s[2]+shift};
 }
 export function hullProfile(dims=standardDimensions){
-  const {top,bottom}=reference();
+  let {top,bottom}=reference(dims);
+  if(dims.planV2===true&&dims.widthExtra){
+    // The width slider tapers over the original 1.2 metres. Split both
+    // members of a ruling at each break, or the mesh will shave a few
+    // millimetres off the selected section around x=3.43.
+    const upper=[top[0]],lower=[bottom[0]];
+    for(let i=1;i<top.length;i++){
+      const cuts=[1];
+      for(const row of [top,bottom])for(const x of [3.43,4.63]){
+        const a=row[i-1][0],b=row[i][0];
+        if(a<x&&x<b)cuts.push((x-a)/(b-a));
+      }
+      for(const t of cuts.sort((a,b)=>a-b)){
+        upper.push(t===1?top[i]:along(top[i-1],top[i],t));
+        lower.push(t===1?bottom[i]:along(bottom[i-1],bottom[i],t));
+      }
+    }
+    top=upper;bottom=lower;
+  }
   const rail=top.map(([x,y,w])=>[x,y+dims.heightExtra,w+halfGain(x,dims)]);
   const chine=bottom.map(([x,y,w])=>[x,y,w+halfGain(x,dims)]);
   return {rail,chine};
@@ -115,7 +149,7 @@ export function bottomMembers(section,dims=standardDimensions){
     .map(m=>fitted(m,section));
 }
 export function timberProfiles(dims=standardDimensions){
-  const xs=reference().bottom.map(a=>a[0]);
+  const xs=reference(dims).bottom.map(a=>a[0]);
   return timbers(dims).map(piece=>{
     // Every change of slope needs a ring in the mesh, including the
     // point where a wide outer lath would start to overlap the middle one.
@@ -153,9 +187,83 @@ export function timberProfiles(dims=standardDimensions){
     return run;
   });
 }
+// The notch is measured vertically from the datum. The 420 mm elevation
+// is distinct from its 420 mm span. Preserve the original motor seat even
+// if the workshop lifts the shoulders farther than the 50 mm in plan 2.
+function stern(rail,chine){
+  const [x,edge,top]=rail[0],[,base,bottom]=chine[0];
+  const depth=edge-notch.level;
+  return {x:0,base,edge,bottom,top,notch:{...notch,depth,along:Math.hypot(depth,x-notch.x)}};
+}
+const reflect=([x,h,w])=>[x,h,-w];
+function along(a,b,t){return a.map((v,i)=>mix(v,b[i],t))}
+function transom(c,s,stripe){
+  const faces=[],inside=([x,h,w])=>[x+.024,h,w];
+  const outer=[c,stripe,along(c,s,(notch.level-c[1])/(s[1]-c[1])),s];
+  const inner=outer.map(([x,h],i)=>[
+    i===3?x:notch.x*(h-c[1])/(notch.level-c[1]),h,notch.half
+  ]);
+  // Tile the U with convex faces. A fan triangulated across the whole
+  // notched polygon would quietly fill the space reserved for the motor.
+  const panel=(...face)=>faces.push(face,face.map(inside).reverse());
+  const rim=(a,b)=>faces.push([a,b,inside(b),inside(a)]);
+  for(let i=0;i<3;i++){
+    const a=inner[i],b=inner[i+1],p=outer[i],q=outer[i+1];
+    panel(a,p,q,b);
+    panel(...[b,q,p,a].map(reflect));
+    if(i<2)panel(reflect(a),a,b,reflect(b));
+    else {
+      rim(reflect(a),a);
+      rim(a,b);rim(reflect(b),reflect(a));
+      rim(b,q);rim(reflect(q),reflect(b));
+    }
+  }
+  return faces;
+}
+
+function secondHull(base,dims){
+  const {rail,chine}=hullProfile(dims),trup=[],drevo_tmave=[];
+  const stripe=chine.map((p,i)=>along(p,rail[i],(.152-p[1])/(rail[i][1]-p[1])));
+  // Give the paint line a bit-exact datum for the width and decal code.
+  for(const p of stripe)p[1]=.152;
+  for(const side of [-1,1]){
+    const mirror=p=>side>0?p:reflect(p);
+    // The 46 mm gunwale follows the measured upper edge, with one shared
+    // section at each station. Mitre the inside corners at the narrow stem.
+    const rails=rail.map(([x,h,w])=>{
+      const a=side*max(0,w-.023),b=side*(w+.023);
+      return [[x,h-.023,a],[x,h-.023,b],[x,h+.023,b],[x,h+.023,a]];
+    });
+    drevo_tmave.push(rails[0],rails.at(-1).slice().reverse());
+    for(let i=1;i<rail.length;i++){
+      const a=i-1;
+      trup.push([stripe[a],stripe[i],rail[i],rail[a]].map(mirror),
+        [chine[a],chine[i],stripe[i],stripe[a]].map(mirror));
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        drevo_tmave.push([rails[a][j],rails[a][k],rails[i][k],rails[i][j]]);
+      }
+    }
+  }
+  const tip=rail.at(-1),end=chine.at(-1);
+  trup.push(end[2]?[end,reflect(end),reflect(tip),tip]:[end,reflect(tip),tip]);
+  // The forward bulkhead is vertical at x=3700. Its lower and upper
+  // corners have to be interpolated independently before fitting the deck.
+  const {base:height,edge,bottom,top}=hullSection(3.7,dims);
+  const low=[3.7,height,bottom],high=[3.7,edge,top];
+  const preglejka=[[low,reflect(low),reflect(high),high]];
+  let prev=high;
+  for(const p of rail)if(p[0]>3.7){
+    trup.push([prev,p,reflect(p),reflect(prev)]);
+    prev=p;
+  }
+  return {...base,trup,drevo_tmave,preglejka,zrkadlo:transom(chine[0],rail[0],stripe[0])};
+}
+
 // Recut only the timber shell. Seats retain their elevation, the outboard
 // its clamp height, the tanks their volume and all equipment its own scale.
 export function adjustedHull(base,dims){
+  if(dims.planV2===true)return secondHull(base,dims);
   if(!dims.widthExtra&&!dims.heightExtra)return base;
   const {rail,chine}=hullProfile(dims);
   const {stripe}=reference();
@@ -206,11 +314,18 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   const large=wide?13:11.5;
   const split=round(W*.59)+.5;
   const bodyW=W-pad*2;
-  const scale=min(bodyW/4.7,(H*.278)/.735);
-  const x0=(W-4.7*scale)/2+.07*scale;
-  const floor=29+.735*scale,sep=round(floor+22)+.5;
   const ref=hullProfile(),mod=hullProfile(dims);
-  const current=hullSection(station,dims),original=hullSection(station);
+  const v2=dims.planV2===true;
+  const xmin=mod.rail[0][0],xmax=mod.rail.at(-1)[0],length=xmax-xmin;
+  const high=max(.735,mod.rail.at(-1)[1]);
+  const scale=min(bodyW/length,(H*.278)/high);
+  const x0=(W-length*scale)/2-xmin*scale;
+  const floor=29+high*scale,sep=round(floor+22)+.5;
+  // At zero show the actual raked transom projected from astern. A
+  // vertical cut there would be in front of the notch by 70 mm.
+  const plate=v2&&station===0;
+  const current=plate?stern(mod.rail,mod.chine):hullSection(station,dims);
+  const original=plate?stern(ref.rail,ref.chine):hullSection(station);
   const X=x=>x0+x*scale,Y=y=>floor-y*scale;
   const point=([x,y])=>[X(x),Y(y)];
   const dark=c.guide;
@@ -258,8 +373,8 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   text('Pôvodný',pad+27,13,large,c.ref,'left',560);
   const changeX=pad+(wide?107:94);
   line(changeX,13,changeX+20,13,c.accent,2);
-  text('Úprava',changeX+27,13,large,c.accent,'left',640);
-  text('4,70 m',W-pad,13,large,c.ink,'right',640);
+  text(v2?'Plán 2':'Úprava',changeX+27,13,large,c.accent,'left',640);
+  text(sk(length)+' m',W-pad,13,large,c.ink,'right',640);
   for(let n=0;n<=45;n++){
     const x=X(n/10),whole=n%10===0;
     line(x,floor+(whole?6:n%5===0?4:2),x,whole?26:floor,whole?c.guide:c.faint,whole?.9:.75);
@@ -267,8 +382,8 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   }
   const shell=({rail,chine})=>[...rail,...chine.slice().reverse()].map(point);
   path(shell(mod),null,0,c.fill,false,true);
-  if(dims.heightExtra)path([...mod.rail,...ref.rail.slice().reverse()].map(point),null,0,'#ffb0533e',false,true);
-  line(X(-.07),floor,X(4.63),floor,c.guide);
+  if(v2||dims.heightExtra)path([...mod.rail,...ref.rail.slice().reverse()].map(point),null,0,'#ffb0533e',false,true);
+  line(X(xmin),floor,X(xmax),floor,c.guide);
   for(const [a,b,y] of [[.02,.6,.309],[1.6,1.9,.259],[2.85,3.15,.259]]) {
     rect(X(a),Y(y),X(b)-X(a),Y(.05)-Y(y),'#ced5b518');
     path([[X(a),Y(.052)],[X(a),Y(y)],[X(b),Y(y)],[X(b),Y(.052)]],'#cfc7ab83',.85);
@@ -290,6 +405,10 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   woodSide(profiles[4],'#a2bfc3ad');
   path(shell(mod),c.accent,1.85,null,false,true);
   path(shell(ref),c.ref,1.12,null,true,true);
+  if(v2){
+    line(X(notch.x),Y(notch.level),X(.23),Y(notch.level),c.ink,1.2,true);
+    circle(X(notch.x),Y(notch.level),2.2,c.ink);
+  }
   const mark=X(station);
   line(mark,25,mark,floor+4,c.ink,1.2,true);
   const midY=(Y(current.edge)+Y(current.base))/2;
@@ -307,13 +426,13 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   const titleY=sep+15,low=H-(wide?50:46),top=titleY+12;
   const first=(H-low)*.38+low,second=H-10;
   const drawW=split-2*pad-12;
-  const frontScale=min(drawW/1.557,(low-top-10)/.744);
+  const frontScale=min(drawW/(v2?1.594:1.557),(low-top-10)/.744);
   const cx=pad+drawW*.5,cy=low-3;
   const cut=s=>{
     const a=frontScale*s.top,b=frontScale*s.bottom,y=cy-frontScale*(s.edge-s.base);
     return [[cx-a,y],[cx-b,cy],[cx+b,cy],[cx+a,y]];
   };
-  text('Rez',pad,titleY,large,c.ink,'left',660);
+  text(plate?'Zrkadlo':'Rez',pad,titleY,large,c.ink,'left',660);
   text(sk(station)+' m',split-pad,titleY,large,c.accent,'right',620);
   const A=cut(original),B=cut(current);
   const [left,y]=B[0],right=B[3][0];
@@ -324,7 +443,10 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   const dimX=right+7;
   line(dimX,y,dimX,cy,c.dim,.82);
   for(const v of [cy,y])line(dimX-2.2,v+2.2,dimX+2.2,v-2.2,c.dim,.82);
-  path(B,c.accent,2.1,c.fill);
+  if(plate){
+    const r=notch.half*frontScale,bottom=y+current.notch.depth*frontScale;
+    path([...B,[cx+r,y],[cx+r,bottom],[cx-r,bottom],[cx-r,y]],c.accent,1.8,c.fill,false,true);
+  }else path(B,c.accent,2.1,c.fill);
   line(B[1][0],cy-dims.skin*.001*frontScale,B[2][0],cy-dims.skin*.001*frontScale,c.wood,1);
   path(A,c.ref,1.25,null,true);
   const members=bottomMembers(current,dims);
@@ -355,6 +477,22 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   // The detail is aligned to the outer starboard pair. This puts a
   // 45 × 20 lath, the plywood and the fixed 40 × 40 runner on the same axis.
   const start=split+pad,end=W-pad,mid=(start+end)/2;
+  if(plate){
+    const {half,depth,along,level}=current.notch;
+    const zoom=min((end-start)/.66,(low-top-30)/.20),r=half*zoom;
+    const a=mid-r,b=mid+r,f=top+3+depth*zoom;
+    text('Výrez na motor',start,titleY,large,c.ink,'left',660,end-start);
+    const outline=[[start,top+3],[a,top+3],[a,f],[b,f],[b,top+3],[end,top+3]];
+    path([...outline,[end,low-4],[start,low-4]],null,0,c.fill,false,true);
+    path(outline,c.accent,1.9);
+    for(const x of [a,b])line(x,f+2,x,f+12,c.dim,.9);
+    line(a,f+8,b,f+8,c.dim,1);
+    text(mm(half*2)+' × '+mm(depth)+' mm',mid,f+17,small,c.ink,'center',620,end-start);
+    value('Kóta',mm(level)+' mm',start,end,first);
+    value('Po doske',mm(along)+' mm',start,end,second);
+    ctx.restore();
+    return {x0,scale,sep,station,section:current,members,over,overlap};
+  }
   const zoom=min((end-start)/.171,(low-top-19)/.156);
   const slip=over>.0001||overlap>.0001;
   const centreOffset=abs(members[0]?.offset||0);
@@ -481,8 +619,9 @@ export class Inspection {
     this.ctx.setTransform(cw/this.W,0,0,ch/this.H,0,0);
     this.drawing=drawInspection(this.ctx,this.W,this.H,this.config,this.station);
     const s=this.drawing.section;
+    const cut=s.notch?'Výrez na motor má šírku '+mm(2*s.notch.half)+' mm a jeho hrana leží na kóte '+mm(s.notch.level)+' mm. ':'';
     c.setAttribute?.('aria-label','Člnota, priečny rez '+sk(this.station)+' m od zrkadla. Šírka '+
-      mm(s.top*2)+' mm, výška '+mm(s.edge-s.base)+' mm. Rez posuniete šípkami alebo dotykom na bočný pohľad.');
+      mm(s.top*2)+' mm, výška '+mm(s.edge-s.base)+' mm. '+cut+'Rez posuniete šípkami alebo dotykom na bočný pohľad.');
   }
   dispose(){
     const c=this.canvas;

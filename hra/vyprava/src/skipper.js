@@ -8,7 +8,7 @@ import {clamp,damp} from './route.js';
 const {sin,cos,hypot,PI,abs,max,min}=Math;
 import {configuration,models} from './config.js';
 export {configuration,defaults} from './config.js';
-const geometryKeys=['widthExtra','heightExtra','adjustHull','ribHeight','ribWidth','skin','lightbar','batteryAh','white','people','massA','massB','massC','passengerHeight','forceA','forceB','forceC','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
+const geometryKeys=['planV2','widthExtra','heightExtra','adjustHull','ribHeight','ribWidth','skin','lightbar','batteryAh','white','people','massA','massB','massC','passengerHeight','forceA','forceB','forceC','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
 export function interpolate(table,r,k){
  const u=clamp(abs(r*180/PI),0,39.999),i=Math.floor(u);
  return table[i][k]+(table[i+1][k]-table[i][k])*(u-i);
@@ -98,7 +98,10 @@ export class Skipper{
  bail(){
    const s=this.town;
    if(s.bailing>0||s.litres<.01)return false;
-   s.litres=max(0,s.litres-s.config.bailSize);s.bailing=.86;return true;
+   s.litres=max(0,s.litres-s.config.bailSize);s.bailing=.86;
+   if(s.crewInput?.[0])s.crewInput[0].bailing=.86;
+   if(!this.running)this.readout();
+   return true;
  }
  step(input,dt,emit){
    if(!this.running||dt<=0||this.loss)return;

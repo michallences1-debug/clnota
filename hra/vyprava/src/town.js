@@ -3,6 +3,7 @@ import city from '../assets/sala/map.json' with { type: 'json' };
 import official from '../assets/sala/buildings.json' with { type: 'json' };
 import waterfront from '../assets/dunaj/nabrezie.json' with { type: 'json' };
 import { bridgeHeight } from './sala-bridges.js';
+import { busObstacle } from './sala-bus-layout.js';
 import { railGrade, railSpeed, railBlocked } from './rail-grade.js';
 import { channel } from './channel.js';
 import { paddleStroke, paddleSide, crewMoment } from './paddle.js';
@@ -210,7 +211,7 @@ class District {
     }
   }
   obstacle(x,z,r=0) {
-    let h=0;
+    let h=busObstacle(x,z,r);
     for(const b of this.walls.at(x,z)){
       if(x<b.x0-r||z<b.z0-r||x>b.x1+r||z>b.z1+r)continue;
       if(inside(b.shape,x,z)||touches(b.shape,x,z,r)) h=max(h,b.height);
@@ -342,7 +343,9 @@ export class Town {
     const spread=.5*clamp(setting(p?.widthExtra,setting(b?.sirka,0)),0,.2);
     const offset=clamp(setting(p?.tankOffset,setting(b?.kanVon,0)),0,.4);
     const floats=p?.tanks??b?.kanistre??true;
-    return {spread,floats,half:spread+(floats?1.075+offset:.6756)};
+    // Plan 2 widens the gunwale but retains the original float mounts.
+    const extra=p?.planV2?.020:0;
+    return {spread:spread+extra,floats,half:spread+(floats?1.075+offset:.6756+extra)};
   }
 
   boatBlock(x,z,yaw,state=this.lock) {
@@ -909,7 +912,7 @@ export class Town {
       // Configured newtons are peak values. A half-sine pull followed
       // by the recovery averages 85/π ≈ 27 N per person at steady pace.
       const {efficiency}=paddleStroke({
-        widthExtra:config.widthExtra,heightExtra:config.heightExtra,
+        planV2:config.planV2,widthExtra:config.widthExtra,heightExtra:config.heightExtra,
         seat:i,side,phase:state.phase,stroke:state.stroke,
         lean:state.lean,trim:i===0?config.trimA:i===1?config.trimB:config.trimC,
         reverse:state.reverse,steer:turn,draft:this.draft??this.vah.models.paddle.ponor,

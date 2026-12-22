@@ -19,6 +19,7 @@ export const preset=(m)=>{
  return single(m);
 };
 export const original=Object.freeze(design(defaults));
+export const revisionTwo=Object.freeze({...original,planV2:true,ribWidth:45,ribHeight:40});
 export function trial(vah,config,{drive='paddle',bearing=90,gas=50,seconds=duration}={}){
  const p=configuration({...config,windBearing:bearing,speed:1,currentScale:0});
  const drives=preset(drive);
@@ -37,12 +38,17 @@ export function trial(vah,config,{drive='paddle',bearing=90,gas=50,seconds=durat
  const n=Math.round(Math.min(60,Math.max(1,seconds))*rates);
  const load=loadout(p);
  const out={draft:s.draft*100,free:s.freeboard*100,kg:load.kg*100,mass:load.mass,
+  transom:p.planV2?100*(.42-s.draft):null,transomMargin:null,transomWater:p.planV2?0:null,
   dry:load.hull,maxPressure:0,rib:0,bottom:0,mast:0,inlet:null,heelAt:null,
   minMargin:Infinity,sample:[],noDrive:!drives.motor&&!drives.paddle&&!drives.sail};
  let sum=0,count=0;
  for(let i=0;i<n&&!sim.loss;i++){
    sim.step(keys,1/rates,quiet);
    const k=s.structure;
+   if(p.planV2){
+     out.transomMargin=Math.min(out.transomMargin??Infinity,s.hydro.transomMargin*100);
+     out.transomWater+=s.hydro.transomIngress/rates;
+   }
    out.maxPressure=Math.max(out.maxPressure,(k.slam+k.pressure)/1000);
    out.bottom=Math.max(out.bottom,k.bottom.stress);
    out.rib=Math.max(out.rib,k.rib.stress);

@@ -29,6 +29,36 @@ try{
  await p.waitForSelector('#benchTable table');
  await snap('plan');
  console.log('Plán',last.tick,last.mass,await p.locator('#benchTable tbody tr').count());
+ // A preview cannot change either the trip or the number of people.
+ const original=last;
+ await action('work.second');
+ await p.waitForFunction(()=>document.querySelector('#benchTable')?.textContent.includes('Výrez nad hladinou'));
+ assert.equal(await p.locator('input[data-design=ribHeight][type=number]').inputValue(),'40');
+ assert.equal(last.config.planV2,false);
+ const cut=p.locator('#cut');
+ await cut.click({position:{x:1,y:38}});
+ await snap('v2');
+ await action('work.storm');
+ await p.waitForFunction(()=>document.querySelector('#benchTable')?.textContent.includes('510,0'));
+ assert.ok((await p.locator('#benchTable').innerText()).includes('26,6'));
+ await snap('v2-storm');
+ await p.setViewportSize({width:390,height:844});await sleep(250);
+ assert.ok(await p.locator('.planSwitch').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+ await snap('v2-mobile');await p.setViewportSize({width:1360,height:855});
+ assert.equal(last.tick,original.tick);assert.equal(last.mass,original.mass);
+ await action('work.apply');await wait(()=>last.config.planV2===true);
+ assert.equal(last.mass,420);assert.equal(last.config.people,2);
+ assert.equal(last.boat.x,original.boat.x);
+ assert.ok(Number.isFinite(last.boat.hydro.transomMargin));
+ await p.keyboard.press('c');await sleep(400);await snap('v2-boat');
+ await p.keyboard.press('u');await p.locator('#deckGroup').selectOption('Zaplavenie');
+ await sleep(350);await snap('v2-deck');await p.keyboard.press('u');
+ await p.keyboard.press('o');await action('work.reset');
+ await p.waitForFunction(()=>!document.querySelector('[data-act="work.apply"]').disabled);
+ await action('work.apply');await wait(()=>last.config.planV2===false);
+ assert.equal(last.mass,414);assert.equal(last.boat.hydro.transomMargin,null);
+ console.log('Plán 2, výrez, rez trupu, tri smery vetra, mobil, spoločný trup a obnova OK');
+ await p.keyboard.press('o');await p.waitForSelector('#benchTable table');
  const before=last;
  await action('work.flip');
  const fill=async (k,v)=>{

@@ -14,6 +14,9 @@ const lengthSq=paddleLength**2;
 // paddles to starboard. With three, the middle takes that side and the
 // bow changes to port. The rail clearance includes the
 // shaft radius and a small gap. Sweeps stay between the flotation tanks.
+// Per side, in metres at the shaft crossing on each bench (S profile
+// of plan 2 minus plan 1 at x = .58, 3.32, 2.00 m respectively).
+const raisedRail=[[.02093,.05001],[.02305,.04892],[.02004,.04978]];
 const benches=[
   {x:zadak,side:-1,base:.309,reach:.216,sweep:.348,railX:.688,railY:.300},
   {x:hacik,side: 1,base:.259,reach:.318,sweep:.242,railX:.656,railY:.357},
@@ -99,7 +102,7 @@ function immerse(out,s,z,depth,bench,nx,ny,nz,level,halfGain,rise){
 export function paddleStroke({
   seat=0,phase=0,stroke=1,lean=0,trim=0,reverse=false,steer=0,
   draft=reference,roll=0,pitch=0,heave=0,leftWave=0,rightWave=0,
-  widthExtra=0,heightExtra=0,people=2,bowWave,middleWave,
+  planV2=false,widthExtra=0,heightExtra=0,people=2,bowWave,middleWave,
   mode='paddle',side,effort,direction,stretch=0,release=0,surface
 }={},out={}){
   const bench=benches[seat]||benches[0];
@@ -126,8 +129,9 @@ export function paddleStroke({
     out.depth=out.targetDepth=out.efficiency=0;
     return out;
   }
-  const halfGain=.5*min(.2,max(0,surface?.widthExtra??widthExtra));
-  const rise=min(.15,max(0,surface?.heightExtra??heightExtra));
+  const rail=(surface?.planV2??planV2)?raisedRail[seat]:null;
+  const halfGain=.5*min(.2,max(0,surface?.widthExtra??widthExtra))+(rail?.[0]??0);
+  const rise=min(.15,max(0,surface?.heightExtra??heightExtra))+(rail?.[1]??0);
   // A wider, taller side calls for more outward lean and a higher grip.
   // Limit the reach with the same shoulder sphere, then let the rail stop
   // the shaft if a short paddle can no longer reach the desired depth.

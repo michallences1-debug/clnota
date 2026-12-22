@@ -16,7 +16,7 @@ export const catalog=[
  ['Stabilita','mass','Celková hmotnosť','kg',1,20],
  ['Stabilita','draft','Ponor','cm',1,6],
  ['Stabilita','free','Voľný bok','cm',1,12],
- ['Stabilita','margin','Bok nad vlnou','cm',1,8],
+ ['Stabilita','margin','Rezerva nad vlnou','cm',1,8],
  ['Stabilita','limit','Uhol zaliatia','°',1,10],
  ['Stabilita','gz','Rameno GZ','cm',2,4,1],
  ['Stabilita','kg','Ťažisko bez vody','cm',1,10],
@@ -27,8 +27,8 @@ export const catalog=[
  ['Vietor a vlny','period','Perióda','s',2,1],
  ['Vietor a vlny','eta','Hladina pri člne','cm',1,6,1],
  ['Vietor a vlny','rise','Zdvih člna','cm',1,6,1],
- ['Vietor a vlny','inflow','Prítok do člna','l/s',2,1],
- ['Vietor a vlny','water','Voda v člne','l',1,4],
+ ['Zaplavenie','inflow','Prítok do člna','l/s',2,1],
+ ['Zaplavenie','water','Voda v člne','l',1,4],
  ['Vietor a vlny','slosh','Posun vody v člne','cm',1,10,1],
  ['Sily','drive','Motor a pádla','N',0,90,1],
  ['Sily','propulsion','Ťah spolu','N',0,100,1],
@@ -84,6 +84,8 @@ export const catalog=[
  ['Elektrina','candela','Svietivosť v osi','cd',0,50000],
  ['Elektrina','lx100','Osvetlenosť v 100 m','lx',2,5],
  ['Elektrina','runtime','Batéria pri odbere','h',2,2],
+ ['Zaplavenie','transomMargin','Výrez nad vlnou','cm',1,12,true],
+ ['Zaplavenie','transomIngress','Prítok výrezom','l/s',2,1],
 ];
 const palette=['#f4bd6f','#a4d5bb','#94c4eb','#e9a293','#dddc95'];
 export const metrics=Object.fromEntries(catalog.map(([group,key,label,unit,digits,span,signed],n)=>
@@ -111,6 +113,7 @@ export function reading(s,t){
   cm(board?.draft),cm(board?.requiredClearance),cm(board?.clearance),
   board?board.angle*deg:null,board?board.effect*100:null,
   lumens,cd,cd/10000,s.drawW>0?s.battery*s.config?.batteryAh*12.8/s.drawW:null,
+  cm(h.transomMargin),h.transomMargin==null?null:h.transomIngress,
  ].map(finite);
 }
 export function csv(rows){

@@ -24,7 +24,8 @@ Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kód
 | T | Nastavenia, filter zmenených hodnôt, obnova jedného parametra alebo celej zostavy |
 | U | Grafy na palube, výber skupiny a časového okna 15 s až 3 min |
 | I, J | Merania, namáhanie a CSV, zbaliť alebo rozbaliť vlastné grafy |
-| O | Dielňa, rez trupu a porovnanie úprav bez zásahu do plavby |
+| Y | Záznam posledných 30 sekúnd, štyri krivky so spoločným časom a predošlá jazda |
+| O | Dielňa, rez trupu, pôvodný plán a plán 2 s otvorom pre motor |
 | M, V | Mapa, návrat z miestneho výletu na spoločný čln |
 | 4, L, B, K | Strecha, LED lišta, vyliať vodu, požiadať o otvorenie komory |
 | P, R, H | Pauza, nová skúška a ovládanie |
@@ -43,6 +44,8 @@ Samostatnú skúšku otvoríš cez **T → Hrať sám** alebo odkazom s `#sam`. 
 
 Nová karta v tom istom profile prehliadača rozozná tvoje miesto. Tlačidlom **Prevziať** presunieš ovládanie a stará karta ostane pozorovateľom. Server použije dočasnú značku platnú pre cestu hry počas relácie prehliadača. Neobsahuje meno ani adresu hráča. Ak máš zakázané cookies, naďalej funguje kľúč na obnovenie vlastného sedadla pri výpadku siete, pokiaľ je dostupné úložisko karty.
 
+V **O → Plán 2** si prezrieš druhú verziu s vyššími bokmi a latami dna 45 × 40 mm. Rez presuň úplne doľava na zrkadlo, aby si videl výrez pre motor. Na spoločnú plavbu sa návrh prenesie až cez **Použiť pre posádku**. Zmena lode neotvorí tretie miesto. Rezervu a prítok cez výrez sleduješ cez **U → Zaplavenie**.
+
 V **Dielni (O)** si môžeš vybrať plavbu 20 s s aktuálnym počasím alebo búrku 3 × 90 s podľa podmienok plánu. V druhej skúške prepínaš smery 45°, 90° a 135° priamo nad grafom. Výsledky 144 variantov sa dajú stiahnuť ako CSV. Voľba návrhu najprv zmení náhľad. Potvrdením sa prenesú len rozmery a vybrané vlastnosti konštrukcie. Počasie a ľudia na spoločnom člne zostanú rovnakí.
 
 Obraz sa prehráva podľa času simulácie s rezervou 108 až 245 ms podľa kolísania siete. Pri výpadku medzi snímkami sa poloha odhaduje najviac ďalších 125 ms reálneho času. Merania a CSV používajú výhradne potvrdené dáta. V lokálnej skúšobnej miestnosti na porte 8827 overíš odpojenie a návrat cez `npm run test:reconnect`.
@@ -54,7 +57,7 @@ V prehliadači si zvoľ miesto hore vpravo alebo pridaj do odkazu `#zadak`, `#pr
 - `npm run test:lighting` porovná jas rovnakého brehu pri troch výkonoch svetlometu v izolovanom prehliadači.
 - `npm run test:passage` preplaví model zo Šale do ústia Dunaja bez grafiky. Trvá dlhšie než jednotkové testy a beží samostatne.
 - Pre kontroly rozhrania na porte 8827 treba oddelenú skúšobnú miestnosť. Po `npm run build` spusti v shelli `CLNOTA_PUBLIC="$HOME/.clnota/qa" node tools/publish.mjs` a `CLNOTA_PUBLIC="$HOME/.clnota/qa" PORT=8827 node tools/server.mjs`. Na kontrolu panela v mobilnom teste vlož do tejto kópie aspoň jeden oznam rovnakým nastavením priečinka.
-- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:three`, `npm run test:gauges`, `npm run test:seats`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
+- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:three`, `npm run test:review`, `npm run test:gauges`, `npm run test:seats`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
 
 ## Rozsah a dáta
 

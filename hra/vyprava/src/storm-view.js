@@ -1,11 +1,13 @@
 import {button,esc,fmt} from './icons.js';
 import {planConditions as conditions,planLimits as limits} from './plan-check.js';
 
-export const stormLines=[['Náklon','°',8],['Bok nad vlnou','cm',10],['Voda v člne','l',4],['Vietor','km/h',5]];
+export const stormLines=[['Náklon','°',8],['Rezerva nad vlnou','cm',10],['Voda v člne','l',4],['Vietor','km/h',5]];
 export const stormStats=[
  ['mass','Trup s nákladom a ľuďmi','kg',1],['dry','Trup bez výstroja','kg',1],
  ['draft','Ponor v pokoji','cm',1],['free','Voľný bok v pokoji','cm',1],
- ['margin','Najnižší bok nad vlnou','cm',1],['angle','Najväčší náklon','°',1],
+ ['transom','Výrez nad hladinou v pokoji','cm',1],['transomMargin','Rezerva výrezu nad vlnou','cm',1],
+ ['transomWater','Cez výrez za 90 s, najviac','l',2],
+ ['margin','Najmenšia rezerva','cm',1],['angle','Najväčší náklon','°',1],
  ['water','Najviac vody','l',1],['mean','Ustálená rýchlosť','km/h',2],
  ['wind','Hranica vetra s plachtou¹','km/h',1],
  ['pressure50','Tlak pri vlne 0,5 m','kPa',1],['pressure100','Tlak pri vlne 1 m','kPa',1],
@@ -39,7 +41,7 @@ export function choices(list,current){
  <p>Poradie zvýhodňuje rezervu boku, vyššiu modelovú hranicu vetra a ľahší trup. Výber zmení iba návrh v Dielni.</p>
  ${list.map((r,i)=>{
    const p=r.design,selected=Object.keys(p).every(k=>current[k]===p[k]);
-   const note=`+${Math.round(p.widthExtra*100)} cm do šírky · +${Math.round(p.heightExtra*100)} cm do výšky · výstuhy ${p.ribWidth} × ${p.ribHeight} mm · dno ${p.skin} mm · posun kanistrov ${Math.round(p.tankOffset*100)} cm`;
+   const note=`${p.planV2?'Plán 2 · ':''}+${Math.round(p.widthExtra*100)} cm do šírky · +${Math.round(p.heightExtra*100)} cm do výšky · výstuhy ${p.ribWidth} × ${p.ribHeight} mm · dno ${p.skin} mm · posun kanistrov ${Math.round(p.tankOffset*100)} cm`;
    return `<button type="button" aria-pressed="${selected}" data-act="work.pick${i}"><strong>${i+1}</strong><span>${note}<small>${fmt(r.dry)} kg · nad vlnou ${fmt(r.margin)} cm · ${fmt(r.mean,2)} km/h</small></span></button>`;
  }).join('')}
  ${button('work.allCSV','Všetky výsledky zo 144 variantov','download','Stiahnuť všetky výsledky CSV')}
@@ -51,5 +53,5 @@ export function stormCSV(ranked){
  const head=['Poradie','Podmienky plánu',...keys,...stormStats.map(([,label,unit])=>label+' ['+unit+']')];
  const num=x=>typeof x==='number'?String(Math.round(x*1e4)/1e4).replace('.',','):String(x);
  return '\uFEFF'+[head,...ranked.map((r,i)=>[i+1,assessment(r),...keys.map(k=>r.design[k]),
-  ...stormStats.map(([k,,,d,f=1])=>r[k]*f)])].map(row=>row.map(num).join(';')).join('\r\n')+'\r\n';
+  ...stormStats.map(([k,,,d,f=1])=>r[k]==null?'':r[k]*f)])].map(row=>row.map(num).join(';')).join('\r\n')+'\r\n';
 }

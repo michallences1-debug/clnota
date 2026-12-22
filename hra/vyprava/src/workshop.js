@@ -3,7 +3,7 @@ import {planCheck,planConditions,planRank,planVariants} from './plan-check.js';
 import {stormLines,stormStats,stormGuide,stormInputs,stormFooter,assessment,angles,choices,stormCSV} from './storm-view.js';
 import {Inspection} from './inspection.js';
 import {design,valid,validDesign,configuration,params} from './config.js';
-import {trial,rank,variants,setups,duration,original} from './trials.js';
+import {trial,rank,variants,setups,duration,original,revisionTwo} from './trials.js';
 import {engine,rig,paddles} from './drives.js';
 
 const $=q=>document.querySelector(q);
@@ -11,10 +11,12 @@ const panels=[
  ['Tvar a hmotnosť',['widthExtra','heightExtra','adjustHull','tanks','tankOffset']],
  ['Dno a výstuhy',['skin','plies','outerAcross','ribWidth','ribHeight','ribSpace','ribSpan','fixed']]
 ];
-const lines=[['Náklon','°',4],['Bok nad vlnou','cm',4],['Zaťaženie','%',40],['Voči vode','km/h',5]];
+const lines=[['Náklon','°',4],['Rezerva nad vlnou','cm',4],['Zaťaženie','%',40],['Voči vode','km/h',5]];
 const stats=[
  ['mass','Celková hmotnosť','kg',1],['dry','Trup bez výstroja','kg',1],['draft','Ponor v pokoji','cm',1],
- ['free','Voľný bok v pokoji','cm',1],['minMargin','Najnižší bok nad vlnou','cm',1],
+ ['free','Voľný bok v pokoji','cm',1],['minMargin','Najmenšia rezerva','cm',1],
+ ['transom','Výrez nad hladinou v pokoji','cm',1],['transomMargin','Rezerva výrezu nad vlnou','cm',1],
+ ['transomWater','Cez výrez počas skúšky','l',2],
  ['angle','Najväčší náklon','°',1],['water','Voda v člne','l',2],['mean','Rýchlosť na konci¹','km/h',1],
  ['maxPressure','Špička tlaku','kPa',2],['bottom','Napätie dna','MPa',2],['rib','Napätie laty','MPa',2],
  ['simple','Lata na podperách','MPa',2],['fixed','Lata s votknutím','MPa',2],['mast','Ohyb sťažňa','MPa',2],
@@ -72,7 +74,11 @@ export class Workshop{
     <header><h2>Dielňa člna</h2><span id="benchTitle">${duration} s · rovnaký vietor a vlny</span>
       ${button('tools','Nastavenia fyziky · T','tools','Fyzika')+button('close','Zavrieť · Esc','close')}</header>
     <div class="workGrid">
-    <aside class="workConfig"><div class="benchHeader"><h3>Úpravy trupu</h3>${button('work.reset','Rozmery z plánu','reset','Podľa plánu')}</div>
+    <aside class="workConfig"><h3>Úpravy trupu</h3>
+    <div class="planSwitch" role="group" aria-label="Stavebný plán">
+     ${button('work.reset','Pôvodný stavebný plán','','Podľa plánu')+button('work.second','Druhý plán s výrezom pre motor','','Plán 2')}
+    </div>
+    <p id="planInfo"></p>
     ${panels.map(([name,keys],i)=>`<fieldset><legend>${name}</legend>${keys.map(k=>input(k,this.p)).join('')}${i?button('work.flip','Vymeniť šírku a výšku laty','reset','Otočiť latu'):''}</fieldset>`).join('')}
     <p>Laty sú pozdĺžne. Pri doske s vrstvami sa ráta len tuhosť dýh v smere rozpätia medzi latami.</p></aside>
     <div class="workPlan">
@@ -99,7 +105,7 @@ export class Workshop{
       <p id="benchFooter"></p>
       <p>Bez skúšok materiálu, spojov a celého člna sa skutočná nosnosť ani pevnosť nedá určiť.</p>
     </div></div>
-    <footer><span id="benchHint"></span>${button('work.export','Stiahnuť výsledky a nastavenia','download','Výsledky')+button('work.apply','Použiť vybrané úpravy','boat',a.net?'Použiť pre oboch':'Použiť na člne','apply')}</footer>
+    <footer><span id="benchHint"></span>${button('work.export','Stiahnuť výsledky a nastavenia','download','Výsledky')+button('work.apply','Použiť vybrané úpravy','boat',a.net?'Použiť pre posádku':'Použiť na člne','apply')}</footer>
     </section>`;
   const box=$('.workshop');
   box.addEventListener('input',e=>this.change(e.target,false));
@@ -146,6 +152,11 @@ export class Workshop{
    const val=this.p[el.dataset.design];if(el.type==='checkbox')el.checked=val;else el.value=val;
   }
   $('[data-design=tankOffset]').closest('label').hidden=!this.p.tanks;
+  const v2=this.p.planV2;
+  $('[data-act="work.reset"]').setAttribute('aria-pressed',String(!v2));
+  $('[data-act="work.second"]').setAttribute('aria-pressed',String(v2));
+  $('#planInfo').textContent=v2?'Boky vyššie o 50 mm, pri prove o 20 mm. Výrez pre motor je široký 420 mm. Ďalšie zvýšenie bokov nemení prah výrezu.':'Pôvodný trup so súvislou hornou hranou zrkadla. Porovnávaš ho s návrhom v tabuľke.';
+  $('#benchLegend span:nth-child(2)').textContent=v2?'Návrh · plán 2':'Návrh';
   $('#trialGas').hidden=!['motor','motorSail','all'].includes(this.scenario.drive);
   this.inspector.show(this.p);
  }
@@ -196,7 +207,7 @@ export class Workshop{
   const showSummary=this.storm?assessment:describe;
   if(this.storm)$('#ranked').innerHTML=choices(this.top,this.p);
   if(!this.storm)$('#cond').textContent=`${this.saved.people} os. · vietor ${this.saved.wind} km/h · nárazy ${this.saved.gust} % · vlny Hs ${fmt(b.hs)} cm. Rozjazd z pokoja na hlbokej vode bez prúdu.`;
-  $('#benchTable').innerHTML=`<table><thead><tr><th>Meranie</th><th>Plán</th><th>Návrh</th><th>Rozdiel</th></tr></thead><tbody>${(this.storm?stormStats:stats).map(([k,label,unit,d,f=1])=>{
+  $('#benchTable').innerHTML=`<table><thead><tr><th>Meranie</th><th>Plán</th><th>Návrh</th><th>Rozdiel</th></tr></thead><tbody>${(this.storm?stormStats:stats).filter(([k])=>a[k]!=null||b[k]!=null||!k.startsWith('transom')).map(([k,label,unit,d,f=1])=>{
     const v=a[k],w=b[k],n=w-v;
     const show=x=>x==null?'—':fmt(x*f,d);
     return `<tr><th>${label} <small>${unit}</small></th><td>${show(v)}</td><td>${show(w)}</td><td>${v==null||w==null?'—':(n*f>=.5*10**(-d)?'+':'')+show(n)}</td></tr>`;
@@ -209,7 +220,7 @@ export class Workshop{
    const token=++this.epoch;
    this.running=this.busy=true;
    if(this.storm){
-     const rows=[],plans=[...planVariants()];
+     const rows=[],plans=[...planVariants(this.p.planV2)];
      for(const p of plans){
        if(token!==this.epoch)return;
        if(rows.length%2===0){
@@ -265,7 +276,13 @@ export class Workshop{
     a.download='Clnota-burka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
     return true;
   }
-  if(kind==='reset'){this.p={...original};this.queue(null,true)}
+  if(kind==='reset'||kind==='second'){
+    const second=kind==='second';
+    if(second!==this.p.planV2){this.top=this.ranked=null;$('#ranked').replaceChildren()}
+    this.p={...(second?revisionTwo:original)};
+    this.adjustHull=true;
+    this.queue(null,true);
+  }
   if(kind==='flip'){
     const {ribWidth:w,ribHeight:h}=this.p;
     if(valid('ribHeight',w)&&valid('ribWidth',h)){this.p.ribWidth=h;this.p.ribHeight=w;this.queue(null,true)}
@@ -273,7 +290,7 @@ export class Workshop{
   }
   if(kind==='optimize')void this.optimize();
   if(kind==='export'&&!this.busy){
-    const data=this.storm?{conditions:planConditions,units:'m, s, kg, °, cm, N, kPa, km/h, podiel limitu',
+    const data=this.storm?{conditions:planConditions,hullSource:this.p.planV2?'c8e6b6b':'32c52ae',units:'m, s, kg, °, cm, N, kPa, km/h, podiel limitu',
      sampleColumns:['s','deg','cm','l','km/h'],plan:this.standard,proposal:this.result}:{units:'m, s, kg, °, cm, N, kPa, MPa, km/h',duration,inputs:this.saved,scenario:this.scenario,
      sampleColumns:['s','deg','cm','%','km/h'],plan:{values:original,result:this.standard},proposal:{values:this.p,result:this.result}};
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));

@@ -64,7 +64,7 @@ function hullSupports(s,b){
   const pitch=.001*num(s.config?.ribSpace,250),base=s.vah.models[s.power];
   const known=supports.get(base);
   if(known&&known.pitch===pitch)return known;
-  const hull=[],runners=[],g=s.vah.D.cln.tvar;
+  const hull=[],runners=[],g=base.tvar??s.vah.D.cln.tvar;
   const gain=x=>.5*b.sirka*clip((4.63-x)/1.20,0,1);
   for(const [x,w,y] of g.S)hull.push(w*.001+gain(.001*x),y*.001+b.vyska,pivot-.001*x);
   for(const [x,w,y] of g.C)hull.push(w*.001+gain(.001*x),y*.001,pivot-.001*x);

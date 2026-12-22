@@ -93,6 +93,7 @@ export class CrewLink{
      const wanted=this.waiting;this.waiting=null;this.join(wanted,read().key);
     }
    }else if(m.type==='history'){
+     if(this.recordEpoch!=null&&this.recordEpoch!==m.epoch)this.app.review.finish();
      const rec=this.app.sim.record;rec.reset();this.recordEpoch=m.epoch;
      for(const row of m.rows||[])rec.push(row);
    }else if(m.type==='state')this.receive(m);
@@ -148,6 +149,7 @@ export class CrewLink{
   this.clear();
   if(this.seat>=0)this.send({type:'leave'});
   const dead=this.ws;this.ws=null;dead?.close();
+  a.review.finish();this.recordEpoch=null;
   this.solo=true;this.ready=false;this.connected=false;this.waiting=null;this.seat=-1;a.net=null;
   address('#sam');this.playback.reset();
   a.sim.running=false;a.town.seat=0;a.town.crewInput=null;a.town.soloInput=null;a.town.throttle=0;
@@ -168,6 +170,7 @@ export class CrewLink{
   this.clear();
   const previous=read();
   address(this.forced||previous.observe?'#pozorovatel':anchors[previous.seat]||'');
+  a.review.finish();this.recordEpoch=null;
   this.solo=false;this.offer=false;this.ready=false;this.connected=false;
   this.lostAt=this.lastSignal=performance.now();this.status='Nastupujem…';
   this.serial=null;this.revision=null;this.playback.reset();
@@ -212,6 +215,7 @@ export class CrewLink{
    this.lastSignal=performance.now();this.connected=true;this.no=0;this.offer=false;
    const a=this.app,n=a.sim,s=a.town;
    const first=this.serial===null,teleport=this.epoch!==m.epoch;
+   if(this.recordEpoch!=null&&this.recordEpoch!==m.epoch)a.review.finish();
    this.epoch=m.epoch;
    if(first||teleport){s.mode='boat';s.power=m.boat.power;s.x=m.boat.x;s.z=m.boat.z;s.yaw=m.boat.yaw}
    if(this.revision!==m.revision){

@@ -1,3 +1,8 @@
+// Measured sections in mm from plan/cln-v2.html in project revision c8e6b6b.
+// C = chine and S = upper edge. Keep the original data for unmodified trips.
+import updated from '../assets/navrh/plan-v2.json' with {type:'json'};
+export const hullLines=(v,p)=>p.planV2===true?updated:v.D.cln.tvar;
+
 // One definition for the two dashboards, the offline simulator and server-side validation.
 // Each numeric row is [key, label, unit, nominal, min, max, resolution].
 export const groups=[
@@ -17,6 +22,7 @@ export const groups=[
   ['people','Osoby na palube','',2,1,3,1],
   ['cargo','Ostatný náklad','kg',89,0,400,1],['cargoHeight','Výška ťažiska nákladu','m',.32,.08,1.3,.01],
   ['passengerHeight','Výška ťažiska posádky','m',.56,.36,1.25,.01],
+  ['planV2','Tvar podľa druhého plánu','',false],
   ['widthExtra','Rozšírenie trupu','m',0,0,.2,.01],['heightExtra','Zvýšenie bokov','m',0,0,.15,.01],
   ['adjustHull','Pripočítať hmotnosť úprav','',true],
   ['hullMass','Základná hmotnosť trupu','kg',110,75,210,1],['hullHeight','Ťažisko trupu','m',.24,.12,.48,.01],
@@ -90,8 +96,10 @@ export function dryHull(p){
  if(!p.adjustHull)return p.hullMass;
  const skin=.001*p.skin,w=p.widthExtra,h=p.heightExtra;
  const boards=(w*4.3*skin+w*2.2*.009+2*h*4.7*.006+(skin-.009)*4.1)*550;
- const battens=(p.ribHeight*p.ribWidth*1e-6-.020*.045)*3*3.1*450;
- return p.hullMass+1.2*(boards+battens);
+ // V2's 116 kg already include the 45 × 40 battens and taller flared
+ // sides. The extra 6 kg applies once, then only charge material deltas.
+ const battens=(p.ribHeight*p.ribWidth*1e-6-(p.planV2?.040:.020)*.045)*3*3.1*450;
+ return p.hullMass+(p.planV2?6:0)+1.2*(boards+battens);
 }
 export function equipment(p){
  const bar=p.lightbar==='off'?0:1.5,high=p.lightbar==='roof',mount=high?1.4:0;
@@ -113,12 +121,13 @@ export function models(v,p){
  // The common project integrator expects 90 kg per occupant. Offset its load for the actual
  // displacement, then correct the restoring moment for the specified vertical centre of gravity.
  const reference=mass*F.RHO/p.density;
- const b=F.cln(v.D.cln.tvar,{ludia:p.people,naklad:reference-F.TRUP-F.CLOVEK*p.people,
+ const tvar=hullLines(v,p);
+ const b=F.cln(tvar,{ludia:p.people,naklad:reference-F.TRUP-F.CLOVEK*p.people,
    sirka:p.widthExtra,vyska:p.heightExtra,kanistre:p.tanks,kanVon:p.tankOffset,lano:p.sheet,stoziar:p.mast});
  const referenceKG=b.KG,scale=mass/reference;
  const restore=phi=>b.moment(phi)*scale+mass*F.g*(referenceKG-kg)*Math.sin(phi);
  const curve=b.krivka.map((pt,i)=>({...pt,M:restore(i*Math.PI/180)}));
- const common={...b,m:mass,KG:kg,moment:restore,krivka:curve,odpor:u=>p.drag*b.odpor(u)*scale*(1+p.widthExtra/1.3)};
+ const common={...b,tvar,m:mass,KG:kg,moment:restore,krivka:curve,odpor:u=>p.drag*b.odpor(u)*scale*(1+p.widthExtra/1.3)};
  const stroke=p.forceA+(p.people>1?p.forceB:0)+(p.people===3?p.forceC:0);
  return Object.fromEntries(Object.entries({paddle:0,motor:0,reef:1,sail:2}).map(([mode,plachta])=>
    [mode,{...common,plachta,motor:mode==='motor',tah:mode==='motor'?p.motorThrust:stroke}]));
@@ -126,7 +135,7 @@ export function models(v,p){
 
 // One atomic edit after preview. Never accept unrelated passenger or weather
 // changes from a design comparison.
-export const designKeys=Object.freeze(['widthExtra','heightExtra','adjustHull','skin','ribHeight','ribWidth','ribSpace','ribSpan','tanks','tankOffset','plies','outerAcross','fixed']);
+export const designKeys=Object.freeze(['planV2','widthExtra','heightExtra','adjustHull','skin','ribHeight','ribWidth','ribSpace','ribSpan','tanks','tankOffset','plies','outerAcross','fixed']);
 export function design(p){
  return Object.fromEntries(designKeys.map(k=>[k,p[k]]));
 }

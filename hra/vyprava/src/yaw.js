@@ -50,7 +50,7 @@ function hullData(s,b){
   const effect=boardEffect(b,board),station=numeric(board?.station,boardShape.x);
   if(prior&&prior.mass===b.m&&prior.draft===b.ponor&&prior.trimA===p.trimA&&prior.trimB===p.trimB&&prior.trimC===p.trimC&&
     prior.effect===effect&&prior.station===station)return prior;
-  const G=s.vah.D.cln.tvar,depth=b.ponor;
+  const G=base.tvar??s.vah.D.cln.tvar,depth=b.ponor;
   // Same 10 cm longitudinal stations as FYZ.cln. Accumulate first area
   // moments separately above and below the waterline.
   let wet=0,wetX=0,dry=0,dryX=0;

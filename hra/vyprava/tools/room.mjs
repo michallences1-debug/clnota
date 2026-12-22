@@ -221,13 +221,13 @@ class Room {
    // Only committed measurements for this exact simulation go into the
    // restored graphs. Never replay previous control events or held keys.
    const rows=last.record;
-   // The v1 log had 69 channels. New ground and crew fields were appended,
+   // The v1 log had 69, then 82 channels. New fields were appended,
    // so preserve old samples as gaps for exactly those missing readings.
    const width=n.record.last?.length;
-   if(Array.isArray(rows)&&rows.length&&[70,width].includes(rows.at(-1)?.length)){
+   if(Array.isArray(rows)&&rows.length&&[70,83,width].includes(rows.at(-1)?.length)){
      n.record.reset();
      for(const row of rows.slice(-300)){
-       if(!Array.isArray(row)||![70,width].includes(row.length)||row[0]>n.elapsed||row[0]<0)continue;
+       if(!Array.isArray(row)||![70,83,width].includes(row.length)||row[0]>n.elapsed||row[0]<0)continue;
        if(row.every(v=>v==null||Number.isFinite(v)))n.record.push(row.length===width?row:[...row,...Array(width-row.length).fill(null)]);
      }
      if(!n.record.last)n.record.sample(s,n.elapsed,true);

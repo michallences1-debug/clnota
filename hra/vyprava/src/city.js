@@ -177,7 +177,7 @@ export class City {
     litres:s.litres,slope:s.hydro?.slope,draft:.153313-dy,mast:param.mast,net:param.net,
     lightbar:param.lightbar||false,beam:!!s.beam,lampAngle:param.lampAngle,lampTilt:param.lampTilt,lumens:s.lumens??s.lux,whiteLight:!!s.whiteLight,canopy:param.canopy,tankOffset:param.tankOffset,
     people:param.people??2,tanks:param.tanks??true,motorFitted:param.motor??true,resting:(s.paddleOn??power==='paddle')&&s.stroke<.015,
-    widthExtra:param.widthExtra,heightExtra:param.heightExtra,skin:param.skin,ribHeight:param.ribHeight,ribWidth:param.ribWidth,ribSpace:param.ribSpace,
+    planV2:param.planV2===true,widthExtra:param.widthExtra,heightExtra:param.heightExtra,skin:param.skin,ribHeight:param.ribHeight,ribWidth:param.ribWidth,ribSpace:param.ribSpace,
     firstPerson:watercraft&&this.view===0,reverse:s.ship.u<-.05});
    this.spray(boat.root,t,this.speed*1.25,s.splash||0);
   }else this.spray(boat.root,t,0,0);

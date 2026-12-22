@@ -7,7 +7,7 @@ import plan from '../../../model/cln-data.json' with {type:'json'};
 import { buildCrew } from './crew.js';
 import {boardShape,motorShape} from './board.js';
 import { readParts, standardDimensions, dimensions, adjustedHull,
-  hullProfile, timberProfiles } from './inspection.js';
+  hullProfile, hullSection, motorNotch, timberProfiles } from './inspection.js';
 import { Parts, selectParts, wood, cloth } from './parts.js';
 
 const {sin, cos, PI, abs, sign} = Math;
@@ -337,7 +337,36 @@ function reinforcedBottom(g,dims){
 
 }
 
-function hull(parts,mat,width,dims){
+// The higher sides taper towards the bow. Preserve the stowed equipment
+// as rigid bodies, each resting on the deck at its own station.
+const deckRise=(x,d)=>d.planV2?hullSection(x,d).edge-hullSection(x).edge:d.heightExtra;
+function transomFittings(g,dims){
+  const [x,h,w]=hullProfile(dims).rail[0];
+  const {half,level,x:seat}=motorNotch;
+  const y=h-draft,z=center-x;
+  // Keep the entire notch clear, including the end grain of both caps.
+  for(const s of [-1,1]){
+    const end=w-.01;
+    g.block([s*(end+half)/2,y-.019,z-.009],[end-half,.038,.045],0x874c24);
+    for(const a of [half+.032,end-.059]){
+      g.rod([s*a,y-.019,z+.013],[s*a,y-.019,z+.017],.009,0xb7a078,9);
+    }
+  }
+  // The 620 × 200 × 25 mm hardwood pad follows the original rake.
+  // The top stays flush with the sill and the motor keeps its old pivot.
+  const drop=.2*.385/Math.hypot(.385,seat);
+  const pad=(s,dy,thick)=>[s*.31,level-draft-dy,center-seat*(1-dy/.385)+thick];
+  const outline=t=>[pad(-1,0,t),pad(1,0,t),pad(1,drop,t),pad(-1,drop,t)];
+  const open=outline(0),back=outline(.025);
+  g.face(back,0x814729);
+  g.bridge(open,back,0x754126);
+  for(const s of [-1,1])for(const dy of [.036,.161]){
+    const [,height,depth]=pad(s,dy,.025);
+    g.rod([s*.246,height,depth],[s*.246,height,depth+.005],.009,0x958163,9);
+  }
+}
+
+function hull(parts,mat,width,dims,sternHalf,sternLift){
   const wider=dims.widthExtra,lift=dims.heightExtra,half=wider*.5;
   const g=new Parts(true);
   const lengthwise=([x,y,z])=>wood((z+2.4)/4.8,.5+.18*x+y*.7);
@@ -380,8 +409,11 @@ function hull(parts,mat,width,dims){
     const {rail}=hullProfile(dims),ref=hullProfile().rail;
     const inset=Math.min(.012,half*.45);
     for(const side of [-1,1]){
-      const shelf=(i,rim,level=0)=>[side*((rim?rail:ref)[i][2]-inset),
-        rail[i][1]-draft+level,center-rail[i][0]];
+      const shelf=(i,rim)=>{
+        const [x,h,w]=rail[i];
+        const inner=dims.planV2?hullSection(x).top:ref[i][2];
+        return [side*((rim?w:inner)-inset),h-draft,center-x];
+      };
       for(let i=1;i<rail.length&&rail[i-1][0]<3.7;i++){
         const upper=[shelf(i-1,false),shelf(i-1,true),shelf(i,true),shelf(i,false)];
         const lower=upper.map(([x,y,z])=>[x,y-.017,z]);
@@ -395,7 +427,7 @@ function hull(parts,mat,width,dims){
     zrkadlo:0xd9c4a0,lavice:0xc38b51,preglejka:0xb98043})){
     for(const f of parts[id]){
       const q=f.map(local);
-      if(id==='zrkadlo'&&lift){
+      if(id==='zrkadlo'&&lift&&!dims.planV2){
         // The motor stays on the original transom saddle. Add only the
         // outboard shoulders to avoid raising the propeller above water.
         const top=.42-draft;
@@ -409,7 +441,7 @@ function hull(parts,mat,width,dims){
         }
         continue;
       }
-      if(id==='lavice'||id==='preglejka'){
+      if(id==='lavice'||(id==='preglejka'&&!dims.planV2)){
         for(const v of q){
           if(v[1]<.04)v[1]=.042;
           v[0]=sign(v[0])*width(v[2],v[1])*.99;
@@ -422,7 +454,8 @@ function hull(parts,mat,width,dims){
     }
   }
   const framing=g.pos.length/3;
-  if(lift){
+  if(dims.planV2)transomFittings(g,dims);
+  else if(lift){
     for(const side of [-1,1]){
       const outer=.6175+half;
       g.block([side*(outer+.174)*.5,.27+lift,center+.070],[outer-.174,.051,.056],0x85451e);
@@ -430,12 +463,12 @@ function hull(parts,mat,width,dims){
   }else g.block([0,.27,center+.070],[1.235+wider,.051,.056],0x85451e);
   g.block([0,.027,center-.001],[.917+wider,.18,.036],0x483225);
   // Brass corners and a second reinforcing strake on the transom.
-  for(const s of [-1,1]){
+  if(!dims.planV2)for(const s of [-1,1]){
     g.quad([s*(.601+half),.265+lift,2.353],[s*(.57+half),.265+lift,2.353],
       [s*(.455+half),-.001,2.307],[s*(.481+half),-.001,2.307],0x8e5732);
     g.rod([s*(.497+half),.183+lift*.68,2.32],[s*(.497+half),.183+lift*.68,2.35],.012,0x7d7462);
   }
-  g.block([0,.191,center+.073],[.36,.213,.044],0x814729);
+  if(!dims.planV2)g.block([0,.191,center+.073],[.36,.213,.044],0x814729);
   g.project(framing,(x,y,z)=>wood(.5+x*.76,y*2.47+.13),1.2);
   // Longitudinal floor boards stand clear of ordinary wave crests.
   flooring(g,width);
@@ -456,8 +489,12 @@ function hull(parts,mat,width,dims){
     for(const k of [-1,1])g.rod([s*.421+k*.057,.236,2.338],[s*.421+k*.057,.236,2.36],.011,0x343435,7);
   }
   for(let i=handles;i<g.pos.length;i+=3){
-    g.pos[i]+=sign(g.pos[i])*half;
-    g.pos[i+1]+=lift;
+    g.pos[i]+=sign(g.pos[i])*sternHalf;
+    g.pos[i+1]+=sternLift;
+    if(dims.planV2){
+      g.pos[i+1]-=.028;
+      g.pos[i+2]+=.0091;
+    }
   }
   // Keep the vertex ranges so the offline GLB can unpack the fittings
   // without introducing draw calls in the game.
@@ -474,8 +511,10 @@ function hull(parts,mat,width,dims){
     g.rod([s*.265,.495,-1.62],[s*.277,.495,-1.62],.118,0x333e32,11);
     g.rod([s*.162,.5,-1.5],[s*.32,.374,-1.523],.009,0x493d28,6);
   }
+  const cleat=g.pos.length;
   g.block([0,.411,-2.059],[.135,.045,.099],0x273333);
   g.block([0,.449,-2.059],[.078,.04,.055],0x67675f);
+  const coil=g.pos.length;
   for(let k=0;k<2;k++){
     const y=.42+k*.014;
     for(let i=0;i<15;i++){
@@ -483,14 +522,15 @@ function hull(parts,mat,width,dims){
       g.rod(p(i*tau/15),p((i+1)*tau/15),.009,0xcfac74,4);
     }
   }
-  for(let i=foredeck+1;i<g.pos.length;i+=3)g.pos[i]+=lift;
+  const bagLift=deckRise(3.90,dims),cleatLift=deckRise(4.339,dims),ropeLift=deckRise(4.145,dims);
+  for(let i=foredeck+1;i<g.pos.length;i+=3)g.pos[i]+=i<cleat?bagLift:i<coil?cleatLift:ropeLift;
   // Short, raked ensign staff. The cloth is animated separately.
   const staffStart=g.pos.length/3;
   g.rod([-.513,.167,2.19],[-.568,1.055,2.426],.014,0x86572d,7,.011);
   g.rod([-.55,.797,2.358],[-.57,1.053,2.426],.012,0xd3a85e,7);
   g.ball([-.57,1.059,2.427],[.023,.022,.023],0xe9b657,7,3);
   for(let i=staffStart*3;i<g.pos.length;i+=3){
-    g.pos[i]-=half;g.pos[i+1]+=lift;
+    g.pos[i]-=sternHalf;g.pos[i+1]+=sternLift;
   }
   const mesh=g.mesh(mat,'Člnota • trup a výstroj');
   mesh.userData.fittings={tankStart,tankEnd,tankCount:parts.kanistre.length/4,staffStart};
@@ -570,6 +610,7 @@ function leeboard(mat){
 
 function fitRig(parts,roof,mat) {
   const g=new Parts();
+  const beam=[],ends=[];
   const colors={stoziar:0x9ea5a4,pvc:0x3e5557,laty_lana:0xe8c491,acka:0x606966};
   for(const [id,col] of Object.entries(colors)){
     for(const f of parts[id]||[]){
@@ -579,7 +620,13 @@ function fitRig(parts,roof,mat) {
   }
   if(!roof){
     for(const f of parts.drevo_tmave){
-      if(f.some(v=>v[1]>1.1)||f.every(v=>abs(v[0]-2.8)<.065))g.face(f.map(local),0x965129);
+      if(f.some(v=>v[1]>1.1))g.face(f.map(local),0x965129);
+      else if(f.every(v=>abs(v[0]-2.8)<.065)){
+        const start=g.pos.length;
+        g.face(f.map(local),0x965129);
+        const target=f.every(v=>abs(v[0]-2.8)<.046)?beam:ends;
+        for(let i=start;i<g.pos.length;i+=3)target.push(i);
+      }
     }
     for(const y of [.302,1.608,3.019]){
       g.rod([0,y,center-2.8],[0,y+.045,center-2.8],.044,0x243338,8);
@@ -606,6 +653,24 @@ function fitRig(parts,roof,mat) {
   // The drawing has the boom 0.6 rad to port, with its foot on the
   // mast at the 2.8 m station. Put each point in that spar's own frame.
   const spar=xyz.slice(),mastZ=center-2.8,ca=cos(-.6),sa=sin(-.6);
+  // The spruce thwart remains at station 2800 and elevation 455. Fit the
+  // 45 × 95 member to the new rails without moving the mast or the boom.
+  function fit(d){
+    const half=hullSection(2.8,d).top;
+    for(const i of beam){
+      attr.array[i]=d.planV2?sign(xyz[i])*half:xyz[i];
+      attr.array[i+1]=d.planV2 ? .455-draft+sign(xyz[i+1]+draft-.455)*.0475 : xyz[i+1];
+      attr.array[i+2]=d.planV2?mastZ+sign(xyz[i+2]-mastZ)*.0225:xyz[i+2];
+    }
+    // The source OBJ includes two pairs of end caps from the old inwales.
+    const shift=hullSection(2.75,d).top-hullSection(2.75).top;
+    const rise=deckRise(2.75,d);
+    for(const i of ends){
+      attr.array[i]=xyz[i]+(d.planV2?sign(xyz[i])*shift:0);
+      attr.array[i+1]=xyz[i+1]+(d.planV2?rise:0);
+    }
+    attr.needsUpdate=true;
+  }
   const profile=Array.from({length:9},()=>({edge:Infinity,body:0}));
   const station=l=>Math.max(0,Math.min(8,(l+.319)*8/1.86));
   for(const face of [...parts.plachta_a,...parts.plachta_b]){
@@ -666,7 +731,7 @@ function fitRig(parts,roof,mat) {
     attr.needsUpdate=true;
     mesh.geometry.computeVertexNormals();
   }
-  return {mesh,update};
+  return {mesh,update,fit};
 }
 
 function ensign(mat) {
@@ -767,11 +832,14 @@ function bilge(width,lift) {
   return {mesh,update};
 }
 
-function waterMask(width,lift){
+function waterMask(width,lift,notched){
   // Close the opening just under the gunwales for the water pass only.
   // The river (order 2) can still wash over a submerged rail in a hard turn.
   const g=new Parts(),y=.244+lift;
-  const p=(s,z)=>[s*width(z,y)*.989,y,z];
+  const p=(s,z)=>{
+    const level=notched&&z>2.104 ? .244 : y;
+    return [s*width(z,level)*.989,level,z];
+  };
   const rails=[-1.52,-1.34,-1.12,-.915,-.58,-.32,.1,.374,.686,1.07,1.673,2.104,2.284];
   for(let i=1;i<rails.length;i++){
     const a=rails[i-1],b=rails[i];
@@ -812,7 +880,8 @@ function fittedGear(mat,width,dims){
     g.rod([.364,.221,1.479],[.364,.269,1.479],.074,0xe54422,10,.058);
     const pipe=[[.36,.157,1.48],[.468,.161,1.48],[.549,.315,1.48],
       [.602,.331,1.48],[.722,.329,1.48],[.768,.283,1.48]];
-    const dx=dims.widthExtra/2,dy=dims.heightExtra;
+    const dx=dims.planV2?hullSection(.8,dims).top-hullSection(.8).top:dims.widthExtra/2;
+    const dy=deckRise(.8,dims);
     for(let i=2;i<pipe.length;i++){pipe[i][0]+=dx;pipe[i][1]+=dy}
     for(let i=1;i<pipe.length;i++)g.rod(pipe[i-1],pipe[i],.023,0xd8d4b8,7);
     g.block([.627+dx,.328+dy,1.48],[.042,.059,.054],0x272d2e);
@@ -1034,7 +1103,8 @@ function navigationLights(mat){
   let last,lastTilt,lastLift=0;
   const supportPoints=frame.geometry.attributes.position;
   const original=supportPoints.array.slice();
-  function update(mount,beam,whiteLight,lift,half,angleDeg,tilt,flux){
+  function update(mount,beam,whiteLight,sternLift,half,angleDeg,tilt,flux,bowLift,archLift){
+    const lift=mount==='bow'?bowLift:archLift;
     if(lift!==lastLift){
       // The battery stays on the floor. The long cable runs up to the
       // new deck, then both lamp frames move with it as rigid bodies.
@@ -1047,7 +1117,7 @@ function navigationLights(mat){
       lastLift=lift;
       last=undefined;
     }
-    mast.position.set(half,lift,0);
+    mast.position.set(half,sternLift,0);
     const type=mount==='bow'?1:mount==='roof'?2:0;
     if(type!==last||tilt!==lastTilt){
       const high=type===2,angle=((high?3:2)+tilt)*PI/180;
@@ -1091,6 +1161,7 @@ export function makeBoat(){
   const surface={normal:new T.Vector3(),offset:0};
   const inverse=new T.Quaternion();
   let body,flood,upgrades,mask,floats,hullSelect,dims;
+  let sternLift,sternHalf,bowLift,archLift;
   // Only rebuild the affected batches when one of the workshop controls
   // actually changes. Keep the rig, crew, lights and motor throughout.
   function installHull(d){
@@ -1100,15 +1171,23 @@ export function makeBoat(){
     const width=hullWidths(shape);
     const old=body?[body,flood.mesh,upgrades.mesh,floats.mesh,mask]:null;
     const half=dims.widthExtra*.5,lift=dims.heightExtra;
-    body=hull(shape,solid,width,dims);
+    sternHalf=half;sternLift=lift;
+    if(dims.planV2){
+      const [,edge,w]=hullProfile(dims).rail[0];
+      sternHalf=w-.6;sternLift=edge-motorNotch.level;
+    }
+    bowLift=deckRise(4.35,dims);archLift=deckRise(3.74,dims);
+    body=hull(shape,solid,width,dims,sternHalf,sternLift);
     const {tankStart,tankEnd}=body.userData.fittings;
     hullSelect=selectParts(body,[[tankStart,1],[tankEnd,2],[body.geometry.attributes.position.count,1]]);
     floats=slidingFloats(body,solid,half);
     upgrades=fittedGear(solid,width,dims);
-    flood=bilge(width,lift);
-    mask=waterMask(width,lift);
-    roof.mesh.position.y=lift;
-    flag.mesh.position.set(-half,lift,0);
+    flood=bilge(width,sternLift);
+    mask=waterMask(width,sternLift,dims.planV2);
+    roof.mesh.position.y=sternLift;
+    sail.fit(dims);
+    flag.mesh.position.set(-sternHalf,sternLift,0);
+    surface.planV2=dims.planV2;
     surface.widthExtra=dims.widthExtra;
     surface.heightExtra=lift;
     if(old){
@@ -1128,13 +1207,13 @@ export function makeBoat(){
     showCrew=true,people=3,firstPerson=false,resting=false,reverse=false,
     seat=0,crewInput=null,trimA=0,trimB=0,trimC=0,canopy=false,net=false,
     lightbar=null,beam=false,whiteLight=false,lampAngle=36,lampTilt=0,lumens=11500,
-    widthExtra=0,heightExtra=0,ribHeight=20,skin=9,ribWidth=45,ribSpace=250,
+    planV2=false,widthExtra=0,heightExtra=0,ribHeight=20,skin=9,ribWidth=45,ribSpace=250,
     draft:loadedDraft,litres,slope,mast=0,tankOffset=0,leftWave=0,rightWave=0,bowWave,middleWave,
     motorOn=mode==='motor',paddleOn=mode==='paddle',
     tanks=true,motorFitted=true,boom,board,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
-    if(widthExtra!==dims.widthExtra||heightExtra!==dims.heightExtra||skin!==dims.skin||
+    if((planV2===true)!==dims.planV2||widthExtra!==dims.widthExtra||heightExtra!==dims.heightExtra||skin!==dims.skin||
        ribHeight!==dims.ribHeight||ribWidth!==dims.ribWidth||ribSpace!==dims.ribSpace){
-      const next=dimensions({widthExtra,heightExtra,skin,ribHeight,ribWidth,ribSpace});
+      const next=dimensions({planV2,widthExtra,heightExtra,skin,ribHeight,ribWidth,ribSpace});
       if(Object.keys(next).some(k=>next[k]!==dims[k]))installHull(next);
     }
     hullSelect(tanks?3:1);
@@ -1160,7 +1239,7 @@ export function makeBoat(){
     }
     screen.mesh.visible=!!(roof.mesh.visible&&net&&!open);
     screen.rolled.visible=!!(roof.mesh.visible&&net&&open);
-    navigation.update(lightbar,beam,whiteLight,dims.heightExtra,dims.widthExtra*.5,lampAngle,lampTilt,lumens);
+    navigation.update(lightbar,beam,whiteLight,sternLift,sternHalf,lampAngle,lampTilt,lumens,bowLift,archLift);
     flood.update(time,water,root.quaternion,litres,slope);
     upgrades.update(gear,sail.mesh.visible,motorFitted);
     // A calm, level water surface in world axes is a tilted plane in the
