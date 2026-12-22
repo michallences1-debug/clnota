@@ -200,6 +200,7 @@ export class Sound {
     this.frame = {scene: 'menu'};
     this.hidden = false;
     this.paddle = 0;
+    this.blades = [0, 0, 0];
     this._hide = () => this._visibility(true);
     this._show = () => this._visibility(!!globalThis.document?.hidden);
   }
@@ -286,6 +287,7 @@ export class Sound {
     this.nextBar = 0; this.bar = 0; this.lastScene = '';
     this.gateStep = 0; this.lastGate = -10; this.lastHit = -10;
     this.nextMix = 0; this.lastDrive = '';
+    this.paddle = 0; this.blades.fill(0);
 
     // The soft ceiling remains strictly below full scale even during a
     // collision, a thunderclap and a horn at once.
@@ -578,8 +580,26 @@ export class Sound {
     }
   }
 
+  // Separate nearby impacts from the continuous, wide stereo rain bed.
+  // Rain on glass or a roof sounds shorter and darker than on open water.
+  _drops(t, {scene, rain, drive}) {
+    if (rain < 0.008 || t < this.clocks.drop) return;
+    this.clocks.drop = t + (0.36 + this.random() * 1.33) / (0.37 + rain * 7.3);
+    const inside = scene === 'car' || drive === 'roof';
+    const side = (this.random() * 2 - 1) * (inside ? 0.68 : 0.97);
+    const pitch = (inside ? 510 : 1470) * (0.74 + this.random() * 1.22);
+    const level = Math.sqrt(rain) * (0.047 + this.random() * 0.083);
+    const length = 0.044 + this.random() * 0.047;
+    this._hiss(this.ambience, t, length, pitch * 2.8, pitch, level, side, 1, 0.001);
+    if (inside) {
+      this._tone(this.ambience, t, length * 1.83, pitch * 0.51, pitch * 0.29, level * 0.178, side, 0.001);
+    } else if (scene === 'river' && this.random() > 0.49) {
+      this._tone(this.ambience, t, length * 0.76, pitch * 0.52, pitch, level * 0.103, side, 0.002);
+    }
+  }
+
   _water(t, state) {
-    const {scene, drive, storm, wind, night, speed, effort} = state;
+    const {scene, drive, storm, rain, wind, night, speed} = state;
     const river = scene === 'river', v = speed / 18;
     const due = (key, min, max) => {
       if (this.clocks[key] > t) return false;
@@ -597,44 +617,66 @@ export class Sound {
     if (due('wash', river ? 0.36 : 0.92, river ? 1.3 : 2.49)) {
       this._splash(t, 0.087 + v * 0.18 + storm * 0.048, this.random() * 1.74 - 0.87, this.ambience);
     }
-    if (storm < 0.28 && scene !== 'fail' && scene !== 'win' && due('birds', night ? 1.5 : 6, night ? 4 : 14)) {
+    if (Math.max(storm, rain) < 0.28 && wind < 39 && scene !== 'fail' && scene !== 'win' && due('birds', night ? 1.5 : 6, night ? 4 : 14)) {
       this._birds(t + 0.35, night);
-    }
-    if (storm > 0.24 && due('drops', 0.11, 0.37)) {
-      const side = this.random() * 1.9 - 0.95;
-      this._hiss(this.ambience, t, 0.064, 4280, 1450, storm * 0.12, side, 1, 0.002);
-      this._tone(this.ambience, t, 0.043, 740, 1120, storm * 0.01, side);
     }
     if (scene === 'camp' && due('fire', 0.09, 0.56)) {
       this._hiss(this.ambience, t, 0.092, 1900, 480, 0.072 + this.random() * 0.12, -0.58, 0.8, 0.001);
     }
     if (!river) return;
     if (drive === 'sail' || drive === 'reef' || drive === 'roof') {
-      if (due('canvas', 0.51, 2.4 - wind * 0.037)) {
-        const strength = (wind / 32 + 0.19) * (drive === 'reef' ? 0.69 : 1);
+      if (wind > 0.9 && due('canvas', 0.51, Math.max(0.82, 2.4 - wind * 0.037))) {
+        const strength = (state.breeze + 0.14) * (drive === 'reef' ? 0.69 : 1);
         const side = this.random() * 0.9 - 0.45;
         this._hiss(this.ambience, t, 0.324, 500, 2170, 0.37 * strength, side, 1, 0.052);
         this._hiss(this.ambience, t + 0.113, 0.203, 265, 147, 0.58 * strength, side, 0.71);
         this._wood(this.ambience, t + 0.146, 0.045 * strength, side, 133);
       }
     }
-    if (drive !== 'paddle') { this.paddle = 0; return; }
-    // Same phase and stroke offsets as the boat animation.
-    const prev = this.paddle;
-    this.paddle = (prev + state.dt * (0.62 + effort * 0.49)) % 1;
-    const crossed = q => prev <= this.paddle ? prev < q && this.paddle >= q : prev < q || this.paddle >= q;
-    const strength = 0.35 + effort * 0.65;
-    if (crossed(0.045)) {
-      this._splash(t, 0.32 * strength, 0.76, this.ambience);
-      this._splash(t + 0.049, 0.26 * strength, -0.59, this.ambience);
-      this._hiss(this.ambience, t + 0.062, 0.52, 368, 165, 0.35 * strength, 0.37, 1.15, 0.128);
+    this._rowing(t, state, true);
+  }
+
+  _rowing(t, {paddleOn, motorOn, crew, people, effort, dt}, audible) {
+    if (!paddleOn) {
+      this.paddle = 0; this.blades.fill(0);
+      return;
     }
-    if (crossed(0.52)) {
-      this._bubbles(this.ambience, t, 0.42, 0.98, 0.194 * strength, -0.56);
-      this._hiss(this.ambience, t + 0.04, 0.244, 932, 2600, 0.092 * strength, 0.48, 0.89, 0.044);
+    // The local and network crews have independent stroke rates. Remember
+    // phases by value because the simulation updates the same objects.
+    if (crew) {
+      const count = Math.min(people, crew.length, 3);
+      for (let i = 0; i < 3; i++) {
+        const rower = i < count && !(motorOn && i === 0) ? crew[i] : null;
+        const strength = clamp(rower?.stroke);
+        const phase = strength > 0.014 && !rower.bailing ? clamp(rower.phase) : 0;
+        const prev = this.blades[i];
+        this.blades[i] = phase;
+        if (!audible || !phase || (phase - prev + 1) % 1 > 0.5) continue;
+        const side = i === 0 ? -0.74 : i === 1 ? (count === 3 ? -0.46 : 0.53) : 0.69;
+        this._blade(t, prev, phase, strength, side);
+      }
+    } else {
+      const prev = this.paddle;
+      this.paddle = effort > 0.014 ? (prev + dt * (0.62 + effort * 0.49)) % 1 : 0;
+      if (audible && this.paddle) {
+        this._blade(t, prev, this.paddle, effort, 0.56);
+        if (!motorOn) this._blade(t + 0.048, prev, this.paddle, effort, -0.69);
+      }
     }
   }
 
+  _blade(t, prev, phase, effort, side) {
+    const crossed = q => prev <= phase ? prev < q && phase >= q : prev < q || phase >= q;
+    const weight = (0.29 + effort * 0.71) * (0.97 - Math.abs(side) * 0.053);
+    if (crossed(0.039)) {
+      this._splash(t, 0.298 * weight, side, this.ambience);
+      this._hiss(this.ambience, t + 0.062, 0.47, 368, 165, 0.247 * weight, side * 0.7, 1.15, 0.128);
+    }
+    if (crossed(0.49)) {
+      this._bubbles(this.ambience, t, 0.357, 0.98, 0.133 * weight, side);
+      this._hiss(this.ambience, t + 0.04, 0.219, 932, 2600, 0.063 * weight, side, 0.89, 0.044);
+    }
+  }
 
   _city(t, state) {
     const {scene, speed, dt, night, storm} = state;
@@ -653,7 +695,7 @@ export class Sound {
         this._hiss(this.ambience, t + 0.104, 0.124, 1010, 329, 0.157 * strength, side, 0.72, 0.022);
       }
     } else this.foot = 0.74;
-    if (scene !== 'car' && storm < 0.28 && (this.clocks.birds || 0) <= t) {
+    if (scene !== 'car' && Math.max(storm, state.rain) < 0.28 && state.wind < 39 && (this.clocks.birds || 0) <= t) {
       this.clocks.birds = t + (night ? 2 : 5) + this.random() * (night ? 3 : 8);
       this._birds(t + 0.25, night);
     }
@@ -700,11 +742,12 @@ export class Sound {
   _mix(t, state) {
     // Smooth parameter changes at 20 Hz instead of enqueueing AudioParams
     // every render frame. These figures are intentionally independent of FPS.
-    const {scene, drive, storm, wind, speed, effort, hull} = state;
+    const {scene, storm, rain, breeze, speed, effort, throttle, hull} = state;
     const river = scene === 'river', menu = scene === 'menu', car = scene === 'car';
     const fly = scene === 'fly', city = car || fly || scene === 'walk';
     const v = river ? speed / 18 : (car || fly) ? speed / 31 : 0;
-    const u = river ? wind / 32 : fly ? 0.24 + v * 0.41 : 0.13;
+    const u = river ? breeze : fly ? 0.17 + v * 0.41 + 0.42 * breeze :
+      car ? 0.085 + 0.14 * breeze + 0.19 * v : 0.085 + 0.48 * breeze;
     const ambient = scene === 'pause' ? 0.17 : scene === 'fail' ? 0.27 : 1;
     this.ambience.gain.setTargetAtTime(ambient, t, 0.08);
     this.score.gain.setTargetAtTime(scene === 'pause' ? 0.26 : scene === 'fail' ? 0.09 : 1, t, 0.1);
@@ -727,26 +770,29 @@ export class Sound {
     layer('foam', ((city ? 0.006 : 0.009) + v * (car ? 0.055 : 0.038)) * swell, 2240 + v * 570);
     layer('wind', (0.059 + u * 0.293 + storm * 0.17) * gust, 141 + gust * 126 + u * 95);
     layer('gust', (0.011 + u * 0.057 + storm * 0.056) * gust, 527 + gust * 557);
-    layer('rainL', storm * 0.059);
-    layer('rainR', storm * 0.057);
-    const wash = (city ? 0 : (0.034 + v * 0.086)) + storm * 0.063;
+    const wet = rain ** 0.82 * (car ? 0.047 : 0.065);
+    layer('rainL', wet * (0.89 + 0.13 * gust), (car ? 1180 : 4170) + 580 * rain);
+    layer('rainR', wet * (1.11 - 0.15 * gust), (car ? 1840 : 5330) + 480 * rain);
+    const wash = city ? 0 : (0.034 + v * 0.086 + rain * 0.043 + storm * 0.022);
     layer('rippleL', wash * swell, 2260 + 998 * v);
     layer('rippleR', wash * (1.7 - 0.82 * swell), 3240 + 991 * v);
     if (car) this._car(t, speed, effort, layer);
     else if (this.loops.car) layer('car', 0);
-    const motor = river && drive === 'motor';
+    const motor = river && state.motorOn;
     if (motor && this.lastDrive !== 'motor') {
       if (!this.loops.motor) this._loop('motor', engine(this.ctx, false), 'lowpass', 1450, 0.7, -0.1, 0.45);
       this._wood(this.ambience, t, 0.11, -0.07, 119);
       this._hiss(this.ambience, t, 0.39, 670, 230, 0.39);
       this.loops.motor.rate.setValueAtTime(0.35, t);
     }
-    const rev = clamp(0.3 + v * 0.71 + effort * 0.39, 0.28, 1.44);
+    // The propeller must idle even while sail or oars carry the hull.
+    // The 64 Hz buffer spans about 1,150–5,450 rpm at these ratios.
+    const rev = 0.3 + 1.12 * throttle ** 0.81;
     const rate = rev * (1 + 0.008 * Math.sin(4.6 * t) + 0.014 * Math.sin(t * 1.91));
     if (motor) this.loops.motor.rate.setTargetAtTime(rate, t, 0.138);
     if (this.loops.motor) layer('motor', motor ? 0.076 + rev * 0.051 : 0, motor ? 946 + rev * 810 : 680, 0.083);
-    layer('prop', motor ? 0.091 + rev * 0.086 : 0, 288 + rev * 247, 0.106);
-    this.lastDrive = river ? drive : car ? 'car' : '';
+    layer('prop', motor ? 0.012 + throttle * 0.19 : 0, 288 + rev * 247, 0.106);
+    if (scene !== 'pause') this.lastDrive = motor ? 'motor' : car ? 'car' : '';
     if (river && hull < 25 && this.clocks.leak < t) {
       this._wood(this.ambience, t, 0.081, -0.49, 94);
       this._wood(this.ambience, t + 0.163, 0.045, -0.41, 79);
@@ -755,12 +801,20 @@ export class Sound {
   }
 
   update({scene = 'menu', dt = 0, speed = 0, drive = 'paddle', wind = 0,
-          storm = 0, night = false, effort = 0, hull = 100} = {}) {
+          storm = 0, rain, night = false, effort = 0, hull = 100,
+          motorOn, paddleOn, throttle, crew, people} = {}) {
     const s = this.frame;
     s.scene = scene; s.drive = drive; s.night = !!night;
     s.dt = clamp(dt, 0, 0.25); s.speed = clamp(Math.abs(speed), 0, scene === 'walk' ? 7 : scene === 'river' ? 18 : 31);
-    s.wind = clamp(Math.abs(wind), 0, 32);
-    s.storm = clamp(storm); s.effort = clamp(effort); s.hull = clamp(hull, 0, 100);
+    s.wind = clamp(Math.abs(wind), 0, 171);
+    s.breeze = Math.min(1, s.wind / 32) + 0.22 * Math.log1p(Math.max(0, s.wind - 32) / 23);
+    s.storm = clamp(storm); s.rain = clamp(rain ?? storm);
+    s.effort = clamp(effort); s.hull = clamp(hull, 0, 100);
+    s.motorOn = motorOn ?? drive === 'motor';
+    s.paddleOn = paddleOn ?? drive === 'paddle';
+    s.throttle = throttle == null ? clamp(s.speed / 24 + s.effort * 0.36) : clamp(Math.abs(throttle));
+    s.crew = Array.isArray(crew) && crew.length ? crew : null;
+    s.people = people == null ? 3 : clamp(people, 0, 3);
     if (!this.ctx || this.hidden || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     if (scene !== this.lastScene) {
@@ -775,8 +829,7 @@ export class Sound {
     }
     if (this.opts.muted || !this.opts.volume) {
       // Continue the rowing phase even with the sound off.
-      if (scene === 'river') this.paddle = drive === 'paddle' ?
-        (this.paddle + s.dt * (0.62 + s.effort * 0.49)) % 1 : 0;
+      if (scene === 'river') this._rowing(t, s, false);
       return;
     }
     this._flush(t);
@@ -784,6 +837,7 @@ export class Sound {
       this._mix(t, s);
       this.nextMix = t + 0.05;
     }
+    if (scene !== 'pause') this._drops(t, s);
     if (scene === 'car' || scene === 'walk' || scene === 'fly') this._city(t, s);
     else if (scene !== 'pause') this._water(t, s);
     if (this.opts.music && scene !== 'pause' && t + 0.17 >= this.nextBar) {

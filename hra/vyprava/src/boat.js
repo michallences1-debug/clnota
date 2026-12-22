@@ -1,10 +1,11 @@
 import * as T from 'three';
-import shell from '../../../model/cln-padla.obj';
 import rig from '../../../model/cln-plachta.obj';
 import canopy from '../../../model/cln-strecha.obj';
 import mosquitoNet from '../assets/nature/sietka.obj';
 import plan from '../../../model/cln-data.json' with {type:'json'};
 import { buildCrew } from './crew.js';
+import { readParts, standardDimensions, dimensions, adjustedHull,
+  hullProfile, timberProfiles } from './inspection.js';
 import { Parts, selectParts, wood, cloth } from './parts.js';
 
 const {sin, cos, PI, abs, sign} = Math;
@@ -13,19 +14,6 @@ const draft = plan.rozmery.ponor_plny;
 const local = ([x,y,z]) => [z, y - draft, center - x];
 const blend = (a,b,f) => a.map((v,i)=>v+(b[i]-v)*f);
 const paint = (color,k) => new T.Color(color).multiplyScalar(k);
-
-// The reference exports use OBJ polygons, in metres with the bow on +X.
-// Retain the named parts so each rig can share the same boat and crew.
-function readParts(text) {
-  const vertices = [null], parts = {};
-  let list;
-  for (const l of text.split('\n')) {
-    if (l.startsWith('v ')) vertices.push(l.slice(2).trim().split(/\s+/).map(Number));
-    if (l.startsWith('o ')) list = parts[l.slice(2).trim()] = [];
-    if (l.startsWith('f ')) list.push(l.slice(2).trim().split(/\s+/).map(i=>vertices[parseInt(i,10)]));
-  }
-  return parts;
-}
 
 // The grain runs along the plank, then bends around a pair of small
 // knots. The same veneer is mapped lengthwise onto thwarts and blades.
@@ -159,14 +147,15 @@ function paintSheet(){
   return tex;
 }
 
-function floatTanks(g,faces){
+function floatTanks(g,faces,half){
   const strap=0x202929;
   // Each exported canister is four planes. Follow its real bounds, replacing
   // the open planes with closed moulded shells, screw caps and lashings.
   for(let i=0;i<faces.length;i+=4){
     const pts=faces.slice(i,i+4).flat().map(local);
     const bounds=[0,1,2].map(n=>[Math.min(...pts.map(p=>p[n])),Math.max(...pts.map(p=>p[n]))]);
-    const [x,y,z]=bounds.map(([a,b])=>(a+b)*.5);
+    const [original,y,z]=bounds.map(([a,b])=>(a+b)*.5);
+    const x=original+sign(original)*half;
     const [w,h,d]=bounds.map(([a,b])=>(b-a)*.5);
     const side=sign(x);
     g.loft([
@@ -201,7 +190,7 @@ function floatTanks(g,faces){
 // Move the moulded shells, lids and their webbing together. The original
 // tank vertices are immutable references so repeated slider changes never
 // accumulate roundoff. Crossbars grow only in the span between boat and can.
-function slidingFloats(hull,mat){
+function slidingFloats(hull,mat,half){
   const {tankStart,tankEnd}=hull.userData.fittings;
   const pos=hull.geometry.attributes.position;
   const x=new Float32Array(tankEnd-tankStart);
@@ -214,6 +203,7 @@ function slidingFloats(hull,mat){
     arms.block([s*.598,.206,c],[.03,.171,.042],0x4c5756);
     arms.rod([s*.598,.291,c],[s*.598,.299,c],.012,0xc0ad83,6);
   }
+  for(let i=0;i<arms.pos.length;i+=3)arms.pos[i]+=sign(arms.pos[i])*half;
   const mesh=arms.mesh(mat,'Priečne nosníky kanistrov');
   const geo=mesh.geometry,bar=geo.attributes.position;
   const span=bar.array.slice();
@@ -227,7 +217,7 @@ function slidingFloats(hull,mat){
     pos.clearUpdateRanges();pos.addUpdateRange(tankStart*3,x.length*3);pos.needsUpdate=true;
     hull.geometry.computeBoundingSphere();
     for(let i=0;i<span.length;i+=3)
-      if(abs(span[i])>.69)bar.array[i]=span[i]+sign(span[i])*value;
+      if(abs(span[i])>.69+half)bar.array[i]=span[i]+sign(span[i])*value;
     bar.needsUpdate=true;
     geo.computeBoundingSphere();
   }
@@ -293,7 +283,60 @@ function flooring(g,width){
   }
 }
 
-function hull(parts,mat,width){
+// These members are inside the hull, below the removable floorboards.
+// Outer face at the original datum, with added thickness directed inward.
+// All dimensions are taken from the same reference curves as Inspection.
+function reinforcedBottom(g,dims){
+  const sections=hullProfile(dims).chine;
+  const thickness=dims.skin*.001;
+  const cut=(s,d,t)=>[s*d[2],d[1]-draft+t,center-d[0]];
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],b=sections[i];
+    for(const y of [0,thickness]){
+      const q=[cut(1,a,y),cut(1,b,y),cut(-1,b,y),cut(-1,a,y)];
+      // The unexpanded chine ends in a point.
+      if(!b[2])q.splice(2,1);
+      if(y)q.reverse();
+      g.face(q,y?0x997149:0x502f21,q.map(([x,,z])=>wood((z+2.35)/4.7,.5+x*.76)));
+    }
+    for(const side of [-1,1]){
+      g.quad(cut(side,a,0),cut(side,a,thickness),cut(side,b,thickness),cut(side,b,0),0xa17749);
+    }
+  }
+  // Each member follows the vertical rocker and is clipped to the two
+  // chines. A large spacing can leave no supported outer lath at all.
+  for(const rows of timberProfiles(dims)){
+    const {runner,offset}=rows[0],from=g.pos.length/3;
+    const ring=({x,y,base,height,lo,hi})=>{
+      const a=y-draft+base,b=a+height,z=center-x;
+      return [[lo,a,z],[hi,a,z],[hi,b,z],[lo,b,z]];
+    };
+    const tint=runner?0x3e4038:0xac7746;
+    let end;
+    for(let i=1;i<rows.length;i++){
+      const a=rows[i-1],b=rows[i];
+      const first=a.hi-a.lo>1e-7,last=b.hi-b.lo>1e-7;
+      if(!first&&!last)continue;
+      const A=ring(a),B=ring(b);
+      if(!end&&first)g.face(A,tint);
+      // The open face is bonded against the plywood. Omit it to avoid
+      // coplanar surfaces. End tapers use one triangle at a sharp corner.
+      for(let j=0;j<4;j++){
+        if(j===(runner?2:0))continue;
+        const k=(j+1)%4;
+        if(j%2||last)g.face([A[j],B[j],B[k]],tint);
+        if(j%2||first)g.face([A[j],B[k],A[k]],tint);
+      }
+      end=last?B:null;
+    }
+    if(end)g.face(end.reverse(),tint);
+    g.project(from,(x,y,z)=>wood((center-z)/3.7,.45+1.6*(x-offset)+y));
+  }
+
+}
+
+function hull(parts,mat,width,dims){
+  const wider=dims.widthExtra,lift=dims.heightExtra,half=wider*.5;
   const g=new Parts(true);
   const lengthwise=([x,y,z])=>wood((z+2.4)/4.8,.5+.18*x+y*.7);
   for(const points of parts.trup){
@@ -309,17 +352,61 @@ function hull(parts,mat,width){
       return [5+1014*(star?u:1-u),(star?0:84)+(y>.19?1.5:80)];
     }):null;
     const q=points.map(local);
-    g.face(q,high?0xffffff:0x263e40,uv);
+    if(high&&lift&&points[0][1]===.152){
+      // A scarphed upper strake makes the added freeboard visible. Keep
+      // the boat name and waterline stripe at their original print scale.
+      const seam=(a,b)=>blend(a,b,1-lift/(b[1]-a[1]));
+      const f=seam(q[1],q[2]),a=seam(q[0],q[3]);
+      const lower=[q[0],q[1],f,a], upper=[a,f,q[2],q[3]];
+      g.face(lower,0xffffff,uv);
+      g.face(upper,0xe5bd88,upper.map(([x,y,z])=>wood((z+2.4)/4.8,.12+(y-.2)*1.69)));
+      if(lift>.007){
+        const edge=(p,dy)=>[p[0]+sign(p[0])*.002,p[1]+dy,p[2]];
+        g.quad(edge(a,0),edge(f,0),edge(f,.005),edge(a,.005),0x7d562e);
+      }
+    }else g.face(q,high?0xffffff:0x263e40,uv);
     if(high&&points[0][0]<3.72){
       const inside=q.map(([x,y,z])=>[x*.98,y,z]);
       g.face(inside,0xbe824e,inside.map(([x,y,z])=>wood((z+2.4)/4.8,.91-y*2.32)));
       g.quad(q[0],q[1],inside[1],inside[0],0x714327);
     }
   }
-  for(const [id,col] of Object.entries({drevo_tmave:0x8c4c26,dno:0x502f21,
+  reinforcedBottom(g,dims);
+  if(wider>.012){
+    // Widen the inwale underneath the original feet of the canopy frame
+    // and the mosquito-net hem. The canvas and the A-frames stay rigid.
+    const {rail}=hullProfile(dims),ref=hullProfile().rail;
+    const inset=Math.min(.012,half*.45);
+    for(const side of [-1,1]){
+      const shelf=(i,rim,level=0)=>[side*((rim?rail:ref)[i][2]-inset),
+        rail[i][1]-draft+level,center-rail[i][0]];
+      for(let i=1;i<rail.length&&rail[i-1][0]<3.7;i++){
+        const upper=[shelf(i-1,false),shelf(i-1,true),shelf(i,true),shelf(i,false)];
+        const lower=upper.map(([x,y,z])=>[x,y-.017,z]);
+        g.face(upper,0xbc8451,upper.map(lengthwise));
+        g.face(lower.reverse(),0x784832);
+        g.quad(upper[0],upper[3],lower[0],lower[3],0x835630);
+      }
+    }
+  }
+  for(const [id,col] of Object.entries({drevo_tmave:0x8c4c26,
     zrkadlo:0xd9c4a0,lavice:0xc38b51,preglejka:0xb98043})){
     for(const f of parts[id]){
       const q=f.map(local);
+      if(id==='zrkadlo'&&lift){
+        // The motor stays on the original transom saddle. Add only the
+        // outboard shoulders to avoid raising the propeller above water.
+        const top=.42-draft;
+        const seat=q.slice(2).map((p,i)=>blend(q[1-i],p,(top-q[1-i][1])/(p[1]-q[1-i][1])));
+        g.quad(q[0],q[1],seat[0],seat[1],0xdac6a0);
+        for(let i=0;i<2;i++){
+          const a=seat[i],b=q[i+2],x=sign(a[0])*.179;
+          const panel=[a,b,[x,b[1],b[2]],[x,a[1],a[2]]];
+          g.face(panel,0xd3a666,panel.map(([x,y])=>wood(.5+x*.633,.1+y*1.4)));
+          g.block([x,.282+lift*.5,2.337],[.025,lift+.024,.036],0x814729);
+        }
+        continue;
+      }
       if(id==='lavice'||id==='preglejka'){
         for(const v of q){
           if(v[1]<.04)v[1]=.042;
@@ -333,12 +420,18 @@ function hull(parts,mat,width){
     }
   }
   const framing=g.pos.length/3;
-  g.block([0,.27,center+.070],[1.235,.051,.056],0x85451e);
-  g.block([0,.027,center-.001],[.917,.18,.036],0x483225);
+  if(lift){
+    for(const side of [-1,1]){
+      const outer=.6175+half;
+      g.block([side*(outer+.174)*.5,.27+lift,center+.070],[outer-.174,.051,.056],0x85451e);
+    }
+  }else g.block([0,.27,center+.070],[1.235+wider,.051,.056],0x85451e);
+  g.block([0,.027,center-.001],[.917+wider,.18,.036],0x483225);
   // Brass corners and a second reinforcing strake on the transom.
   for(const s of [-1,1]){
-    g.quad([s*.601,.265,2.353],[s*.57,.265,2.353],[s*.455,-.001,2.307],[s*.481,-.001,2.307],0x8e5732);
-    g.rod([s*.497,.183,2.32],[s*.497,.183,2.35],.012,0x7d7462);
+    g.quad([s*(.601+half),.265+lift,2.353],[s*(.57+half),.265+lift,2.353],
+      [s*(.455+half),-.001,2.307],[s*(.481+half),-.001,2.307],0x8e5732);
+    g.rod([s*(.497+half),.183+lift*.68,2.32],[s*(.497+half),.183+lift*.68,2.35],.012,0x7d7462);
   }
   g.block([0,.191,center+.073],[.36,.213,.044],0x814729);
   g.project(framing,(x,y,z)=>wood(.5+x*.76,y*2.47+.13),1.2);
@@ -352,6 +445,7 @@ function hull(parts,mat,width){
       for(const offset of [-.111,.111])g.rod([side*.4,high,z+offset],[side*.4,high+.011,z+offset],.009,0xc0ad83,6);
     }
   }
+  const handles=g.pos.length;
   for(const s of [-1,1]){
     // stern handles and mooring ears
     g.block([s*.418,.3,2.351],[.138,.022,.047],0x243136);
@@ -359,13 +453,18 @@ function hull(parts,mat,width){
     g.block([s*.418,.331,2.351],[.132,.014,.025],0x938776);
     for(const k of [-1,1])g.rod([s*.421+k*.057,.236,2.338],[s*.421+k*.057,.236,2.36],.011,0x343435,7);
   }
+  for(let i=handles;i<g.pos.length;i+=3){
+    g.pos[i]+=sign(g.pos[i])*half;
+    g.pos[i+1]+=lift;
+  }
   // Keep the vertex ranges so the offline GLB can unpack the fittings
   // without introducing draw calls in the game.
   const tankStart=g.pos.length/3;
-  floatTanks(g,parts.kanistre);
+  floatTanks(g,parts.kanistre,half);
   const tankEnd=g.pos.length/3;
   luggage(g,.353,.068,1.077,.127,.218,0x636749);
   luggage(g,-.356,.067,-.287,.124,.188,0x8e783e);
+  const foredeck=g.pos.length;
   // Transverse tarp roll, bound to the bow.
   g.rod([-.288,.495,-1.62],[.288,.495,-1.62],.118,0x545e48,11);
   for(const s of [-1,1]){
@@ -382,11 +481,15 @@ function hull(parts,mat,width){
       g.rod(p(i*tau/15),p((i+1)*tau/15),.009,0xcfac74,4);
     }
   }
+  for(let i=foredeck+1;i<g.pos.length;i+=3)g.pos[i]+=lift;
   // Short, raked ensign staff. The cloth is animated separately.
   const staffStart=g.pos.length/3;
   g.rod([-.513,.167,2.19],[-.568,1.055,2.426],.014,0x86572d,7,.011);
   g.rod([-.55,.797,2.358],[-.57,1.053,2.426],.012,0xd3a85e,7);
   g.ball([-.57,1.059,2.427],[.023,.022,.023],0xe9b657,7,3);
+  for(let i=staffStart*3;i<g.pos.length;i+=3){
+    g.pos[i]-=half;g.pos[i+1]+=lift;
+  }
   const mesh=g.mesh(mat,'Člnota • trup a výstroj');
   mesh.userData.fittings={tankStart,tankEnd,tankCount:parts.kanistre.length/4,staffStart};
   return mesh;
@@ -560,7 +663,8 @@ function ensign(mat) {
   return {mesh,update};
 }
 
-function bilge(width) {
+function bilge(width,lift) {
+  const limit=.19+lift;
   const g=new Parts(),floor=.065;
   const rails=[-1.417,-1.12,-.915,-.58,-.32,.1,.374,.686,1.07,1.673];
   const frames=rails.map(z=>{
@@ -602,7 +706,7 @@ function bilge(width) {
     // Anything higher than the lowest gunwale is already spilling out.
     // Lower the whole plane together instead of bending it at that edge.
     for(const f of frames){
-      level=Math.min(level,.19-(f.z-.1)*slopeZ-(f.w+f.taper*.19)*abs(slopeX));
+      level=Math.min(level,limit-(f.z-.1)*slopeZ-(f.w+f.taper*limit)*abs(slopeX));
     }
     for(const f of frames){
       const h=level+(f.z-.1)*slopeZ;
@@ -611,14 +715,14 @@ function bilge(width) {
       let right=radius/Math.max(.15,1-f.taper*slopeX);
       if(slopeX>1e-5)left=Math.max(left,-h/slopeX);
       if(slopeX< -1e-5)right=Math.min(right,-h/slopeX);
-      const maximum=f.w+f.taper*.19;
+      const maximum=f.w+f.taper*limit;
       if(left>=right){
         left=right=slopeX>0?f.w:-f.w;
       }
       f.left[0]=Math.max(-maximum,Math.min(maximum,left));
       f.right[0]=Math.max(-maximum,Math.min(maximum,right));
-      f.left[1]=Math.min(.255,floor+h+f.left[0]*slopeX);
-      f.right[1]=Math.min(.255,floor+h+f.right[0]*slopeX);
+      f.left[1]=Math.min(.255+lift,floor+h+f.left[0]*slopeX);
+      f.right[1]=Math.min(.255+lift,floor+h+f.right[0]*slopeX);
     }
     for(let i=0;i<points.length;i++){
       const p=points[i];
@@ -630,10 +734,10 @@ function bilge(width) {
   return {mesh,update};
 }
 
-function waterMask(width){
+function waterMask(width,lift){
   // Close the opening just under the gunwales for the water pass only.
   // The river (order 2) can still wash over a submerged rail in a hard turn.
-  const g=new Parts(),y=.244;
+  const g=new Parts(),y=.244+lift;
   const p=(s,z)=>[s*width(z,y)*.989,y,z];
   const rails=[-1.52,-1.34,-1.12,-.915,-.58,-.32,.1,.374,.686,1.07,1.673,2.104,2.284];
   for(let i=1;i<rails.length;i++){
@@ -648,7 +752,7 @@ function waterMask(width){
 
 // Equipment bought in port is visible on the actual model. Every fixed
 // addition shares one geometry, with its index list changed only in port.
-function fittedGear(mat,width){
+function fittedGear(mat,width,dims){
   const g=new Parts(),ranges=[];
   const section=(name,draw)=>{
     const from=g.pos.length/3;
@@ -675,9 +779,11 @@ function fittedGear(mat,width){
     g.rod([.364,.221,1.479],[.364,.269,1.479],.074,0xe54422,10,.058);
     const pipe=[[.36,.157,1.48],[.468,.161,1.48],[.549,.315,1.48],
       [.602,.331,1.48],[.722,.329,1.48],[.768,.283,1.48]];
+    const dx=dims.widthExtra/2,dy=dims.heightExtra;
+    for(let i=2;i<pipe.length;i++){pipe[i][0]+=dx;pipe[i][1]+=dy}
     for(let i=1;i<pipe.length;i++)g.rod(pipe[i-1],pipe[i],.023,0xd8d4b8,7);
-    g.block([.627,.328,1.48],[.042,.059,.054],0x272d2e);
-    g.rod([.752,.297,1.48],[.774,.274,1.48],.027,0x242a2c,7);
+    g.block([.627+dx,.328+dy,1.48],[.042,.059,.054],0x272d2e);
+    g.rod([.752+dx,.297+dy,1.48],[.774+dx,.274+dy,1.48],.027,0x242a2c,7);
   });
   section('prop',()=>{
     // Brass propeller and the matching gold identification bands.
@@ -892,12 +998,27 @@ function navigationLights(mat){
   white.castShadow=white.receiveShadow=false;
   mast.add(white);
   mesh.add(frame,beamOrigin,beamTarget,mast);
-  let last;
-  function update(mount,beam,whiteLight){
+  let last,lastLift=0;
+  const supportPoints=frame.geometry.attributes.position;
+  const original=supportPoints.array.slice();
+  function update(mount,beam,whiteLight,lift,half){
+    if(lift!==lastLift){
+      // The battery stays on the floor. The long cable runs up to the
+      // new deck, then both lamp frames move with it as rigid bodies.
+      for(let i=0;i<supportPoints.count;i++){
+        const z=original[3*i+2],f=Math.min(1,Math.max(0,(-z-.98)/.44));
+        supportPoints.setY(i,original[3*i+1]+lift*f);
+      }
+      supportPoints.needsUpdate=true;
+      frame.geometry.computeBoundingSphere();
+      lastLift=lift;
+      last=undefined;
+    }
+    mast.position.set(half,lift,0);
     const type=mount==='bow'?1:mount==='roof'?2:0;
     if(type!==last){
       const high=type===2,angle=(high?3:2)*PI/180;
-      beamOrigin.position.set(0,high?1.48:.554,high?-1.506:-2.116);
+      beamOrigin.position.set(0,(high?1.48:.554)+lift,high?-1.506:-2.116);
       beamOrigin.rotation.x=-angle;
       beamTarget.position.set(0,-65*sin(angle),-65*cos(angle)).add(beamOrigin.position);
       select(type);last=type;
@@ -919,34 +1040,72 @@ const NO_GEAR=[];
 export function makeBoat(){
   const root=new T.Group();
   root.name='Člnota';
-  const base=readParts(shell),cloth=readParts(rig),cover=readParts(canopy);
+  const base=readParts(),cloth=readParts(rig),cover=readParts(canopy);
   const texture=paintSheet();
   const solid=new T.MeshStandardMaterial({vertexColors:true,map:texture,side:T.DoubleSide,
     roughness:.74,metalness:.015});
-  const width=hullWidths(base);
-  const body=hull(base,solid,width),outboard=motor(base,solid),flag=ensign(solid),flood=bilge(width);
+  const outboard=motor(base,solid),flag=ensign(solid);
   const crew=buildCrew(new Parts(true),base.padla,solid,plan,center);
-  const {tankStart,tankEnd}=body.userData.fittings;
-  const hullSelect=selectParts(body,[[tankStart,1],[tankEnd,2],[body.geometry.attributes.position.count,1]]);
   const tiller=new T.Vector3(),pivot=new T.Vector3(0,0,2.433);
   const sail=fitRig(cloth,false,solid),roof=fitRig(cover,true,solid);
-  const upgrades=fittedGear(solid,width),mask=waterMask(width);
-  const navigation=navigationLights(solid),floats=slidingFloats(body,solid),screen=canopyNet(solid);
+  const navigation=navigationLights(solid),screen=canopyNet(solid);
   roof.mesh.add(screen.mesh,screen.rolled);
   const surface={normal:new T.Vector3(),offset:0};
   const inverse=new T.Quaternion();
-  root.add(body,outboard,flag.mesh,crew.mesh,sail.mesh,roof.mesh,flood.mesh,upgrades.mesh,navigation.mesh,floats.mesh,mask);
+  let body,flood,upgrades,mask,floats,hullSelect,dims;
+  // Only rebuild the affected batches when one of the workshop controls
+  // actually changes. Keep the rig, crew, lights and motor throughout.
+  function installHull(d){
+    const changed=Object.keys(standardDimensions).some(k=>d[k]!==standardDimensions[k]);
+    dims=changed?d:standardDimensions;
+    const shape=adjustedHull(base,dims);
+    const width=hullWidths(shape);
+    const old=body?[body,flood.mesh,upgrades.mesh,floats.mesh,mask]:null;
+    const half=dims.widthExtra*.5,lift=dims.heightExtra;
+    body=hull(shape,solid,width,dims);
+    const {tankStart,tankEnd}=body.userData.fittings;
+    hullSelect=selectParts(body,[[tankStart,1],[tankEnd,2],[body.geometry.attributes.position.count,1]]);
+    floats=slidingFloats(body,solid,half);
+    upgrades=fittedGear(solid,width,dims);
+    flood=bilge(width,lift);
+    mask=waterMask(width,lift);
+    roof.mesh.position.y=lift;
+    flag.mesh.position.set(-half,lift,0);
+    surface.widthExtra=dims.widthExtra;
+    surface.heightExtra=lift;
+    if(old){
+      const next=[body,flood.mesh,upgrades.mesh,floats.mesh,mask];
+      for(let i=0;i<old.length;i++){
+        const mesh=old[i],index=root.children.indexOf(mesh);
+        root.remove(mesh);root.add(next[i]);
+        if(index!==-1)root.children.splice(index,0,root.children.pop());
+        mesh.geometry.dispose();
+        if(mesh.material!==solid)mesh.material.dispose();
+      }
+    }else root.add(body,outboard,flag.mesh,crew.mesh,sail.mesh,roof.mesh,flood.mesh,upgrades.mesh,navigation.mesh,floats.mesh,mask);
+  }
+  installHull(standardDimensions);
   let prev='';
   function update({time=0,dt=0,mode='paddle',speed=0,steer=0,lean=0,wind=0,
     showCrew=true,people=3,firstPerson=false,resting=false,reverse=false,
     seat=0,crewInput=null,trimA=0,trimB=0,canopy=false,net=false,
     lightbar=null,beam=false,whiteLight=false,
+    widthExtra=0,heightExtra=0,ribHeight=20,skin=9,ribWidth=45,ribSpace=250,
     draft:loadedDraft,litres,slope,mast=0,tankOffset=0,leftWave=0,rightWave=0,
+    motorOn=mode==='motor',paddleOn=mode==='paddle',
     tanks=true,motorFitted=true,boom,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
+    if(widthExtra!==dims.widthExtra||heightExtra!==dims.heightExtra||skin!==dims.skin||
+       ribHeight!==dims.ribHeight||ribWidth!==dims.ribWidth||ribSpace!==dims.ribSpace){
+      const next=dimensions({widthExtra,heightExtra,skin,ribHeight,ribWidth,ribSpace});
+      if(Object.keys(next).some(k=>next[k]!==dims[k]))installHull(next);
+    }
     hullSelect(tanks?3:1);
     floats.update(tanks,tankOffset);
     outboard.visible=!!motorFitted;
-    const running=mode==='motor'&&motorFitted;
+    const running=!!(motorOn&&motorFitted);
+    // Motor and sail do not preclude paddling. Only the helmsman has to
+    // stow his own blade when his right hand is needed at the tiller.
+    const rowing=!!paddleOn&&people>Number(running);
     // Rotate around the clamp, then solve the helmsman's elbow to the grip.
     outboard.rotation.y=running?steer*.226:0;
     outboard.position.copy(pivot).applyQuaternion(outboard.quaternion).negate().add(pivot);
@@ -956,14 +1115,14 @@ export function makeBoat(){
     roof.mesh.visible=mode==='roof'||(canopy&&!sail.mesh.visible);
     // Keep the side panels tied up while arms or a bailer cross the rail.
     // In neutral the blades are parked inside before the screen is lowered.
-    let open=showCrew&&people>0&&(bailing>0||(!crewInput&&mode==='paddle'&&!resting));
+    let open=showCrew&&people>0&&(bailing>0||(!crewInput&&rowing&&!resting));
     if(showCrew&&crewInput)for(let i=0;i<people;i++){
       const p=crewInput[i];
-      if(p?.bailing>0||(mode==='paddle'&&p?.stroke>.014))open=true;
+      if(p?.bailing>0||(rowing&&(i!==0||!running)&&p?.stroke>.014))open=true;
     }
     screen.mesh.visible=!!(roof.mesh.visible&&net&&!open);
     screen.rolled.visible=!!(roof.mesh.visible&&net&&open);
-    navigation.update(lightbar,beam,whiteLight);
+    navigation.update(lightbar,beam,whiteLight,dims.heightExtra,dims.widthExtra*.5);
     flood.update(time,water,root.quaternion,litres,slope);
     upgrades.update(gear,sail.mesh.visible,motorFitted);
     // A calm, level water surface in world axes is a tilted plane in the
@@ -972,10 +1131,11 @@ export function makeBoat(){
     surface.normal.set(0,1,0).applyQuaternion(inverse.copy(root.quaternion).invert());
     surface.offset=Number.isFinite(loadedDraft)?loadedDraft-draft:0;
     surface.leftWave=leftWave;surface.rightWave=rightWave;
-    const stowed=(mode==='motor'&&!motorFitted)||(mode==='paddle'&&screen.mesh.visible);
-    crew.update(time,dt,stowed?'neutral':mode,speed,steer,lean,stroke,bailing,
+    const inactive=mode==='motor'||mode==='paddle'?'neutral':mode;
+    const motion=rowing&&!screen.mesh.visible?'paddle':inactive;
+    crew.update(time,dt,motion,speed,steer,lean,stroke,bailing,
       gear.includes('paddle'),showCrew?people:0,firstPerson,resting,reverse,tiller,
-      seat,crewInput,trimA,trimB,surface);
+      seat,crewInput,trimA,trimB,surface,running);
     flag.update(time,abs(speed),wind);
     if(sail.mesh.visible)sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1,boom,mast);
     prev=mode;

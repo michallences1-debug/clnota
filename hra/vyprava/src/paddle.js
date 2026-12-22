@@ -39,7 +39,7 @@ function grip(out,s,x,y,z){
 // for 25.5 cm of vertical tip immersion on an inclined 38 cm blade.
 // At extreme heel, trim or freeboard the rail is a hard stop, so the tip
 // may miss the water even during a nominal power stroke.
-function immerse(out,s,z,depth,bench,nx,ny,nz,level){
+function immerse(out,s,z,depth,bench,nx,ny,nz,level,halfGain,rise){
   const {ax,ay,az}=out;
   const radius=sqrt(max(0,lengthSq-(z-az)**2));
   const norm=max(.001,sqrt(nx*nx+ny*ny));
@@ -49,7 +49,9 @@ function immerse(out,s,z,depth,bench,nx,ny,nz,level){
   const across=sqrt(max(0,radius*radius-along*along));
   let dx=tx*along+ty*across;
   let down=tx*across-ty*along;
-  const edge=max(.01,bench.railX-s*ax),height=max(.01,ay-bench.railY);
+  // All three seats are aft of the 1.20 m bow taper. Use the actual
+  // gunwale displacement at the seat, retaining the original clearance.
+  const edge=max(.01,bench.railX+halfGain-s*ax),height=max(.01,ay-bench.railY-rise);
   if(dx*height<edge*down||dx<0){
     const scale=radius/sqrt(edge*edge+height*height);
     dx=scale*edge;down=scale*height;
@@ -74,6 +76,7 @@ function immerse(out,s,z,depth,bench,nx,ny,nz,level){
 export function paddleStroke({
   seat=0,phase=0,stroke=1,lean=0,trim=0,reverse=false,steer=0,
   draft=reference,roll=0,pitch=0,heave=0,leftWave=0,rightWave=0,
+  widthExtra=0,heightExtra=0,
   mode='paddle',side,effort,direction,stretch=0,release=0,surface
 }={},out={}){
   const bench=benches[seat]||benches[0];
@@ -100,18 +103,25 @@ export function paddleStroke({
     out.depth=out.targetDepth=out.efficiency=0;
     return out;
   }
-  const lateral=lean*(opposing?.056:.126)+trim*.75;
+  const halfGain=.5*min(.2,max(0,surface?.widthExtra??widthExtra));
+  const rise=min(.15,max(0,surface?.heightExtra??heightExtra));
+  // A wider, taller side calls for more outward lean and a higher grip.
+  // Limit the reach with the same shoulder sphere, then let the rail stop
+  // the shaft if a short paddle can no longer reach the desired depth.
+  const clear=1-stretch;
+  out.tilt-=s*(.55*halfGain+.41*rise)*clear;
+  const lateral=lean*(opposing?.056:.126)+trim*.75+s*(.82*halfGain+.54*rise)*clear;
   const height=(seat===0?.801:.781)-.035*drive-.075*(1-active);
-  grip(out,s,s*(.261+.018*reach+.039*pull)+lateral,height+.06*s*lean,
+  grip(out,s,s*(.261+.018*reach+.039*pull)+lateral,height+.06*s*lean+(.45*rise+.08*halfGain)*clear,
     out.torsoZ-(seat===2?.282:.362)-.047*reach+.041*abs(lean));
   const depth=drive>0?drive*(.185+.07*stroke)*(1-.53*inside):.35*drive;
   const z=out.torsoZ-bench.reach-bench.sweep*reach*work+.014*steer*pull;
   if(surface){
     const n=surface.normal;
     const level=surface.offset+(s<0?surface.leftWave:surface.rightWave);
-    return immerse(out,s,z,depth,bench,n.x,n.y,n.z,level);
+    return immerse(out,s,z,depth,bench,n.x,n.y,n.z,level,halfGain,rise);
   }
   const level=draft-reference-heave+(s<0?leftWave:rightWave);
   const c=cos(pitch);
-  return immerse(out,s,z,depth,bench,-sin(roll)*c,cos(roll)*c,-sin(pitch),level);
+  return immerse(out,s,z,depth,bench,-sin(roll)*c,cos(roll)*c,-sin(pitch),level,halfGain,rise);
 }

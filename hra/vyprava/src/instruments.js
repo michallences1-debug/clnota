@@ -117,8 +117,9 @@ const captions={
  Plavba:'Rýchlosti rozlišujú pohyb voči vode a voči brehu. Hĺbka a prúd sú odhady. Neznáma hĺbka zostáva prázdna.',
  Stabilita:'Voľný bok sa meria od pokojnej hladiny. Bok nad vlnou zohľadňuje aj okamžitú vlnu a pohyb člna. '+directions,
  'Vietor a vlny':'Hs je významná výška vĺn. Zdanlivý vietor zahŕňa pohyb člna. '+directions,
- Sily:'Kladná pozdĺžna sila tlačí dopredu, kladná bočná doprava. Krátke špičky pádla závisia aj od ponorenia listu.',
+ Sily:'Ťah spolu je súčet motora, pádiel a pozdĺžnej zložky sily plachty. Pozdĺžny vietor zahŕňa aj trup. Kladná bočná sila smeruje doprava.',
  Momenty:'Kladná hodnota nakláňa čln doprava. Vratný moment a tlmenie sú zobrazené so znamienkom, s ktorým pôsobia na čln.',
+ Elektrina:'Príkon je súčet zapnutých svetiel. Zostávajúca kapacita vychádza z príkonu a času plavby pri nominálnom napätí 12,8 V.',
  Konštrukcia:'Zaťaženie vyjadruje najvyšší pomer napätia k zadanej referencii. Viac podrobností je v záložke Namáhanie.'
 };
 function curve(el,s){
@@ -183,7 +184,8 @@ export class Instruments{
   const a=this.app,s=a.town,rec=a.sim.record,now=rec.last;
   const m=$('#traces');
   if(!m)return;
-  m.hidden=s.mode!=='boat'||a.page==='map';
+  m.hidden=s.mode!=='boat'||!!a.excursion||a.page==='map';
+  if(m.hidden)$('#warning').hidden=true;
   if(!now||m.hidden)return;
   txt(m.querySelector('small'),min(30,max(4,4*ceil((now[0]-rec.rows[0][0])/4)))+' s');
   const alert=$('#warning');
@@ -260,6 +262,7 @@ export class Instruments{
     <div class="scale"><div id="scale-${k}"></div></div>
     <div><small data-stat="ref.${k}"></small><small data-stat="peak.${k}"></small></div></section>`).join('')}
     ${peak('Ohybový moment pri päte','mastM')+peak('Sila v plachte','sail')+peak('Zdanlivý vietor','apparent')}
+    ${button('work','Porovnať dve konštrukcie · O','boat','Dielňa · porovnať dva člny','openWork')}
     <p>Odhad ohybu pásu dna, samostatnej laty a spodnej rúry. Nezahŕňa spoje, únavu, poškodenie pri náraze ani skutočné vlastnosti materiálu. Prekročenie hodnoty nepredpovedá okamih lomu.</p>
     ${button('tools','Zmeniť rozmery a referenčné napätia','tools','Upraviť parametre','action')}`;
   }else{

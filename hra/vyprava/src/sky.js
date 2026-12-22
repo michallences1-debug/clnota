@@ -30,7 +30,8 @@ const skyFrag=`
  uniform vec3 zenith, horizon, sun, light;
  uniform float time,night,storm,flash;
  uniform sampler2D seed,panorama,front;
- uniform float natural,cloudy;
+ uniform float natural,cloudy,twilight,rain,haze;
+ uniform vec3 solar,moon;
  float noise2(vec2 uv){return texture2D(seed,uv/256.).x;}
  float fbm(vec2 p){
    return .54*noise2(p)+.25*noise2(p*2.15+4.)+.135*noise2(p*4.6)+.075*noise2(p*9.5+17.);
@@ -38,14 +39,45 @@ const skyFrag=`
  void main(){
    vec3 ray=normalize(vDir);
    if(natural>.5){
-     float a=atan(ray.x,-ray.z)-atan(sun.x,-sun.z);
-     vec2 st=vec2(.594+a*.15915494,.5+asin(clamp(ray.y,0.,1.))*.318309886);
+     float y=clamp(ray.y,0.,1.);
+     // Rotate the photographic sky with solar azimuth. Its light is allowed
+     // to fade all the way to night, independently of the visible moon.
+     float a=atan(ray.x,-ray.z)-atan(solar.x,-solar.z);
+     vec2 st=vec2(.594+a*.15915494,.5+asin(y)*.318309886);
      st.y=max(.511,st.y);
      vec3 clear=texture2D(panorama,st).rgb;
      vec3 low=texture2D(front,vec2(st.x+time*.00015,st.y)).rgb;
-     vec3 col=mix(clear*1.16,low*(.88-.18*cloudy),cloudy);
-     col=mix(mix(horizon,vec3(.46,.51,.55),cloudy),col,smoothstep(-.005,.074,ray.y));
-     col+=pow(max(0.,dot(ray,sun)),820.)*vec3(1.,.88,.62)*(.92-.84*cloudy);
+     float cloud=clamp(dot(clear,vec3(.21,.72,.07))*.76,0.,1.);
+     vec3 daylight=mix(clear*1.16,low*(.88-.18*cloudy),cloudy);
+     float sunDot=max(0.,dot(ray,solar)),moonDot=max(0.,dot(ray,moon));
+     float air=1.-exp(-y*3.1);
+     float dusk=twilight*(1.-cloudy*.8);
+     vec3 hazeColour=mix(horizon,zenith,air);
+     vec3 col=mix(daylight,hazeColour*(.53+.66*cloud),twilight*.79);
+     col*=1.-.53*rain;
+     col=mix(hazeColour*(.77+.38*cloud),col,1.-night);
+     col=mix(horizon,col,smoothstep(-.005,.074,ray.y));
+     float transmittance=(1.-.95*cloudy)*(1.-rain*.75)*(1.-haze*.82);
+     vec3 direct=mix(vec3(1.,.88,.62),vec3(1.,.331,.069),twilight);
+     float sunDisc=1.-smoothstep(.0041,.0062,distance(ray,solar));
+     float glare=pow(sunDot,820.)*.91+pow(sunDot,51.)*(.06+.33*dusk);
+     float horizonGlow=pow(sunDot,5.)*dusk*(1.-air)*.69;
+     float above=smoothstep(-.012,.025,solar.y)*smoothstep(-.013,.003,ray.y);
+     col+=direct*transmittance*((glare+sunDisc*2.7)*above+horizonGlow);
+     if(night>.004){
+       float visibility=transmittance*night;
+       vec2 grid=ray.xz/(y+.18)*157.;
+       float star=noise2(floor(grid)+.5);
+       float point=1.-smoothstep(.022,.196,length(fract(grid)-.5));
+       float stars=smoothstep(.991,1.,star)*point*smoothstep(.05,.46,y);
+       col+=vec3(.51,.667,1.)*stars*visibility;
+       float radius=distance(ray,moon);
+       float halo=pow(moonDot,115.)*.068+pow(moonDot,1106.)*.159;
+       float disc=1.-smoothstep(.0044,.0063,radius);
+       float maria=.75+.21*noise2((ray.xy-moon.xy)*361.);
+       col+=vec3(.734,.862,1.)*(halo+disc*maria)*visibility*smoothstep(-.006,.032,moon.y);
+     }
+     col=mix(col,horizon,clamp((1.-y)*(.19*rain+.67*haze),0.,1.));
      gl_FragColor=vec4(col+flash,1.);
      #include <colorspace_fragment>
      return;
@@ -82,7 +114,7 @@ export class Sky {
    this.scene=scene;this.style=style;this.city=city;
    const [top,low,sun,hemi,bounce,water,dir,density,power,ambient]=lightPlans[style];
    this.noise=noiseMap();
-   this.dir=new T.Vector3(...dir).normalize();
+   this.dir=new T.Vector3(...dir).normalize();this.shadowDir=new T.Vector3();
    this.night=style==='night';this.storm=style==='storm'||style==='rain';
    this.waterColor=new T.Color(water);this.horizon=new T.Color(low);
    this.sunColor=new T.Color(sun);
@@ -101,6 +133,7 @@ export class Sky {
       t.wrapS=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;
    };
    this.uniforms=independentUniforms({panorama:skyImage(blue),front:skyImage(grey),natural:city?1:0,cloudy:0,zenith:new T.Color(top),horizon:this.horizon,sun:this.dir,
+    solar:this.dir,moon:new T.Vector3(0,-1,0),twilight:0,rain:0,haze:0,
     light:this.sunColor,night:this.night?1:0,storm:this.storm?.97:style==='mist'?.34:0,
     time:0,seed:this.noise,flash:0});
    this.dome=new T.Mesh(new T.SphereGeometry(1,36,22),new T.ShaderMaterial({
@@ -125,53 +158,112 @@ export class Sky {
    this.sun.intensity=this.basePower+flash*2.3;this.ambient.intensity=this.baseAmbient+flash;
    this.dome.position.copy(camera.position);
    this.sun.target.position.copy(target);
-   const v=this.dir.clone();v.y=Math.max(.48,v.y);v.normalize();
+   const v=this.shadowDir.copy(this.dir);v.y=Math.max(this.city?.09:.48,v.y);v.normalize();
    this.sun.position.copy(target).addScaledVector(v,this.shadowD);
    this.sun.target.updateMatrixWorld();
  }
  dispose(){this.sun.shadow.dispose();if(this.city){this.uniforms.panorama.value.dispose();this.uniforms.front.value.dispose()}this.noise.dispose();this.dome.geometry.dispose();this.dome.material.dispose();this.scene.remove(this.sun,this.sun.target,this.ambient,this.dome)}
 }
 
-// Reflect using a mirrored camera. Project world coordinates back into that render,
-// then distort with travelling ripples and the four local hull wake waves.
+// Vertex coordinates stay relative to the water mesh. Both camera transforms
+// are composed in double precision before upload, even at the end of the Danube.
 const waterVert=`
  varying vec3 ws;
  varying vec4 refl;
+ varying vec2 slope;
  uniform mat4 mirror;
- uniform float time,sea;
+ uniform float time,sea,city,gridDecay,hasWaves;
+ uniform vec2 mapAnchor;
+ uniform vec4 seaWaves[14];
  void main(){
-    ws=(modelMatrix*vec4(position,1.)).xyz;
-    vec2 p=ws.xz;
-    float waves=.023*sin(p.x*1.65+p.y*.89+time*2.35)+.017*sin(p.y*2.57-time*1.69+p.x*.87)+.013*sin(p.y*4.31+p.x*2.11+time*2.);
-    ws.y+=waves*(.75+sea*.32);
+    ws=position;
+    slope=vec2(0.);
+    if(city>.5){
+      vec2 a=position.xz;
+      float r2=dot(a,a);
+      // The mesh is dense at the hull. Filter unresolved short crests on
+      // coarser rings instead of flickering as the boat crosses a wave.
+      if(hasWaves>.5&&r2<62500.){
+        float footprint=.14+gridDecay*r2;
+        for(int i=0;i<14;i++){
+          vec4 q=seaWaves[i];
+          float phase=q.z-dot(q.xy,a);
+          float amp=q.w*(1.-smoothstep(1.05,3.8,footprint*length(q.xy)));
+          ws.y+=amp*cos(phase);
+          slope+=amp*sin(phase)*q.xy;
+        }
+      }
+    }else{
+      vec2 p=position.xz+mapAnchor;
+      float waves=.023*sin(p.x*1.65+p.y*.89+time*2.35)+.017*sin(p.y*2.57-time*1.69+p.x*.87)+.013*sin(p.y*4.31+p.x*2.11+time*2.);
+      ws.y+=waves*(.75+sea*.32);
+    }
     refl=mirror*vec4(ws,1.);
-    gl_Position=projectionMatrix*viewMatrix*vec4(ws,1.);
+    gl_Position=projectionMatrix*modelViewMatrix*vec4(ws,1.);
  }`;
 const waterFrag=`
  varying vec3 ws;
  varying vec4 refl;
- uniform vec3 sun,sky,lit,deep,boat,fog;
- uniform vec2 forward;
- uniform float time,sea,density,speed,reflection,offset,night,city,daylight;
+ varying vec2 slope;
+ uniform vec3 sun,sky,lit,deep,boat,fog,zenith;
+ uniform vec3 eyeLocal,lamp,lampDir,mast;
+ uniform vec2 forward,mapAnchor,drift;
+ uniform float time,sea,density,speed,reflection,night,city,daylight,rain,beam,white;
  uniform sampler2D seed,rtt;
  uniform vec3 waves[4];
  vec2 ripple(vec2 p){return texture2D(seed,p/256.).rg-.5;}
+ vec2 drops(vec2 p){
+    vec3 drop=texture2D(seed,(floor(p)+.5)/256.).rgb;
+    float age=fract(time*(1.9+.38*drop.b)+drop.b*17.);
+    vec2 delta=fract(p)-(.33+.34*drop.xy);
+    float rad=length(delta);
+    float x=rad-.295*age;
+    float ring=sin(97.*x)*exp(-abs(x)*29.)*(1.-age)*smoothstep(0.,.09,age);
+    return delta/max(.015,rad)*ring;
+ }
+ vec3 illumination(vec3 N,vec3 r){
+    vec3 shine=vec3(0.);
+    if(beam>.0){
+      vec3 delta=ws-lamp;
+      float d2=max(dot(delta,delta),.04);
+      vec3 travel=delta*inversesqrt(d2);
+      // 18 degree half cone, 32% penumbra, 11 500 lm at full power.
+      float spot=smoothstep(.9510565,.977267,dot(travel,lampDir));
+      float radial=max(0.,1.-d2*d2/1049760000.);
+      float intensity=51071.*beam*spot*radial*radial/d2;
+      float irradiance=intensity*max(.007,dot(-travel,N));
+      float glitter=pow(max(0.,dot(r,-travel)),152.);
+      float scatter=(1.-exp(-.009*irradiance))*.237;
+      float sparkle=(1.-exp(-.009*intensity*glitter))*.96;
+      shine+=vec3(.771,.903,1.)*(scatter+sparkle);
+    }
+    if(white>.0){
+      vec3 toMast=mast-ws;
+      float inv=inversesqrt(max(.25,dot(toMast,toMast)));
+      float gleam=pow(max(dot(r,toMast*inv),0.),108.);
+      shine+=vec3(1.,.945,.854)*(.05+.85*gleam)*inv*inv;
+    }
+    return shine;
+ }
  void main(){
-    vec3 dp=cameraPosition-ws;
+    vec3 dp=eyeLocal-ws;
     float dist=length(dp);
-    vec3 eye=dp/dist;
-    vec2 p=ws.xz;
+    vec3 eye=dp/max(.0001,dist);
+    vec2 p=ws.xz+mapAnchor;
     float t=time;
     float farfade=1.-smoothstep(3.,68.,dist);
-    vec2 wind=vec2(.43*t,-.28*t);
-    vec2 m=ripple(p*vec2(.45,1.05)+wind);
-    m+=ripple(p*vec2(1.31,2.67)-wind*1.41+m*.56)*.67;
-    m+=ripple(p*vec2(3.47,6.53)+wind*1.8)*.43;
+    vec2 wind=city>.5?drift:vec2(.43*t,-.28*t);
+    // City noise frequencies are multiples of 1/8, so tile wrapping at
+    // 2048 m cannot make the seed texture jump at the edge of a cell.
+    vec2 m=ripple(p*mix(vec2(.45,1.05),vec2(.5,1.),city)+wind);
+    m+=ripple(p*mix(vec2(1.31,2.67),vec2(1.375,2.625),city)-wind*1.41+m*.56)*.67;
+    m+=ripple(p*mix(vec2(3.47,6.53),vec2(3.5,6.5),city)+wind*1.8)*.43;
     vec2 grain=ripple(p*vec2(12.,27.)-wind*3.2+m);
     vec2 cap=ripple(p*vec2(43.,28.)+wind*5.+grain);
     float detail=1.-smoothstep(8.,66.,dist);
     m+=(grain*.27+cap*.145)*detail;
-    vec2 after=p-boat.xz;
+    if(rain>.001&&dist<19.)m+=drops(p*2.125)*rain*1.79*(1.-smoothstep(6.,19.,dist));
+    vec2 after=ws.xz-boat.xz;
     float lateral=dot(after,vec2(-forward.y,forward.x));
     float stern=-dot(after,forward);
     float right=abs(lateral);
@@ -181,40 +273,46 @@ const waterFrag=`
     float rear=clamp(speed/mix(13.,5.,city),0.,1.);
     float spread=1.1+.246*stern+.09*abs(sin(stern*2.-3.*time));
     float arms=(1.-smoothstep(.02,.6+.22*rear,abs(right-spread+m.x*.20)))*smoothstep(-2.,.35,stern)*(1.-smoothstep(1.7,9.+rear*10.,stern));
-    float tail=(1.-smoothstep(.20,1.15+stern*.06,right+.33*m.y))*smoothstep(1.7,2.7,stern)*(1.-smoothstep(2.4,7.8,stern));
+    float tail=(1.-smoothstep(.20,1.15+max(0.,stern)*.06,right+.33*m.y))*smoothstep(1.7,2.7,stern)*(1.-smoothstep(2.4,7.8,stern));
     float wake=clamp((arms*.77+tail*.85)*(.4+rear*.6)+ruffle*.38,0.,1.)*smoothstep(.2,4.,speed);
     float energy=(.092+sea*.047+wake*.15)*(.56+.44*farfade);
     if(city>.5){
       float a=exp(-abs(right-(.48+stern*.27))*1.6)*smoothstep(-2.,.6,stern);
       float ripples=sin((right-stern*.27)*11.+time*2.)*a*smoothstep(.15,2.,speed)*(1.-smoothstep(4.,15.,stern));
       m+=vec2(sign(lateral),-1.)*ripples*1.45;
-      energy*=.78+.12*sin(p.x*.65+p.y*.23-time*.3)+.24*grain.x;
+      energy*=.63+.19*min(1.,sea)+.12*sin(dot(p,vec2(212.,75.))*.003067961576-time*.3)+.24*grain.x;
       wake*=.52*smoothstep(.1,2.3,speed);
     }
-    vec3 N=normalize(vec3(m.x*energy,.95,m.y*energy));
+    vec2 tilt=m*energy-slope;
+    vec3 N=normalize(vec3(tilt.x,.95,tilt.y));
     vec3 r=reflect(-eye,N);
     float facing=clamp(dot(N,eye),0.,1.);
-    float fresnel=clamp(.18+.76*pow(1.-facing,3.8),.12,.94);
+    float fresnel=city>.5?.055+.712*pow(1.-facing,4.35):.18+.76*pow(1.-facing,3.8);
     vec2 coords=refl.xy/max(.001,refl.w)*.5+.5;
-    coords+=clamp(m*energy*vec2(.20,.36),vec2(-.045),vec2(.045))*(.21+.79*farfade);
-    vec3 bright=mix(sky,lit,.26)*(.42+.40*(1.-facing));
-    vec3 ref=texture2D(rtt,clamp(coords,.004,.996)).rgb;
-    ref=mix(bright,ref,reflection);
+    coords+=clamp(tilt*vec2(.20,.36),vec2(-.045),vec2(.045))*(.21+.79*farfade);
+    vec3 ref=mix(sky,lit,.26)*(.42+.40*(1.-facing));
+    if(city>.5)ref=mix(sky,zenith,smoothstep(.0,.78,r.y))*vec3(.24,.347,.337);
+    if(reflection>.5&&refl.w>0.){
+      vec2 edge=min(coords,1.-coords);
+      float fade=smoothstep(.002,.04,min(edge.x,edge.y));
+      vec3 reflected=texture2D(rtt,clamp(coords,.004,.996)).rgb;
+      ref=mix(ref,reflected*(1.-city*.19),fade);
+    }
     float glint=max(dot(r,sun),0.);
     float glitter=pow(glint,86.)*.24+pow(glint,520.)*1.5+pow(glint,1400.)*4.5;
     float caustic=(1.-smoothstep(.0,.032,abs(m.y*.53+m.x*.41+.14)))*.07*farfade;
     vec3 surface=deep*(.92+.19*m.y+caustic);
-    surface+=vec3(.016,.052,.044)*(1.-facing)*(1.-night*.8);
+    surface+=vec3(.016,.052,.044)*(1.-facing)*(1.-night*.8)*(1.-city*.77);
     vec3 color=mix(surface,ref*.97,fresnel)+lit*glitter*daylight;
     float glitter2=smoothstep(.29,.64,m.y+.18*m.x);
-    color+=lit*glitter2*.14*farfade*daylight;
+    color+=lit*glitter2*.14*farfade*daylight*(1.-city*.929);
     float foam=smoothstep(.17,.95,wake*(.64+m.y*.38+m.x*.44+grain.x*.84+cap.y*1.09));
     foam*=mix(.91,.70,city);
     float surf=0.;
     if(city<.5){
       for(int i=0;i<4;i++){
         vec3 wave=waves[i];
-        float f=abs(ws.z-wave.x-.30*sin(p.x*.8+time*1.4)-m.x*.32);
+        float f=abs(p.y-wave.x-.30*sin(p.x*.8+time*1.4)-m.x*.32);
         surf+=max(0.,1.-f*.48)*wave.y;
       }
     }
@@ -222,8 +320,8 @@ const waterFrag=`
     color+=lit*min(1.,foam+surf)*smoothstep(.22,.91,m.y+.47)*.33;
     color*=1.-.48*(1.-smoothstep(.31,1.57,near));
     if(city>.5){
-       color=mix(color,vec3(.076,.124,.095)*(1.+m.x*.14),.125+.10*facing);
        color+=pow(max(0.,dot(reflect(-eye,normalize(N+vec3(cap.x,0.,cap.y)*.035)),sun)),780.)*lit*1.8*daylight;
+       color+=illumination(N,r);
     }
     float hz=exp(-density*density*dist*dist);
     gl_FragColor=vec4(mix(fog,color,hz),1.);
@@ -236,10 +334,17 @@ export class Water {
    this.tex=new T.WebGLRenderTarget(680,384,{depthBuffer:true,type:T.UnsignedByteType});
    this.tex.texture.name='Zrkadlenie hladiny';
    this.mirror=new T.Matrix4();this.aim=new T.Vector3();
+   this.projectionWorld=new T.Matrix4();this.translation=new T.Matrix4();
+   this.plane=new T.Plane();this.clip=new T.Vector4();this.corner=new T.Vector4();
+   this.dir=new T.Vector3();
    this.u=independentUniforms({mirror:this.mirror,seed:sky.noise,sun:sky.dir,deep:sky.waterColor,
-     lit:sky.sunColor,sky:sky.horizon,night:sky.night?1:0,city:city?1:0,
+     lit:sky.sunColor,sky:sky.horizon,zenith:sky.uniforms.zenith.value,night:sky.night?1:0,city:city?1:0,
      daylight:sky.storm?.09:sky.night?.4:1,time:0,sea:sky.storm?1:0,boat:new T.Vector3(10000,-1,10000),
      rtt:this.tex.texture,reflection:1,forward:new T.Vector2(0,-1),density:scene.fog.density,fog:scene.fog.color,
+     eyeLocal:new T.Vector3(),mapAnchor:new T.Vector2(),
+     gridDecay:.0018,hasWaves:0,seaWaves:Array.from({length:14},()=>new T.Vector4(0,0,0,0)),
+     rain:0,drift:new T.Vector2(),beam:0,lamp:new T.Vector3(),lampDir:new T.Vector3(),
+     white:0,mast:new T.Vector3(),
      speed:0,offset:height,waves:Array.from({length:4},()=>new T.Vector3(99999,0,0))});
    this.mat=new T.ShaderMaterial({vertexShader:waterVert,fragmentShader:waterFrag,uniforms:this.u,side:T.DoubleSide});
    this.mesh=new T.Mesh(geo||new T.PlaneGeometry(410,430,92,155).rotateX(-Math.PI/2),this.mat);
@@ -248,18 +353,64 @@ export class Water {
    this.frames=0;
  }
  update(t,root,speed,cam,showBoat=true){
-    this.u.time.value=t;this.u.speed.value=speed;
-    this.u.density.value=this.scene.fog.density;
+    const u=this.u,pos=this.mesh.position,w=this.weather;
+    u.time.value=t;u.speed.value=showBoat?speed:0;
+    u.density.value=this.scene.fog.density;
+    if(this.city){
+      const onHull=showBoat&&cam.position.distanceToSquared(root.position)<1600;
+      const focus=onHull?root.position:cam.position;
+      pos.x=focus.x;pos.z=focus.z;
+      u.mapAnchor.value.set(pos.x%2048,pos.z%2048);
+      if(w){
+        // Rebase the phase when flying far away from the hull. The shader
+        // never needs to multiply a wave number by a million-metre offset.
+        const dx=pos.x-w.anchor.x,dz=pos.z-w.anchor.y;
+        u.gridDecay.value=this.quality==='low'?.006:this.quality==='medium'?.0034:.0018;
+        const waves=u.seaWaves.value;
+        let amplitude=0;
+        for(let i=0;i<waves.length;i++){
+          const q=w.waves[i],v=waves[i];
+          v.copy(q);amplitude+=Math.abs(q.w);
+          v.z=(q.z-q.x*dx-q.y*dz)%(2*Math.PI);
+        }
+        u.hasWaves.value=amplitude>.0001?1:0;
+        u.drift.value.copy(w.drift);
+        u.rain.value=w.rain;
+        u.beam.value=w.beam;u.white.value=w.white;
+        if(w.beam){u.lamp.value.copy(w.origin).sub(pos);u.lampDir.value.copy(w.axis)}
+        if(w.white)u.mast.value.copy(w.whiteOrigin).sub(pos);
+      }
+    }else{
+      pos.x=Math.round(root.position.x/10)*10;pos.z=Math.round(root.position.z/10)*10-82;
+      u.mapAnchor.value.set(pos.x,pos.z);
+    }
+    u.eyeLocal.value.copy(cam.position).sub(pos);
     if(showBoat){
-      this.u.boat.value.copy(root.position);
-      const dir=new T.Vector3(0,0,-1).applyQuaternion(root.quaternion);
-      this.u.forward.value.set(dir.x,dir.z).normalize();
-    }else this.u.boat.value.set(88888,0,88888);
-    if(this.city){this.mesh.position.x=Math.round(cam.position.x/3)*3;this.mesh.position.z=Math.round(cam.position.z/3)*3}
-    else{this.mesh.position.x=Math.round(root.position.x/10)*10;this.mesh.position.z=Math.round(root.position.z/10)*10-82}
+      u.boat.value.copy(root.position).sub(pos);
+      const dir=this.dir.set(0,0,-1).applyQuaternion(root.quaternion);
+      u.forward.value.set(dir.x,dir.z).normalize();
+    }else u.boat.value.set(88888,0,88888);
+    this.translation.makeTranslation(pos.x,pos.y,pos.z);
+    // Medium quality retains the previous frame's reflection for one frame.
+    this.mirror.multiplyMatrices(this.projectionWorld,this.translation);
+ }
+ // Align the mirror camera's near plane with the water. Submerged portions
+ // of pillars, the skeg and the hull must not hide the opposite bank.
+ clipWaterline(){
+   const {cam,plane,clip,corner,h}=this;
+   plane.normal.set(0,1,0);plane.constant=-h+.018;
+   plane.applyMatrix4(cam.matrixWorldInverse);
+   clip.set(plane.normal.x,plane.normal.y,plane.normal.z,plane.constant);
+   const p=cam.projectionMatrix.elements;
+   corner.set((Math.sign(clip.x)+p[8])/p[0],(Math.sign(clip.y)+p[9])/p[5],-1,(1+p[10])/p[14]);
+   const denominator=clip.dot(corner);
+   if(denominator<.0001)return;
+   clip.multiplyScalar(2/denominator);
+   p[2]=clip.x;p[6]=clip.y;p[10]=clip.z+1-.00015;p[14]=clip.w;
+   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
  }
  reflect(renderer,camera,force=false){
-   const on=this.quality!=='low'&&(!this.city||camera.position.y<300);
+   const on=this.quality!=='low'&&(!this.city||camera.position.y<300)&&camera.position.y>this.h+.005;
    this.u.reflection.value=on?1:0;
    if(!on)return;
    if(!force&&this.quality==='medium'&&this.frames++%2)return;
@@ -272,17 +423,26 @@ export class Water {
    cam.position.y=2*h-cam.position.y;
    camera.getWorldDirection(this.aim);
    this.aim.y*=-1;this.aim.add(cam.position);
-   cam.up.copy(camera.up);cam.lookAt(this.aim);
+   cam.up.set(0,1,0).applyQuaternion(camera.quaternion);
+   cam.up.x*=-1;cam.up.z*=-1;cam.lookAt(this.aim);
    cam.fov=camera.fov;cam.aspect=camera.aspect;cam.near=camera.near;cam.far=camera.far;
-   cam.updateProjectionMatrix();cam.updateMatrixWorld();
-   this.mirror.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+   cam.projectionMatrix.copy(camera.projectionMatrix);
+   cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+   cam.updateMatrixWorld();
+   if(this.city)this.clipWaterline();
+   this.projectionWorld.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+   this.mirror.multiplyMatrices(this.projectionWorld,this.translation);
+   const before=renderer.getRenderTarget(),auto=renderer.shadowMap.autoUpdate;
+   const visible=this.mesh.visible;
    this.mesh.visible=false;
    sky.dome.position.copy(cam.position);
-   const before=renderer.getRenderTarget(),auto=renderer.shadowMap.autoUpdate;
    renderer.shadowMap.autoUpdate=false;
-   renderer.setRenderTarget(tex);renderer.clear();renderer.render(scene,cam);
-   renderer.shadowMap.autoUpdate=auto;renderer.setRenderTarget(before);
-   sky.dome.position.copy(camera.position);this.mesh.visible=true;
+   try{
+     renderer.setRenderTarget(tex);renderer.clear();renderer.render(scene,cam);
+   }finally{
+     renderer.shadowMap.autoUpdate=auto;renderer.setRenderTarget(before);
+     sky.dome.position.copy(camera.position);this.mesh.visible=visible;
+   }
  }
  dispose(){this.tex.dispose();this.mesh.geometry.dispose();this.mat.dispose();this.mesh.removeFromParent()}
 }

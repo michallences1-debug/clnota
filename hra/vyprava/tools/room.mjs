@@ -1,17 +1,18 @@
 // Authoritative fixed-step river simulation. Clients never send positions, time deltas or HTML.
 import {readFile} from 'node:fs/promises';
+import {driveText,engine,single} from '../src/drives.js';
 import {Town} from '../src/town.js';
 import {Skipper} from '../src/skipper.js';
 import {expandVah} from '../src/vah.js';
-import {configuration,params,valid} from '../src/config.js';
+import {configuration,params,valid,validDesign} from '../src/config.js';
 import '../../fyzika.js';
 
 const {abs,min,max}=Math;
 const names=['Zadák','Predák'];
 const stream=['x','z','y','yaw','roll','pitch','throttle','speed','steer','boom','power','lean','stroke',
- 'strokePhase','bailing','splash','litres','waterLevel','freeboard','margin','draft','limit','current','depth','wind','windBearing',
+ 'motorOn','paddleOn','strokePhase','bailing','splash','litres','waterLevel','freeboard','margin','draft','limit','current','depth','wind','windBearing',
  'convergence','reactions','wave','period','wavePhase','station','river','street','estimated','km','arrived','lock','ship','crewInput','hydro',
- 'lights','beam','whiteLight','battery','lux','structure','damage'];
+ 'lights','beam','whiteLight','battery','drawW','lux','structure','damage'];
 let data;
 export async function makeRoom(saved){
  if(!data){
@@ -28,10 +29,10 @@ export async function makeRoom(saved){
  if(saved)room.restore(saved);
  return room;
 }
-const idle=()=>({boost:false,brake:false,steer:0,lean:0,hand:false,bailing:0});
+const idle=()=>({boost:false,brake:false,gas:0,steer:0,lean:0,hand:false,bailing:0});
 const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj[k]]));
 const warn=text=>({type:'warn',text});
-const inputKeys=['boost','brake','hand','steer','lean'];
+const inputKeys=['boost','brake','hand','steer','lean','gas'];
 const powers=['paddle','sail','reef','motor'];
 
 class Room {
@@ -67,11 +68,11 @@ class Room {
      const row=params.get(k);
      if(config[k]===value)continue;
      config[k]=value;
-     const pretty=typeof value==='boolean'?value?'zapnuté':'vypnuté':value+' '+row[2];
+     const pretty=typeof value==='boolean'?value?'zapnuté':'vypnuté':typeof value==='string'?({bow:'na prove',roof:'na ráme',off:'vypnutá'}[value]||value):value+' '+row[2];
      this.say(seat,row[1]+' '+pretty,'set',k);
    }
    this.pending.clear();
-   if(config.canopy&&['sail','reef'].includes(this.town.power))this.sim.power('paddle');
+   if(config.canopy&&['sail','reef'].includes(this.town.power))this.sim.switch('lower');
    this.sim.configure(config);this.revision++;
  }
  handle(i,m){
@@ -120,13 +121,26 @@ class Room {
      n.configure(configuration(null,true));this.revision++;
      this.say(i,'obnovené pôvodné nastavenia','set','defaults');return;
    }
+   if(name==='design'){
+     if(!validDesign(m.values))return warn('Neplatné rozmery alebo materiály.');
+     this.applySettings();
+     if(!validDesign(m.base)||Object.keys(m.base).some(k=>m.base[k]!==s.config[k]))return warn('Druhý hráč zmenil čln. Načítaj aktuálnu zostavu.');
+     n.configure({...s.config,...m.values});this.revision++;
+     this.say(i,'zostava z Dielne','set','design');return;
+   }
+   if(name==='gas'){
+     if(i!==0)return warn('Plyn ovláda zadák.');
+     if(!engine(s)||!s.config.motor||s.lock?.active||!Number.isInteger(m.pct)||m.pct< -60||m.pct>100)return;
+     s.throttle=m.pct/100;this.ages[0]=0;n.readout();this.revision++;
+     return;
+   }
    if(this.cooldown[i]>this.time)return;
    this.cooldown[i]=this.time+.16;
    if(powers.includes(name)){
      if(name==='motor'&&!s.config.motor)return warn('Najprv pripoj závesný motor.');
-     if(i!==0&&(name==='motor'||s.power==='motor')&&this.presenceFlags[0])return warn('Pohon s motorom ovláda zadák.');
-     n.power(name);this.revision++;
-     this.say(i,({paddle:'pádla',motor:'motor',sail:'plná plachta',reef:'skrátená plachta'})[s.power],'mode');
+     if(i!==0&&name==='motor')return warn('Pohon s motorom ovláda zadák.');
+     n.switch(name);this.revision++;
+     this.say(i,driveText(s),'mode');
    }else if(name==='reset'||name==='jump'){
      const x=name==='reset'?105:m.x,z=name==='reset'?-1225:m.z;
      if(![x,z].every(v=>Number.isFinite(v)&&abs(v)<2000000))return;
@@ -134,7 +148,7 @@ class Room {
      this.pause();n.clearTrial();n.windAndWaves(0);n.readout();this.epoch++;this.bailers=[0,0];
      this.say(i,name==='reset'?'nová skúška v Šali':'presun člna na mape','move');
    }else if(name==='horn')this.say(i,'zvukový signál','horn');
-   else if(name==='lights'){s.lights=!s.lights;this.say(i,s.lights?'svetlá zapnuté':'svetlá vypnuté')}
+   else if(name==='lights'){this.say(i,n.toggleLights(),'set','lights')}
  }
  advance(dt){
    if(!Number.isFinite(dt)||dt<=0)return;
@@ -142,7 +156,7 @@ class Room {
    // Expire inputs independently if either client stops refreshing its state.
    for(let i=0;i<2;i++){
     this.ages[i]+=dt;
-    if(this.ages[i]>.7){this.release(i);if(i===0&&this.town.power==='motor')this.town.throttle=0}
+    if(this.ages[i]>.7){this.release(i);if(i===0&&engine(this.town))this.town.throttle=0}
    }
    if(this.pending.size&&this.time>=(this.nextConfig||0)){
      this.applySettings();this.nextConfig=this.time+.10;
@@ -163,12 +177,19 @@ class Room {
    const q=last?.boat,n=this.sim,s=this.town;
    if(!q||![q.x,q.z,q.yaw].every(Number.isFinite))return;
    if(!s.jump(q.x,q.z,'boat')&&!s.restoreLock(q.x,q.z,q.yaw,q.lock))return;
-   s.yaw=q.yaw;s.litres=max(0,min(1500,q.litres||0));
-   if(powers.includes(q.power))n.power(q.power);
+   s.yaw=q.yaw;s.battery=max(0,min(1,q.battery??1));s.lights=!!q.lights;s.litres=max(0,min(1500,q.litres||0));
+   if(powers.includes(q.power)){
+     const drives=single(q.power);
+     if(typeof q.paddleOn==='boolean')drives.paddle=q.paddleOn;
+     if(typeof q.motorOn==='boolean')drives.motor=q.motorOn&&s.config.motor;
+     n.select(drives);
+   }
    for(const k of ['u','s','r','w','rw'])if(Number.isFinite(q.ship?.[k]))s.ship[k]=q.ship[k];
    s.roll=s.ship.r;s.wavePhase=q.wavePhase||0;if(q.hydro)s.hydro=q.hydro;
    s.restoreLock(q.x,q.z,q.yaw,q.lock);
    n.elapsed=n.time=last.elapsed||0;n.length=last.length||0;
+   if(Number.isSafeInteger(last.tick)&&last.tick>=0)this.tick=last.tick;
+   if(Number.isSafeInteger(last.epoch)&&last.epoch>=0)this.epoch=last.epoch;
    if(last.stats)n.stats=last.stats;
    n.loss=last.loss||'';s.throttle=0;
    n.windAndWaves(0);n.readout();this.pause();

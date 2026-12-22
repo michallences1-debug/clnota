@@ -35,7 +35,7 @@ test('Prierezové napätia rešpektujú závislosť od rozmerov a záťaže',()=
  assert.ok(Math.abs(f().rib.stress/f({ribHeight:40}).rib.stress-4)<1e-10);
  assert.equal(f().mast.moment,180*2.96);
  assert.equal(f().slam,0);
- assert.ok(f({fixed:false}).bottom.ratio>f().bottom.ratio);
+ assert.ok(f({fixed:false}).bottom.ratio>f({fixed:true}).bottom.ratio);
  assert.ok(f({mastWall:5}).mast.ratio<f().mast.ratio);
 });
 test('Presne bočný a zadný vietor sa odlíšia aj pri spoločnej plnej plachte',async()=>{

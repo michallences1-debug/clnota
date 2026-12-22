@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {Sky,Water} from './sky.js';
+import {Weather} from './weather.js';
 import {makeBoat} from './boat.js';
 import {rng,damp,clamp} from './route.js';
 import {disposeTree,softTexture} from './geometry.js';
@@ -9,9 +10,13 @@ const V=T.Vector3, RAD=PI/180;
 
 // The WebGL context, skinned boat and its dynamic buffers survive stage changes.
 // Everything belonging to the river or city is released together on leaving it.
-function wideSurface(){
- const g=new T.PlaneGeometry(2,2,188,188).rotateX(-PI*.5);
- const stretch=x=>x*(57+455*abs(x)**2+15000*abs(x)**10);
+const gridSize=quality=>quality==='low'?112:quality==='medium'?148:188;
+function wideSurface(quality){
+ const cells=gridSize(quality);
+ const g=new T.PlaneGeometry(2,2,cells,cells).rotateX(-PI*.5);
+ // Keep 11.7 cm spacing at the hull on every quality setting. The lower
+ // profiles gradually skip vertices farther out toward the 15 km horizon.
+ const stretch=x=>x*(cells*.0585+24*x**2+212*x**4+4600*x**8+10200*x**20);
  const pos=g.attributes.position;
  for(let i=0;i<pos.count;i++)pos.setXYZ(i,stretch(pos.getX(i)),0,stretch(pos.getZ(i)));
  g.computeBoundingSphere();return g;
@@ -37,7 +42,14 @@ export class Stage {
   renderer.setSize(w,h,false);
   renderer.shadowMap.enabled=q!=='low';
   if(this.sky)this.sky.setQuality(q);
-  if(this.water)this.water.quality=q;
+  if(this.water){
+   const mesh=this.water.mesh;
+   if(this.water.city&&mesh.geometry.parameters.widthSegments!==gridSize(q)){
+    mesh.geometry.dispose();
+    mesh.geometry=wideSurface(q);
+   }
+   this.water.quality=q;
+  }
   camera.aspect=w/h;
   camera.updateProjectionMatrix();this.force=true;
  }
@@ -46,8 +58,9 @@ export class Stage {
   this.level?.dispose?.();
   this.sky?.dispose();this.water?.dispose();
   disposeTree(this.scene);
+  if(this.climate)this.camera.layers.disable(5);
   this.scene.fog=null;this.scene.background=null;
-  this.level=null;this.sky=null;this.water=null;
+  this.level=null;this.sky=null;this.water=null;this.climate=null;
   this.renderer.renderLists.dispose();
  }
  load(level){
@@ -57,7 +70,7 @@ export class Stage {
   this.camera.clearViewOffset();
   const quality=this.prefs.quality;
   this.sky=new Sky(this.scene,level.sky,quality,!!level.city);
-  const geo=level.city?wideSurface():undefined;
+  const geo=level.city?wideSurface(quality):undefined;
   this.water=new Water(this.scene,this.sky,{height:level.city?-1.7:0,quality,city:!!level.city,geo});
   this.scene.add(this.boat.root);this.boat.root.visible=true;
   this.boat.root.scale.setScalar(1);
@@ -67,6 +80,11 @@ export class Stage {
   this.focal.set(0,0,0);
   level.attach(this);
   this.force=true;
+ }
+ weather(state,time,dt,boatVisible){
+  if(!this.sky||!this.water)return 0;
+  if(!this.climate)this.climate=new Weather(this.sky);
+  return this.climate.update(this,state,time,dt,boatVisible);
  }
  look(azimuth,angle,dist,center,fov=54,side=0){
   const c=this.camera;

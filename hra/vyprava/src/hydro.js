@@ -22,7 +22,7 @@ function geometry(s,b){
   let cache=shapes.get(g);
   if(!cache){cache=new Map();shapes.set(g,cache);}
   const spread=finite(b.sirka),extra=finite(b.kanVon);
-  const key=[b.kanistre,spread,extra].join('/');
+  const key=[b.kanistre,spread,extra,finite(b.vyska)].join('/');
   if(cache.has(key))return cache.get(key);
   const sections=[],rail=[];
   function frame(length,left,right,base,port,stbd,top){
@@ -33,7 +33,7 @@ function geometry(s,b){
     const widen=.5*spread*min(1,(4.63-x)/1.2);
     const base=X<4340?dim(g.C,X,2):.14+(x-4.34)*1.53;
     const bottom=max(.002,(X<4340?dim(g.C,X,1):0)+widen);
-    const width=dim(g.S,X,1)+widen,top=dim(g.S,X,2);
+    const width=dim(g.S,X,1)+widen,top=dim(g.S,X,2)+finite(b.vyska);
     frame(.1,-bottom,bottom,base,-width,width,top);
     if(i===0||i===45||i%4===2)rail.push({x:x-2.15,width,top});
   }
@@ -57,6 +57,7 @@ function geometry(s,b){
     ix+=p.weight*p.width*p.width;
   }
   const shape={sections,rail,area,iy,ix,rows:[]};
+  if(cache.size>=14)cache.delete(cache.keys().next().value);
   cache.set(key,shape);
   return shape;
 }
@@ -170,6 +171,38 @@ function waveNumber(omega,d,g){
   return k;
 }
 const sinc=x=>abs(x)<1e-5?1:sin(x)/x;
+function waveFrame(s,g){
+  const depth=limit(finite(s.depth,6),.08,100);
+  const period=limit(finite(s.period,1),.2,15);
+  const height=limit(finite(s.wave),0,min(.55*depth,.12*g*period**2/tau));
+  const yaw=finite(s.yaw),from=finite(s.windBearing,310)*rad-yaw-finite(s.convergence);
+  return {depth,period,height,from,yaw,g};
+}
+
+function component(frame,bin,s,dt){
+  const omega=tau*bin.ratio/frame.period,k=waveNumber(omega,frame.depth,frame.g);
+  const kx=-k*cos(frame.from+bin.angle),ky=-k*sin(frame.from+bin.angle);
+  const advance=dt*(omega-kx*finite(s.ship?.u)-ky*finite(s.ship?.s));
+  const amplitude=frame.height*bin.scale*sinc(advance*.5);
+  return {k,kx,ky,advance,amplitude};
+}
+
+// At a point displaced by (dx,dz) from the skiff, sum
+// w * cos(z - x * dx - y * dz). State and encounter phases are read-only.
+export function renderWaves(s,out=[]){
+  const frame=waveFrame(s,finite(s.vah?.F?.g,9.81));
+  const h=s.hydro,dt=finite(h?.waveStep),forward=sin(frame.yaw),right=cos(frame.yaw);
+  for(let i=0;i<bins.length;i++){
+    const bin=bins[i],v=out[i]??(out[i]={});
+    const {kx,ky,amplitude}=component(frame,bin,s,dt);
+    v.x=kx*forward+ky*right;
+    v.y=-kx*right+ky*forward;
+    v.z=finite(h?.phases?.[i],bin.phase);
+    v.w=amplitude;
+  }
+  return out;
+}
+
 function sea(s,b,h,ref,dt){
   const {rail,area,ix,iy}=ref.shape;
   let water=scratch.get(s);
@@ -178,18 +211,13 @@ function sea(s,b,h,ref,dt){
     scratch.set(s,water);
   }
   water.fill(0);
-  const depth=limit(finite(s.depth,6),.08,100);
-  const period=limit(finite(s.period,1),.2,15);
-  const height=limit(finite(s.wave),0,min(.55*depth,.12*ref.g*period**2/tau));
+  const frame=waveFrame(s,ref.g);
+  h.waveStep=dt;
   let eta=0,heave=0,pitch=0,heel=0,leftWave=0,rightWave=0;
-  if(height>0){
-    const from=finite(s.windBearing,310)*rad-finite(s.yaw)-finite(s.convergence);
+  if(frame.height>0){
     for(let i=0;i<bins.length;i++){
-      const bin=bins[i],omega=tau*bin.ratio/period,k=waveNumber(omega,depth,ref.g);
-      const kx=-k*cos(from+bin.angle),ky=-k*sin(from+bin.angle);
-      const advance=dt*(omega-kx*s.ship.u-ky*s.ship.s);
+      const {k,kx,ky,advance,amplitude}=component(frame,bins[i],s,dt);
       const phase=h.phases[i]=(h.phases[i]+advance)%tau;
-      const amplitude=height*bin.scale*sinc(advance*.5);
       const pressure=exp(-.35*k*b.ponor);
       eta+=amplitude*cos(phase);
       // Mean blade-tip stations during a pull, relative to the rig pivot.

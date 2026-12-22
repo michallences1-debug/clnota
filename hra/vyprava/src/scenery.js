@@ -1,3 +1,4 @@
+import {closeups} from './closeups.js';
 import * as T from 'three';
 import ground from '../assets/dunaj/join.json' with {type:'json'};
 import base00 from '../assets/sala/base00.webp';
@@ -85,7 +86,7 @@ function shoreline(){
  const m=new T.Mesh(g,bankMaterial());m.receiveShadow=true;m.name='Štrkové brehy';
  return m;
 }
-export function terrain(){
+export function terrain(paint){
  const root=new T.Group(),tiles=[],detail=texture(grass);
  root.name='Ortofotomozaika SR © GKÚ Bratislava, NLC';
  for(const [name,x,z,size,polys] of ground.tiles){
@@ -94,7 +95,9 @@ export function terrain(){
    root.add(mesh);tiles.push({mesh,x,z,size,name,last:0});
  }
  const shore=shoreline();root.add(shore);
- root.userData.tick=camera=>{
+ const hd=closeups(root,shapes,()=>tileMaterial(detail),paint);
+ root.userData.tick=(camera,quality)=>{
+   hd.tick(camera,quality);
    const {x,z,y}=camera.position;
    const now=performance.now();
    for(const a of tiles){
@@ -109,7 +112,7 @@ export function terrain(){
     }
    }
  };
- root.userData.dispose=()=>{detail.dispose();shore.material.normalMap?.dispose()};
+ root.userData.dispose=()=>{hd.dispose();detail.dispose();shore.material.normalMap?.dispose()};
  return root;
 }
 

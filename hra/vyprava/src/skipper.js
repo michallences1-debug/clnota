@@ -1,3 +1,4 @@
+import {arrangement,setDrives,engine,rig,single,nextDrive} from './drives.js';
 // All amounts in SI, except user-facing wind (km/h), degrees and litres.
 import {Recorder} from './readings.js';
 import {readLoads,planWarning,sailingRule} from './loads.js';
@@ -6,7 +7,7 @@ import {clamp,damp} from './route.js';
 const {sin,cos,hypot,PI,abs,max,min}=Math;
 import {configuration,models} from './config.js';
 export {configuration,defaults} from './config.js';
-const geometryKeys=['people','massA','massB','passengerHeight','forceA','forceB','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
+const geometryKeys=['widthExtra','heightExtra','adjustHull','ribHeight','ribWidth','skin','lightbar','batteryAh','white','people','massA','massB','passengerHeight','forceA','forceB','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
 export function interpolate(table,r,k){
  const u=clamp(abs(r*180/PI),0,39.999),i=Math.floor(u);
  return table[i][k]+(table[i+1][k]-table[i][k])*(u-i);
@@ -21,14 +22,14 @@ export class Skipper{
  clearTrial(){
    this.record.reset();
    this.stats={maxRoll:0,maxSpeed:0,water:0,low:10,maxWind:0,peakLoad:0,peakBottom:0,peakRib:0,peakMast:0,maxThrust:0};
-   const s=this.town;s.lastDelta=undefined;s.forces=null;s.reactions=null;s.litres=0;s.bailing=0;s.lean=0;s.splash=0;s.waterLevel=0;
+   const s=this.town;s.battery=1;s.lights=false;s.lastDelta=undefined;s.forces=null;s.reactions=null;s.litres=0;s.bailing=0;s.lean=0;s.splash=0;s.waterLevel=0;
    this.elapsed=0;this.length=0;this.time=0;this.loss='';this.events=[];s.wavePhase=0;s.crewInput=null;s.hydro=null;
    if(s.config)hydroReset(s);
  }
  configure(config,record=true){
    const p=configuration(config),s=this.town,v=s.vah;
    const old=s.config;
-   if(s.power==='motor'&&!p.motor){s.power='paddle';s.throttle=0}
+   if(engine(s)&&!p.motor)setDrives(s,{...arrangement(s),motor:false});
    if(s.power==='sail'||s.power==='reef')p.canopy=false;
    if(!old||geometryKeys.some(k=>old[k]!==p[k]))v.models=models(v,p);
    if(!old||old.flow!==p.flow)v.river.nastav(p.flow);
@@ -51,16 +52,36 @@ export class Skipper{
  readout(record=true){
    const s=this.town,b=s.vah.models[s.power];
    this.boat=b;
-   hydroReadout(s);readLoads(s);if(record)this.record.sample(s,this.elapsed,true);
+   this.electrics(0);hydroReadout(s);readLoads(s);if(record)this.record.sample(s,this.elapsed,true);
  }
- power(m){
+ electrics(dt){
+   const s=this.town,p=s.config;
+   if(p.lightbar==='off')s.lights=false;
+   const draw=(s.lights?p.lampW:0)+(p.white?3:0);
+   s.battery=clamp((s.battery??1)-draw*dt/(p.batteryAh*12.8*3600));
+   s.whiteLight=p.white&&s.battery>0;
+   s.beam=!!s.lights&&s.battery>0;
+   s.lux=s.beam?11500:0;s.drawW=s.battery>0?draw:0;
+ }
+ toggleLights(){
    const s=this.town;
-   if(m==='motor'&&!s.config.motor)return;
-   if(m==='sail'&&s.power==='sail')m='reef';
-   if((m==='sail'||m==='reef')&&s.config.canopy)this.configure({...s.config,canopy:false});
-   if(!['motor','paddle','sail','reef'].includes(m))return;
-   s.power=m;s.throttle=0;s.stroke=0;this.readout();
+   if(s.mode!=='boat'){s.lights=!s.lights;return s.lights?'Svetlá zapnuté':'Svetlá vypnuté'}
+   if(s.config.lightbar==='off')return 'Najprv pripoj LED lištu v nastaveniach.';
+   if(!s.battery)return 'Batéria je vybitá.';
+   s.lights=!s.lights;this.electrics(0);
+   return s.lights?'LED lišta zapnutá':'LED lišta vypnutá';
  }
+ select(d){
+   const s=this.town;
+   if(d.motor&&!s.config.motor)return;
+   if(d.sail&&s.config.canopy)this.configure({...s.config,canopy:false});
+   setDrives(s,d);this.readout();
+ }
+ // Direct single-mode selection for test runs and old saved games.
+ power(m){
+   if(['motor','paddle','sail','reef'].includes(m))this.select(single(m));
+ }
+ switch(m){this.select(nextDrive(this.town,m))}
  bail(){
    const s=this.town;
    if(s.bailing>0||s.litres<.01)return false;
@@ -73,9 +94,9 @@ export class Skipper{
    if(s.mode==='boat'){
      const x=s.x,z=s.z;
      this.elapsed+=dt;
-     this.windAndWaves(dt);
+     this.windAndWaves(dt);this.electrics(dt);
      if(s.config.autoReef&&planWarning(s)){
-       this.power(sailingRule(s.wind));emit('info',s.power==='reef'?'Plachta sa skrátila podľa plánu.':'Plachta sa stiahla podľa plánu.');
+       this.switch(sailingRule(s.wind)==='reef'?'reef':'lower');emit('info',s.power==='reef'?'Plachta sa skrátila podľa plánu.':'Plachta sa stiahla podľa plánu.');
      }
      if(!input.crew)s.lean=damp(s.lean,clamp(input.lean||0,-1,1),3.7,dt);
      s.bailing=max(0,s.bailing-dt);s.splash=max(0,s.splash-dt*1.6);

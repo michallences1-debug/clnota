@@ -1,6 +1,10 @@
 import * as THREE from 'three'
-import { workshop } from './landmarks.js'
+import { workshop, weathering, skin } from './landmarks.js'
 
+// Visual references (no photo textures): municipal heritage survey,
+// https://www.sala.sk/data/component_file/100/11263/f6807.pdf#page=14
+// https://www.avk.sk/projekt/pesiazonasala and https://www.muzeumnitra.sk/expozitury/dom-ludoveho-byvania-a-architektury-v-sala/
+//
 // Metres in the town map's local UTM 33N frame (east, south). The control
 // points sit in the INSPIRE buildings, including a wing of the open château.
 export const replaceBuildings = [
@@ -20,6 +24,17 @@ const walnut=0x513124, red=0xad4327, putty=0xc6bbae, white=0xece9df
 // This also handles the non-parallel wings and curved apses.
 function facade(b,x,z,nx=0,nz=1) {
   function pt(u,y,v=0) { return [x+u*nz+v*nx, y, z-u*nx+v*nz] }
+  // Inset glazing and reveals project beyond the flat wall into the trim.
+  function reveal(u,y,v,w,h,depth,col) {
+    for (const sign of turns) {
+      const a=u+sign*w/2, z=sign>0 ? .73 : .83
+      const jamb=[pt(a,y-h/2,v),pt(a,y+h/2,v),pt(a,y+h/2,v+depth),pt(a,y-h/2,v+depth)]
+      b.face(col,sign>0?jamb.reverse():jamb,z)
+    }
+    const lintel=[pt(u-w/2,y+h/2,v),pt(u+w/2,y+h/2,v),
+                  pt(u+w/2,y+h/2,v+depth),pt(u-w/2,y+h/2,v+depth)]
+    b.face(col,lintel,.59)
+  }
   function poly(points,d,col) { b.face(col,points.map(([u,y]) => pt(u,y,d))) }
   function pane(u,y,v,w,h,col) {
     b.face(col,[pt(u-w/2,y-h/2,v),pt(u+w/2,y-h/2,v),
@@ -44,7 +59,7 @@ function facade(b,x,z,nx=0,nz=1) {
     repeat(13,i => pts.push(pt(u+w/2*cos(i*PI/12),base+h-rise+rise*sin(i*PI/12),v)))
     b.face(col,pts)
   }
-  return {pt,poly,pane,block,line,disc,arch}
+  return {pt,poly,pane,block,line,disc,arch,reveal}
 }
 
 function cross(b,x,y,z,height,color=brass,double=false) {
@@ -61,6 +76,11 @@ function cross(b,x,y,z,height,color=brass,double=false) {
 function clock(f,u,y,r,base=0) {
   f.disc(u,y,base+.026,r*1.1,stone,24)
   f.disc(u,y,base+.047,r,cream,24)
+  repeat(60,(i,t)=>{
+    if (i%5===0) return
+    const a=PI*t*2, x=cos(a)*r,z=sin(a)*r
+    f.line(u+.874*x,y+.874*z,u+.924*x,y+.924*z,base+.058,.0147*r,iron)
+  })
   repeat(12,(i,t) => {
     const a=PI*t*2
     for (const offset of i%3 ? [0] : [-.05,.05]) {
@@ -86,6 +106,7 @@ function louvres(f,u,base,w,h) {
 function panelDoor(f,u,y,w,h) {
   f.block(u,y+h/2,.055,w+.44,h+.44,.23,limestone)
   f.pane(u,y+h/2,.18,w,h,ink)
+  f.reveal(u,y+h/2,.202,w,h,.102,0x92745a)
   for (const s of turns) {
     const x=u+s*w*.236
     f.pane(x,y+h/2,.204,w*.455,h-.09,walnut)
@@ -94,12 +115,20 @@ function panelDoor(f,u,y,w,h) {
       f.pane(x,y+h*(i+.5)/3,.23,w*.285,h*.221,0x683923)
     }
     f.block(u+s*.1,y+h*.45,.275,.058,.25,.085,gold)
+    f.disc(u+s*.101,y+h*.499,.248,.055,brass,12)
+    f.disc(u+s*.101,y+h*.41,.248,.055,brass,12)
+    for (const t of [.18,.52,.86]) {
+      f.block(u+s*w*.463,y+h*t,.261,.075,.144,.069,iron)
+      f.pane(u+s*w*.421,y+h*t,.252,.129,.041,iron)
+    }
   }
 }
 
 // A tin or tile roof with seams following both main pitches.
 function roof(b,x,y,z,w,h,d,hip,col,seam,pitch) {
+  const finish=b.coat(col===0x5e686b ? skin.sheet : skin.tiles)
   b.hip(x,y,z,w,h,d,.14,d-2*hip,col)
+  b.coat(finish)
   b.box(x,y+h+.06,z,.22,.15,d-2*hip+.08,seam)
   for (const s of turns) {
     b.box(x+s*w/2,y,z,.16,.19,d,seam)
@@ -121,12 +150,40 @@ function margita(b) {
   const {box,drum,beam,hip,glass}=b
   const x=-1.495, z=4.91, yellow=0xf6d88c, zinc=0x5e686b, leaf=0x373f45
   const front=facade(b,x,20.72)
+  // The downpipes return to the eaves just above the stepped cornice.
+  function pipe(u,d) {
+    const xx=x+7.809*u
+    drum(xx,.128,d,.104,.843,.097,0x545353,8)
+    drum(xx,.947,d,.078,11.38,.078,leaf,8)
+    for (let y=.95;y<12.36;y+=2.79) {
+      drum(xx,y,d,.098,.084,.098,zinc,8)
+      box(x+7.677*u,y,d,.239,.045,.056,iron)
+    }
+    beam([xx,12.284,d],[xx+.278*u,12.699,d],.144,leaf)
+    beam([xx+.278*u,12.699,d],[xx+.278*u,13.119,d],.144,leaf)
+  }
   // The colonnade is recessed into the footprint. Its four Doric columns
   // carry a deep pediment, with a gilt eye over the tripartite window.
   box(x,6.42,z-1.11,15.19,13.04,33.84,yellow)
   box(x,.66,z-1.11,15.29,1.56,33.92,limestone)
   box(x,1,21.82,14.96,.6,2.24,limestone)
-  repeat(8,i => box(x,1.26-.16*i,23.12+i*.38,8.35,.2,.39,putty))
+  repeat(8,i => {
+    const y=1.26-.16*i,z=23.12+i*.38
+    box(x,y,z,8.35,.2,.39,putty)
+    box(x,y+.089,z+.188,8.362,.042,.063,limestone)
+  })
+  // Thin steel rails cast diagonal shadows across the entrance steps.
+  for (const lateral of [-2.476,0,2.476]) {
+    const px=x+lateral
+    for (const n of [0,3.55,7]) {
+      const dz=23.12+n*.38, h=1.332-n*.16
+      drum(px,h-.083,dz,.026,.978,.026,iron,7)
+      drum(px,h,dz,.064,.043,.064,zinc,7)
+    }
+    beam([px,2.225,22.94],[px,1.022,25.902],.047,zinc)
+    beam([px,1.681,23.114],[px,.547,25.777],.032,iron)
+  }
+  box(x,1.324,21.82,2.02,.04,1.12,0x823331)
   for (const s of turns) {
     beam([x+s*4.29,1.42,22.94],[x+s*4.29,.15,26.06],.24,limestone)
     box(x+s*6.79,6.4,21.73,1.57,12.67,2.42,yellow)
@@ -190,7 +247,7 @@ function margita(b) {
       for (const y of [6.97,8.17,9.37]) wall.pane(u,y,.125,2.02,.08,iron)
     }
     for (const u of [-14.04,15.15]) wall.disc(u,9.84,.045,.36,slate)
-    for (const dz of [-12.66,18.3]) box(fx+s*.2,6.38,dz,.125,12.6,.13,leaf)
+    for (const dz of [-12.66,18.3]) pipe(s,dz)
   }
   for (const [y,w,h,c] of [[12.38,15.42,.23,limestone],[12.68,15.63,.37,cream],[12.94,15.87,.17,marble]]) {
     box(x,y,3.82,w,h,34.07,c)
@@ -199,9 +256,13 @@ function margita(b) {
   roof(b,x,13.02,3.52,16.1,5.67,36.16,4.05,zinc,leaf,1.32)
   box(-1.67,6.08,-17.67,13.1,12.29,10.5,yellow)
   box(-1.67,12.16,-17.67,13.42,.34,10.68,cream)
+  b.coat(skin.sheet)
   hip(-1.67,12.35,-17.8,13.77,4.32,10.92,.14,4.36,zinc)
+  b.coat(skin.plaster)
   box(6.76,3.62,-18.61,4.68,7.47,8.62,cream)
+  b.coat(skin.sheet)
   hip(6.76,7.35,-18.59,5.35,1.49,9.22,.19,4.15,slate)
+  b.coat(skin.plaster)
   for (const u of [-4,0,4]) {
     const back=facade(b,-1.67,-22.92,0,-1)
     back.arch(u,5.7,.04,1.77,4.45,cream)
@@ -230,6 +291,7 @@ function margita(b) {
   }
   // Curved pavilion roof of the bell tower. The corners round into an octagon.
   let previous
+  b.coat(skin.sheet)
   for (const [y,w,r] of [[28.45,3.35,.36],[28.82,3.21,.38],[29.21,3.07,.42],
       [29.73,2.71,.56],[30.19,2.06,.76],[30.51,1.11,.48],[30.55,.62,.3]]) {
     const ring=[[r-w,w],[w-r,w],[w,w-r],[w,r-w],[w-r,-w],[r-w,-w],[-w,r-w],[-w,w-r]]
@@ -240,6 +302,7 @@ function margita(b) {
   drum(x,30.5,tz,.74,.15,.61,leaf,8)
   drum(x,30.65,tz,.46,.79,.43,0x35463f,8)
   drum(x,31.43,tz,.65,.38,.16,slate,8)
+  b.coat(skin.plaster)
   drum(x,31.81,tz,.19,.3,.19,gold,8)
   cross(b,x,32.1,tz,2.57,iron,true)
 }
@@ -247,11 +310,24 @@ function margita(b) {
 function casement(f,u,y,w,h,light,trim=cream,offset=0) {
   const d=offset
   f.pane(u,y,d+.02,w+.32,h+.27,trim)
+  f.reveal(u,y,d+.057,w-.071,h-.087,.087,trim)
+  for (const s of turns) f.pane(u+s*(w/2+.033),y,d+.144,.135,h+.183,trim)
+  f.pane(u,y+h/2+.016,d+.144,w+.207,.124,trim)
   f.pane(u,y,d+.04,w+.09,h+.08,walnut)
   f.pane(u,y,d+.057,w-.095,h-.11,light)
   f.pane(u,y,d+.072,.074,h-.02,walnut)
   f.pane(u,y+.165*h,d+.076,w,.083,walnut)
   f.block(u,y-h/2-.062,d+.082,w+.21,.106,.23,limestone)
+  if (y<3 && w>1.17) {
+    // The ground floor of the château has wrought-iron window guards.
+    for (const t of [-1,1]) {
+      const halfW=w/2-.05, halfH=h/2-.06
+      for (let x=-halfW-halfH+.181;x<halfW+halfH;x+=.282) {
+        const a=Math.max(-halfH,-halfW-x), c=Math.min(halfH,halfW-x)
+        if (c-a>.01) f.line(u+x+a,y+a*t,u+x+c,y+c*t,d+.119,.017,iron)
+      }
+    }
+  }
 }
 function castle(b) {
   const {face,box,beam,drum,glass}=b
@@ -267,7 +343,9 @@ function castle(b) {
     const dx=c[0]-a[0], dz=c[1]-a[1], w=hypot(dx,dz)
     return [facade(b,(a[0]+c[0])/2,(a[1]+c[1])/2,-dz/w,dx/w),w]
   }
+  b.coat(skin.cobble)
   face(putty,inner.map(p=>at(p,.067)))
+  b.coat(skin.plaster)
   repeat(4,i=>{
     const j=(i+1)%4
     const a=outer[i], c=outer[j], d=inner[j], e=inner[i]
@@ -276,8 +354,10 @@ function castle(b) {
     const p=mix(a,e,-.039,9.46), q=mix(c,d,-.039,9.46)
     const r=mix(c,d,1.04,9.46), s=mix(a,e,1.04,9.46)
     const roofCol=i%2 ? 0xb64c2b : tiles
+    b.coat(skin.tiles)
     face(roofCol,[p,q,ridge[j],ridge[i]])
     face(roofCol,[r,s,ridge[i],ridge[j]])
+    b.coat(skin.plaster)
     beam(p,q,.17,iron)
     beam(r,s,.17,iron)
     beam(ridge[i],ridge[j],.18,red)
@@ -288,7 +368,13 @@ function castle(b) {
       wall.block(0,.27,.043,span,.76,.14,putty)
       wall.block(0,8.94,.075,span,.18,.23,border)
       wall.block(0,9.19,.166,span,.32,.35,cream)
-      for (const sign of turns) wall.block(sign*(span/2-3.85),4.6,.083,.12,9.23,.14,iron)
+      for (const sign of turns) {
+        const u=sign*(span/2-3.85), [x,,z]=wall.pt(u,0,.148)
+        drum(x,.063,z,.072,8.796,.072,iron,8)
+        for (const h of [.366,2.9,5.51,8.2]) drum(x,h,z,.089,.073,.089,0x62615e,8)
+        beam(wall.pt(u,8.784,.148),wall.pt(u,9.071,.388),.129,iron)
+        beam(wall.pt(u,9.051,.388),wall.pt(u,9.496,.388),.129,iron)
+      }
     }
     const bays=[9,10,11,10][i]
     repeat(bays,n=>{
@@ -340,7 +426,9 @@ function castle(b) {
     drum(x,9.11,z,r+.1,.26,r+.24,border,16)
     drum(x,9.37,z,r+.32,.2,r+.32,cream,16)
     drum(x,9.57,z,r+.43,.13,r+.41,iron,16)
+    b.coat(skin.sheet)
     drum(x,9.7,z,r+.4,1.96,.28,tiles,16)
+    b.coat(skin.plaster)
     drum(x,11.66,z,.274,.14,.12,ink,8)
     drum(x,11.8,z,.055,.5,.055,iron,6)
     drum(x,12.12,z,.114,.19,.08,brass,8)
@@ -361,7 +449,9 @@ function castle(b) {
   gate.block(0,12.83,-3.22,9.17,.17,8.29,iron)
   const rect=(y,w,d)=>[gate.pt(-w,y,-3.22+d),gate.pt(w,y,-3.22+d),
                         gate.pt(w,y,-3.22-d),gate.pt(-w,y,-3.22-d)]
+  b.coat(skin.tiles)
   b.extrude(tiles,rect(12.91,4.66,4.23),rect(16.38,.54,.07))
+  b.coat(skin.plaster)
   for (const a of turns) for (const s of turns) {
     beam(gate.pt(a*4.68,12.94,-3.22+s*4.25),gate.pt(a*.54,16.42,-3.22+.07*s),.114,red)
   }
@@ -374,7 +464,14 @@ function castle(b) {
     gate.block(2.28*s,3.94,1.03,.54,.25,.38,border)
     gate.block(2.28*s,.44,.98,.53,.88,.38,border)
     gate.block(1.81*s,1.51,1.03,.11,2.84,.14,iron)
+    b.coat(skin.timber)
     gate.pane(s*.89,1.77,1.024,1.58,3.19,walnut)
+    b.coat(skin.plaster)
+    repeat(8,i=>gate.pane(s*(.19+i*.195),1.772,1.035,.013,3.162,ink))
+    for (const h of [.437,2.831]) {
+      gate.pane(s*.88,h,1.04,1.54,.063,iron)
+      repeat(6,i=>gate.disc(s*(.255+i*.249),h,1.05,.021,stone,6))
+    }
     gate.disc(s*.19,1.47,1.067,.088,gold,8)
   }
   gate.block(0,5.14,.91,5.26,.24,.42,cream)
@@ -507,7 +604,9 @@ function cottage(b) {
   box(0,1.144,0,6.03,2.48,27.93,wash)
   box(0,.095,0,6.141,.267,28,putty)
   box(0,2.29,0,6.3,.24,28.28,eaves)
+  b.coat(skin.cobble)
   box(3.887,.068,0,1.72,.092,28.34,limestone)
+  b.coat(skin.plaster)
   for (const s of turns) {
     const f=facade(b,s*3.015,0,s,0)
     const windows=s>0 ? [-11.87,-5.27,5.91,11.44] : [-11,7]
@@ -537,7 +636,9 @@ function cottage(b) {
     front.block(s*2.792,1.35,.124,.147,2.716,.2,walnut)
   }
   front.block(0,2.29,.165,5.84,.184,.314,eaves)
+  b.coat(skin.thatch)
   hip(0,2.366,0,7.71,2.987,29.24,.47,24.54,straw)
+  b.coat(skin.plaster)
   box(0,2.374,0,7.72,.304,29.24,0x6a4e34)
   box(0,5.35,0,.52,.248,24.55,0x866342)
   for (const s of turns) {
@@ -1071,8 +1172,9 @@ function avenue(b,index) {
 export function salaLandmarks({night=false}={}) {
   const town=new THREE.Group()
   town.name='Šaľa'
+  const surface=weathering(town,night).layer('TOWN')
   function place(name,x,z,azimuth,draw) {
-    const b=workshop(night)
+    const b=workshop(true,surface)
     draw(b)
     const site=b.finish(name)
     site.position.set(x,0,z)

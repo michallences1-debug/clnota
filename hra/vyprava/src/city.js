@@ -1,9 +1,11 @@
+import {foreshore} from './foreshore.js';
 import * as T from 'three';
 import map from '../assets/sala/map.json' with {type:'json'};
 import buildings from '../assets/sala/buildings.json' with {type:'json'};
 import '../../fyzika.js';
 import '../../data.js';
 import {expandVah} from './vah.js';
+import {trainLine} from './sala-rail.js';
 import {basin} from './basin.js';
 import {Town,places} from './town.js';
 import {salaLandmarks,replaceBuildings} from './sala-landmarks.js';
@@ -45,8 +47,9 @@ export class City {
  attach(world){
   const {scene}=world;
   this.world=world;
-  this.objects=[terrain(),makeHouses([...buildings.build,...map.build],replaceBuildings,map.roads),
-   makeRoads(map),salaLandmarks(),salaBridges(),trees(),bankStones(map),basin(this.town)];
+  this.margin=foreshore();
+  this.objects=[this.margin.root,terrain(()=>{world.pendingImage=true}),makeHouses([...buildings.build,...map.build],replaceBuildings,map.roads),
+   makeRoads(map),salaLandmarks(),salaBridges(),trees(),bankStones(map),trainLine(),basin(this.town,()=>{world.pendingImage=true})];
   scene.add(...this.objects);
   this.spray=spray(scene);
   this.car=makeWagon();this.walker=makeWalker();
@@ -136,60 +139,62 @@ export class City {
  }
  update(world,t,dt){
   const {camera,boat,scene,sky,water,prefs}=world;
-  const s=this.town,{mode,x,y,z,yaw,roll,power}=s;
+  const focus=this.town,{mode,x,y,z}=focus;
+  this.margin.update(x,z,world.prefs.quality,t);
+  const s=this.shared||focus,{yaw,roll,power}=s;
   const watercraft=mode==='boat',walk=mode==='walk',car=mode==='car';
   const reset=world.force||mode!==this.mode||this.prevView!==this.view;
   if(mode!==this.mode){world.center();this.mode=mode}
   this.prevView=this.view;
   const param=s.config||{};
-  this.speed=watercraft?abs(s.ship.u):0;
+  const boatVisible=watercraft||!!this.shared&&hypot(x-s.x,z-s.z)<4400;
+  this.speed=boatVisible?abs(s.ship.u):0;
   const wave=s.wave||.03,phase=s.wavePhase??t*2.33;
   const crossWind=sin((s.windBearing??310)*PI/180-yaw-(s.convergence||0));
   const amplitude=clamp(wave*.37,.009,.38);
   const waterY=-1.7+(s.waterLevel||0);
   water.mesh.position.y=water.h=waterY;
-  boat.root.visible=watercraft;
-  if(watercraft){
+  boat.root.visible=boatVisible;
+  if(boatVisible){
    const draft=s.draft||s.vah.models[power].ponor;
    const dy=(s.hydro?.heave??0)+(.153313-draft);
-   boat.root.position.set(x,waterY+dy,z);
+   boat.root.position.set(s.x,waterY+dy,s.z);
    boat.root.rotation.set((s.hydro?.pitch??0)+.004*s.ship.u,-yaw,-roll,'YXZ');
-   boat.update({time:t,dt,mode:power,speed:this.speed,steer:s.steer,lean:s.lean||0,wind:-crossWind*s.wind,
+   boat.update({time:t,dt,mode:power,motorOn:s.motorOn,paddleOn:s.paddleOn,speed:this.speed,steer:s.steer,lean:s.lean||0,wind:-crossWind*s.wind,
     water:clamp((s.litres||0)*.43,0,100),stroke:s.stroke||0,bailing:s.bailing||0,boom:s.boom,
     seat:s.seat??0,crewInput:s.crewInput??s.soloInput,leftWave:s.hydro?.leftWave,rightWave:s.hydro?.rightWave,trimA:param.trimA||0,trimB:param.trimB||0,
     litres:s.litres,slope:s.hydro?.slope,draft:.153313-dy,mast:param.mast,net:param.net,
     lightbar:param.lightbar||false,beam:!!s.beam,whiteLight:!!s.whiteLight,canopy:param.canopy,tankOffset:param.tankOffset,
-    people:param.people??2,tanks:param.tanks??true,motorFitted:param.motor??true,resting:power==='paddle'&&s.stroke<.015,
-    firstPerson:this.view===0,reverse:s.ship.u<-.05});
+    people:param.people??2,tanks:param.tanks??true,motorFitted:param.motor??true,resting:(s.paddleOn??power==='paddle')&&s.stroke<.015,
+    widthExtra:param.widthExtra,heightExtra:param.heightExtra,skin:param.skin,ribHeight:param.ribHeight,ribWidth:param.ribWidth,ribSpace:param.ribSpace,
+    firstPerson:watercraft&&this.view===0,reverse:s.ship.u<-.05});
    this.spray(boat.root,t,this.speed*1.25,s.splash||0);
   }else this.spray(boat.root,t,0,0);
   this.car.root.visible=car;
   this.walker.root.visible=walk&&this.view!==0;
-  if(car){
+  if(car){const {yaw}=focus;
     const o=this.car.root;
     o.position.set(x,y+.021,z);
-    o.rotation.set(s.pitch||0,-yaw,0,'YXZ');
-    this.car.update({time:t,dt,speed:s.speed,steer:s.steer,brake:s.brake||false,lights:s.lights||false,driver:true});
+    o.rotation.set(focus.pitch||0,-yaw,0,'YXZ');
+    this.car.update({time:t,dt,speed:focus.speed,steer:focus.steer,brake:focus.brake||false,lights:focus.lights||false,driver:true});
   }
-  if(walk&&this.walker.root.visible){
+  if(walk&&this.walker.root.visible){const {yaw}=focus;
     const o=this.walker.root;
     o.position.set(x,y+.02,z);o.rotation.y=-yaw;
-    this.walker.update({time:t,dt,speed:abs(s.speed)});
+    this.walker.update({time:t,dt,speed:abs(focus.speed)});
   }
   this.cameraPosition(world,t,dt,reset);
-  const grey=param.clouds??.07;
-  sky.uniforms.cloudy.value=grey;
-  sky.basePower=2.44*(1-.83*grey);
-  sky.baseAmbient=2.02-.11*grey;
-  scene.fog.density=(.00039+.0004*grey)*(1-.76*smooth(50,1190,camera.position.y));
-  water.u.sea.value=clamp((s.wind||0)*.014+amplitude*.64,0,2);
-  water.u.daylight.value=1-.9*grey;
+  const night=world.weather(s,t,dt,boatVisible);
+  if(this.night===undefined||abs(night-this.night)>.001||night!==this.night&&(night===0||night===1)){
+   this.night=night;
+   for(const o of this.objects)o.userData.setNight?.(night);
+  }
   this.reflect=watercraft||camera.position.y<90&&(mode==='fly'||t<this.lastRoadCheck+.18);
   if(!watercraft&&t>this.lastRoadCheck+.75){
     const ctx=s.vah.flow(x,z,s.world.line);
     this.lastRoadCheck=ctx.dist<195?t:t-.6;
     this.reflect=ctx.dist<195;
   }
-  for(const o of this.objects)o.userData.tick?.(camera,prefs.quality,t);
+  for(const o of this.objects)o.userData.tick?.(camera,prefs.quality,t,focus);
  }
 }

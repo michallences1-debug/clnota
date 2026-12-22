@@ -1,3 +1,4 @@
+import {serveDetail} from './tiles.mjs';
 // Local development preview, bound to loopback. Keep the last working build on an edit error.
 import {createServer} from 'node:http';
 import {readFile,stat} from 'node:fs/promises';
@@ -41,6 +42,7 @@ async function launch(){
   const path=req.url.split('?')[0];res.setHeader('Cache-Control','no-store');
   if(req.method!=='GET'||![host+':'+port,'localhost:'+port].includes(req.headers.host)){res.writeHead(403);res.end();return}
   if(path==='/favicon.ico'){res.writeHead(204);res.end();return}
+  if(path.startsWith('/sala/')){serveDetail(path,req,res).catch(()=>{res.writeHead(500);res.end()});return}
   if(path==='/live'){
    res.writeHead(200,{'Content-Type':'text/event-stream','Connection':'keep-alive'});
    clients.add(res);req.on('close',()=>clients.delete(res));broadcast();return;

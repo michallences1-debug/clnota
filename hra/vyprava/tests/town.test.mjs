@@ -492,3 +492,43 @@ test('true compass follows meridians and wind stays geographic through the delta
   assert.ok(Math.abs(t.forces.vietor.Y)<1e-6);
 });
 
+
+test('both lock walls and launch clearance follow beam and deployed canisters',()=>{
+  const t=new Town(vah);
+  for(const [tanks,widthExtra,tankOffset,half] of [
+    [false,0,0,.6756],[false,.2,.4,.7756],[true,0,0,1.075],[true,.2,.4,1.575]
+  ]){
+    t.config=configuration({tanks,widthExtra,tankOffset},true);
+    assert.ok(Math.abs(t.boatDimensions().half-half)<1e-6);
+    for(const l of channel.locks){
+      const [a,b]=l.gates,{dx,dz}=a,x=(a.x+b.x)/2,z=(a.z+b.z)/2;
+      for(const side of [-1,1]) for(const dir of [-1,1]){
+        const yaw=Math.atan2(dir*dx,-dir*dz),state={id:l.id,open:0};
+        const block=gap=>t.boatBlock(x-side*dz*(l.half-gap),z+side*dx*(l.half-gap),yaw,state);
+        assert.equal(block(half+.047),null,l.name);
+        assert.equal(block(half-.014),'Stena komory',l.name);
+      }
+      const start=t.launch(x,z);
+      assert.ok(start && channel.wet(start.x,start.z,half+.022),l.name);
+      assert.equal(t.boatBlock(start.x,start.z,start.yaw,null),null,l.name);
+    }
+  }
+});
+
+test('the two local railway crossings stop the car at a warning and let it go when clear',async()=>{
+  const {default:rail}=await import('../assets/sala/rail.json',{with:{type:'json'}});
+  for(const [x,z,dx,dz,spacing,width] of rail.crossings.filter(g=>g[0]<1000)){
+    const t=new Town(vah),gate={x,z,dx,dz,spacing,width,warn:true};
+    t.jump(x-dx*36,z-dz*36,'car');
+    t.yaw=Math.atan2(dx,-dz);
+    t.railTraffic={gates:[gate],coaches:[]};
+    const along=()=>(t.x-x)*dx+(t.z-z)*dz;
+    assert.ok(Math.abs(along()+36)<1);
+    move(t,{boost:true},8);
+    assert.ok(Math.abs(t.speed)<.001);
+    assert.ok(Math.abs(along()+spacing+3.13)<.12);
+    gate.warn=false;
+    move(t,{boost:true},5);
+    assert.ok(along()>spacing&&t.speed>2);
+  }
+});

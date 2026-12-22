@@ -4,18 +4,17 @@ import base64
 from collections import defaultdict
 import json
 from pathlib import Path
-import struct
 import time
 
 import numpy as np
 import osmium as osm
 import shapely as sh
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString
 from scipy.spatial import cKDTree
 
 from dunaj import save
 from dunaj_cover import ASSETS, hydro_tiles
-from dunaj_geo import COUNTRIES, SOURCE, SNAPSHOT, metric, wgs
+from dunaj_geo import COUNTRIES, SOURCE, SNAPSHOT
 from dunaj_land import axis_heights, SCALE
 
 TAGS = {
@@ -27,7 +26,6 @@ TAGS = {
     ('man_made', 'pier'): 7, ('man_made', 'jetty'): 7,
     ('highway', 'promenade'): 8, ('highway', 'cycleway'): 8,
 }
-KEYS = tuple(dict(TAGS).keys())
 MASK = np.array([400., 600.])
 
 
@@ -39,7 +37,6 @@ def samples():
         for poly in polygons:
             for ring in poly:
                 xy = np.asarray(ring).reshape((-1, 2))*scale
-                x, y = xy.T
                 for a, b in zip(xy, np.roll(xy, -1, axis=0)):
                     if ((a[0] == b[0] and abs(a[0]/.06-round(a[0]/.06)) < 1e-8)
                         or (a[1] == b[1] and abs(a[1]/.04-round(a[1]/.04)) < 1e-8)):
@@ -96,7 +93,6 @@ def scan(work):
     cells = {(i+u, j+v) for i, j in rough for u in (-2, -1, 0, 1, 2) for v in (-2, -1, 0, 1, 2)}
     for country in COUNTRIES:
         extract(work, country, cells)
-
 
 
 def pack(work):

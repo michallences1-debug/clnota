@@ -5,9 +5,9 @@ Pôdorysy, trasy a výšky budov používajú metre v mierke 1 : 1. Začiatok mi
 - Súbor `assets/sala/map.json` obsahuje spracované údaje © [prispievatelia OpenStreetMap](https://www.openstreetmap.org/copyright), ODbL 1.0, stav z 21. decembra 2026.
 - Súbor `assets/sala/buildings.json` obsahuje reprojektované budovy INSPIRE © GKÚ Bratislava, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), október 2026. Zo 4 878 záznamov má 4 820 meranú výšku. Doplnkové pôdorysy pochádzajú z OpenStreetMap.
 
-`src/sala-roads.js` generuje povrchy a značenie podľa línií a tried ciest. Uzly mapy určujú polohu priechodov, zastávok, semaforov a časti lámp. Šírky ulíc, doplnkové lampy, jednotlivé tabule, lavičky a vodorovné značenie sú vizuálne odhady. Svetlá semaforov sú statické. Mosty majú vlastné modely.
+`src/sala-roads.js` generuje povrchy a značenie podľa línií a tried ciest. Uzly mapy určujú polohu priechodov, zastávok, semaforov a časti lámp. Šírky ulíc, doplnkové lampy, jednotlivé tabule, lavičky a vodorovné značenie sú vizuálne odhady. Dve križovatky majú meniace sa signály zosúladené s [okolitou premávkou](ulice.md). Mosty majú vlastné modely.
 
-`src/sala-houses.js` používa pôdorysy vrátane vnútorných nádvorí a výšky z oboch zdrojov. Farebnosť, okná, dvere, balkóny, detaily fasád a tvary striech sú modelované podľa typu a rozmerov stavby. Budovy s osobitným modelom pamiatky sa z bežnej zástavby vynechávajú.
+`src/sala-houses.js` používa pôdorysy vrátane vnútorných nádvorí a výšky z oboch zdrojov. Odtiene striech sa odhadujú z ortofotomozaiky. Okná, dvere, balkóny, detaily fasád a chýbajúce tvary striech sú modelované podľa typu a rozmerov stavby. Budovy s osobitným modelom pamiatky sa z bežnej zástavby vynechávajú.
 
 ## Materiály
 

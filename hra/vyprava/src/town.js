@@ -1,6 +1,9 @@
+import { engine, paddles, rig, paddleFactor } from './drives.js';
 import city from '../assets/sala/map.json' with { type: 'json' };
 import official from '../assets/sala/buildings.json' with { type: 'json' };
+import waterfront from '../assets/dunaj/nabrezie.json' with { type: 'json' };
 import { bridgeHeight } from './sala-bridges.js';
+import { railGrade, railSpeed, railBlocked } from './rail-grade.js';
 import { channel } from './channel.js';
 import { paddleStroke } from './paddle.js';
 import { clamp, damp } from './route.js';
@@ -11,6 +14,11 @@ const modes = ['car', 'walk', 'fly', 'boat'];
 const powers = ['paddle', 'motor', 'sail', 'reef'];
 const waterY = -1.7;
 const frame = 1/60;
+// Longitudinal stations relative to the 2.28 m rig pivot, measured from
+// the stern. The bow narrows and the two pairs of floats sit farther aft.
+const hullStations=[[-1.714,.637,1],[-.92,.671,1],[-.46,.6756,1],[.14,.654,1],
+  [.769,.596,1],[1.339,.48,.843],[1.783,.32,.475],[2.116,.153,.207],[2.297,.055,.05]];
+const floatStations=[-1.14,-.845,.24,.535];
 const sign = Math.sign;
 const heading = (dx,dz) => atan2(dx,-dz);
 const approach = (v,goal,amount) => v+clamp(goal-v,-amount,amount);
@@ -32,18 +40,35 @@ export const places = [
   { id:'radnica', name:'Mestský úrad', x:-154, z:-132, mode:'walk', stamp:false },
   { id:'dom', name:'Dom ľudového bývania', x:-273, z:-213, mode:'walk', stamp:false },
   { id:'kultura', name:'Dom kultúry', x:-387, z:-459, mode:'walk', stamp:false },
-  { id:'stanica', name:'Železničná stanica', x:-1124, z:349, mode:'car', stamp:false },
-  { id:'stadion', name:'Štadión Šaľa', x:211, z:-1599, mode:'fly', stamp:false },
+  { id:'stanica', name:'Železničná stanica', x:-1117.55, z:354.1, mode:'walk', stamp:false },
+  { id:'autobusy', name:'Autobusová stanica', x:-1146.8, z:320.7, mode:'walk', stamp:false },
+  { id:'stadion', name:'Štadión Šaľa', x:211, z:-1599, y:67, mode:'fly', stamp:false },
   { id:'pomocnica', name:'Veča · Kostol Panny Márie', x:863, z:-1401, mode:'walk', stamp:false },
   { id:'vodojem', name:'Vodojem', x:778, z:1303, mode:'fly', stamp:false },
   { id:'hetmen', name:'Hetméň', x:2318, z:3172, mode:'walk', stamp:false },
+  { id:'kilic', name:'Kilič', x:912.6, z:7303.32, mode:'walk', stamp:false },
+  { id:'trojica', name:'Námestie sv. Trojice', x:-137.8, z:-143.8, mode:'walk', stamp:false },
+  { id:'juraj', name:'Námestie sv. Juraja', x:-514, z:190.2, mode:'walk', stamp:false },
+  { id:'novorodenci', name:'Park novorodencov', x:31.2, z:-25.9, mode:'walk', stamp:false },
+  { id:'lesopark', name:'Lesopark', x:213.8, z:-727, mode:'walk', stamp:false },
+  { id:'kupalisko', name:'Park pri kúpalisku', x:-613.1, z:-880.9, mode:'walk', stamp:false },
+  { id:'zimny', name:'Zimný štadión', x:-555.1, z:-1107.4, mode:'walk', stamp:false },
+  { id:'lodenica', name:'Areál Lodenica', x:1231, z:-872, y:72, mode:'fly', stamp:false },
+  { id:'marina', name:'Prístav pri Váhu', x:-673, z:-1580, y:69, mode:'fly', stamp:false },
+  { id:'duslo', name:'Duslo · priemyselný areál', x:4137.4, z:-3517.5, y:213, mode:'fly', stamp:false },
+  { id:'kralova', name:'Vodné dielo Kráľová', x:-3564, z:-4186, y:142, mode:'fly', stamp:false },
 ];
 const stamps = places.filter(p=>p.stamp);
 const beach = places.find(p=>p.id==='plaz');
 const lookAt = {
   centrum:[-125.6,-123.1], margita:[-82,-140], kastiel:[-39,-218],
   radnica:[-172,-117], dom:[-264,-224], kultura:[-403,-483],
-  pomocnica:[836,-1411], hetmen:[2333,3193], vodojem:[802,1296]
+  pomocnica:[836,-1411], hetmen:[2333,3193], vodojem:[802,1296],
+  stanica:[-1121.12,363.28], autobusy:[-1152.4,326.03], kilic:[924.89,7292.04],
+  trojica:[-109.78,-117.47], juraj:[-515.7,187.1], novorodenci:[36.5,-23.2],
+  lesopark:[217.2,-722.1], kupalisko:[-711,-965], zimny:[-564,-1118],
+  lodenica:[1324,-817], marina:[-610,-1672], duslo:[4339.27,-3733.66],
+  kralova:[-3727.2,-4431.4], stadion:[225,-1641]
 };
 
 // One grid for point queries. Expand the indexed rectangles by the query
@@ -141,6 +166,9 @@ const named=e=>e.name && e.type!==9;
 const overpass=e=>e.bridge;
 function areaName(x,z) {
   if(hypot(x-2333,z-3193)<1120) return 'Hetméň';
+  if(hypot(x-921,z-7270)<810) return 'Kilič';
+  if(hypot(x-4400,z+3518)<1190) return 'Duslo';
+  if(hypot(x+3727,z+4431)<645) return 'Vodné dielo Kráľová';
   if(x>350 && z<-1020) return 'Veča';
   if(z>1950) return 'Južný chotár';
   return 'Šaľa';
@@ -152,7 +180,8 @@ const monuments=[
   [-109.78,-117.47,2.19,10],[-89.88,-127.81,.765,3.52],[-96.92,-135.54,.765,3.38],
   [-150.4,-123.94,.485,3.86],[-146.03,-128.55,.485,3.65],[-141.87,-132.93,.485,3.51],
   [802.09,1295.67,1.748,39.1],[-80.95,-143.17,4.167,34.9],
-  [1084.74,-2011.86,2.91,25.5],[854.4,-1407.88,2.7,17.1]
+  [1084.74,-2011.86,2.91,25.5],[854.4,-1407.88,2.7,17.1],
+  ...waterfront.stacks
 ];
 class District {
   constructor(){
@@ -276,8 +305,8 @@ export class Town {
   groundHeight(x,z,yaw,mode,prior=null) {
     const car=mode==='car', radius=car ? .987 : .343;
     const w=this.world;
-    if(!inTown(w,x,z))return null;
-    const h=bridgeHeight(x,z);
+    if(!inTown(w,x,z)||railBlocked(this,x,z,radius,mode))return null;
+    const h=bridgeHeight(x,z)??railGrade(x,z,prior);
     const raised=h!==null && (prior===null || abs(prior-h)<.36);
     if(!raised && prior>.36)return null;
     if(!raised && h!==null){
@@ -291,7 +320,7 @@ export class Town {
       if(raised && h>.257){
         for(const side of [-1,1]){
           const a=u-side*dz*radius,c=v+side*dx*radius;
-          if(bridgeHeight(a,c)===null)return null;
+          if((bridgeHeight(a,c)??railGrade(a,c,prior))===null)return null;
         }
         // Keep a car between the steel barriers instead of letting it
         // travel along the pedestrian path on the other side of a rail.
@@ -301,23 +330,46 @@ export class Town {
         }
       } else if(w.water.intersects(u,v,3.073+radius))return null;
     }
-    return raised ? h : 0;
+    const level=raised?h:0;
+    if(this.roadTraffic?.blocked(this,x,z,level,yaw,mode))return null;
+    return level;
+  }
+
+  boatDimensions(){
+    const b=this.vah?.models?.[this.power],p=this.config;
+    const spread=.5*clamp(setting(p?.widthExtra,setting(b?.sirka,0)),0,.2);
+    const offset=clamp(setting(p?.tankOffset,setting(b?.kanVon,0)),0,.4);
+    const floats=p?.tanks??b?.kanistre??true;
+    return {spread,floats,half:spread+(floats?1.075+offset:.6756)};
   }
 
   boatBlock(x,z,yaw,state=this.lock) {
-    const dx=sin(yaw)*1.568,dz=-cos(yaw)*1.568;
-    for(let i=-1;i<=1;i++){
-      const u=x+i*dx,v=z+i*dz;
-      const hit=channel.contact(u,v,.928,state);
+    // All supported loadouts fit into this broad-phase disc. In open water
+    // this is the only GIS lookup. Near a bank use the actual beam instead.
+    if(!channel.contact(x,z,2.57,state))return null;
+    const {spread,floats,half}=this.boatDimensions();
+    const dx=sin(yaw),dz=-cos(yaw);
+    for(const [d,r,k] of hullStations){
+      const hit=channel.contact(x+d*dx,z+d*dz,r+spread*k+.012,state);
       if(hit)return hit;
+    }
+    if(floats){
+      const reach=half-.19;
+      for(const d of floatStations){
+        const u=x+d*dx,v=z+d*dz;
+        // The extra 22 mm cover the outer straps on a 380 mm canister.
+        const hit=channel.contact(u-reach*dz,v+reach*dx,.212,state)||
+          channel.contact(u+reach*dz,v-reach*dx,.212,state);
+        if(hit)return hit;
+      }
     }
     return null;
   }
 
   launch(x,z){
-    const w=this.world;
+    const w=this.world,{half}=this.boatDimensions();
     const valid=(u,v,direction=1)=>{
-      if(!channel.wet(u,v,.96))return null;
+      if(!channel.wet(u,v,half+.022))return null;
       const ctx=this.vah.flow(u,v,w.line,this.config);
       // Push off at a shallow angle to the current. At Veľká pláž the
       // shoreline curves inwards after 50 m, straight into a parallel bow.
@@ -423,7 +475,7 @@ export class Town {
 
   flightFloor(x,z){
     const building=this.world.obstacle(x,z,3.14);
-    const deck=bridgeHeight(x,z);
+    const deck=bridgeHeight(x,z)??railGrade(x,z);
     return max(3.62,building+2.7,deck===null ? 0 : deck+11.72);
   }
 
@@ -437,7 +489,7 @@ export class Town {
     let pos;
     if(mode==='fly'){
       [x,z]=flightPoint(x,z);
-      const alt=this.mode==='fly' ? this.y : 32;
+      const alt=!keep&&finite(place?.y) ? place.y : this.mode==='fly' ? this.y : 32;
       pos={x,z,y:max(this.flightFloor(x,z),finite(alt) ? alt : 32),yaw};
     } else if(mode==='boat'){
       if(!this.vah?.flow || !this.vah?.sail)return false;
@@ -527,13 +579,16 @@ export class Town {
       // Sample at the axles of the rendered wagon, forward along local -Z.
       // A street under the viaduct stays level even with a deck overhead.
       const dx=sin(this.yaw),dz=-cos(this.yaw);
-      const front=bridgeHeight(x+dx*1.355,z+dz*1.355) ?? 0;
-      const rear=bridgeHeight(x-dx*1.323,z-dz*1.323) ?? 0;
+      const level=(u,v)=>bridgeHeight(u,v)??railGrade(u,v,this.y)??0;
+      const front=level(x+dx*1.355,z+dz*1.355);
+      const rear=level(x-dx*1.323,z-dz*1.323);
       this.pitch=this.y>0 ? atan2(front-rear,2.678) : 0;
     }
     if(this.y>.21 && this.mode!=='fly' && bridgeHeight(x,z)!==null){
       this.street=x>1300 ? 'Železničný most' : z<-957 ? 'Most do Veče' : 'SNP';
       this.onRoad=x<=1300;
+    } else if(this.y>.21&&this.mode!=='fly'&&railGrade(x,z,this.y)!==null){
+      this.street='Železničný násyp';this.onRoad=false;
     } else this.street=label;
   }
 
@@ -573,7 +628,7 @@ export class Town {
     if(this.crewInput)for(const member of this.crewInput)member.stroke=0;
     if(this.soloInput)for(const member of this.soloInput)member.stroke=0;
     this.ship.u=0;this.ship.s=0;this.ship.w=0;
-    if(this.power==='sail'||this.power==='reef')this.power='paddle';
+    if(rig(this))this.power=engine(this)?'motor':'paddle';
   }
 
   // Only the gate machinery is timed. The player always steers into,
@@ -690,6 +745,8 @@ export class Town {
       else if(boost)this.speed=approach(v,limit,max(0,(v<0 ? 8.44 : traction*this.pedal)-gravity)*dt);
       else if(brake)this.speed=approach(v,-6.2,(v>0 ? 8.68+gravity : max(0,2.44+gravity))*dt);
       else this.speed=sign(v)*max(0,speed-(.449+.0031*v*v+sign(v)*gravity)*dt);
+      this.speed=railSpeed(this,dt);
+      if(this.roadTraffic)this.speed=this.roadTraffic.safeSpeed(this,dt);
       let turn=tan(this.steer*.478)*this.speed/2.678;
       const grip=(this.onRoad ? 7.38 : 4.52)/max(1,speed);
       turn=clamp(turn,-grip,grip);
@@ -793,7 +850,7 @@ export class Town {
     const crew=solo ? (this.soloInput ??= [paddler(),paddler(),paddler()]) :
       (this.crewInput ??= [paddler(),paddler()]);
     const count=solo ? clamp(config.people??2,1,3) : 2;
-    const paddling=this.power==='paddle'&&!this.lock?.active;
+    const paddling=paddles(this)&&!this.lock?.active;
     let thrust=0,helm=0,total=0;
     for(let i=0;i<count;i++){
       const state=crew[i],keys=solo?inputs:inputs[i]||{},side=i===0?1:i===1?-1:0;
@@ -802,7 +859,7 @@ export class Town {
       total+=force;
       state.lean=solo ? axis(keys.lean) : damp(state.lean,axis(keys.lean),4.8,dt);
       state.bailing=clamp(setting(solo?(i===0?this.bailing:0):keys.bailing,0),0,.86);
-      const ready=paddling&&!keys.hand&&!state.bailing&&rate>0&&force>0;
+      const ready=paddling&&!(i===0&&engine(this))&&!keys.hand&&!state.bailing&&rate>0&&force>0;
       const turn=ready?axis(keys.steer):0;
       state.steer=paddling ? turn : i===0 ? axis(keys.steer) : 0;
       const drive=ready&&!!keys.boost!==!!keys.brake ? (keys.boost?1:-.6) : 0;
@@ -817,13 +874,14 @@ export class Town {
       // Configured newtons are peak values. A half-sine pull followed
       // by the recovery averages 85/π ≈ 27 N per person at steady pace.
       const {efficiency}=paddleStroke({
+        widthExtra:config.widthExtra,heightExtra:config.heightExtra,
         seat:i,side:i===1&&count===3?-1:undefined,phase:state.phase,stroke:state.stroke,
         lean:state.lean,trim:i===0?config.trimA:i===1?config.trimB:0,
         reverse:state.reverse,steer:turn,draft:this.draft??this.vah.models.paddle.ponor,
         roll:this.roll,pitch:(this.hydro?.pitch||0)+.004*this.ship.u,
         heave:this.hydro?.heave,leftWave:this.hydro?.leftWave,rightWave:this.hydro?.rightWave
       },this.blade);
-      const pull=force*state.stroke*max(0,sin(2*PI*state.phase))*efficiency;
+      const pull=force*state.stroke*max(0,sin(2*PI*state.phase))*efficiency*(axial>0?paddleFactor(this.ship.u):1);
       state.pull=axial*pull;
       thrust+=state.pull;
       helm+=(solo?1.43*turn:.39*side*axial+1.23*turn)*pull;
@@ -833,7 +891,7 @@ export class Town {
     if(!solo)this.lean=clamp(bok/.35,-1,1);
     this.stroke=max(crew[0].stroke,count>1?crew[1].stroke:0,count>2?crew[2].stroke:0);
     this.strokePhase=crew[0].phase;
-    return {bok,thrust:thrust/(total||1),helm:helm/(total||1)};
+    return {bok,newtons:thrust,thrust:thrust/(total||1),helm:helm/(total||1)};
   }
 
   paddle(keys,dt,emit) {
@@ -851,8 +909,9 @@ export class Town {
     const ctx=this.vah.flow(this.x,this.z,w.line,this.config);
     ship.x=this.x;ship.z=this.z;ship.a=PI/2-this.yaw;
     let thrust=0, helm=this.steer;
-    if(this.power!=='motor')this.throttle=0;
-    if(controls.hand&&!this.handDown){
+    const motor=engine(this),blades=paddles(this);
+    if(!motor)this.throttle=0;
+    if(controls.hand&&!this.handDown&&!motor){
       if(this.power==='sail'){
         this.power='reef';
         emit('info','Plachta skrátená');
@@ -862,18 +921,23 @@ export class Town {
       }
     }
     this.handDown=!!controls.hand;
-    if(this.power==='motor'){
+    if(motor){
       if(controls.hand)this.throttle=0;
-      else this.throttle+=(Number(!!controls.boost)-Number(!!controls.brake))*.635*dt;
+      else {
+        const axisInput=axis(controls.gas);
+        const drive=axisInput||(!blades||inputs?Number(!!controls.boost)-Number(!!controls.brake):0);
+        this.throttle+=drive*.635*dt;
+      }
       thrust=this.throttle;
       // Steering at low speed comes from propeller wash. Without thrust
       // the boat can steer only while it still moves through the water.
       const reverse=ship.u<-.125 || (ship.u<=.125 && thrust<0);
       helm*=clamp(abs(ship.u)*.646+Math.sqrt(abs(thrust))*.781)*(reverse ? -1 : 1);
-    }else if(this.power==='paddle'&&crew){
+      if(crew&&blades)helm+=crew.helm;
+    }else if(blades&&crew){
       thrust=crew.thrust;helm=crew.helm;
       this.steer=clamp(helm,-1,1);
-    }else if(this.power==='paddle'){
+    }else if(blades){
       const drive=keys.hand ? 0 : keys.brake ? -.6 : keys.boost ? 1 : 0;
       this.stroke=approach(this.stroke,max(abs(drive),abs(this.steer)),dt*5);
       this.strokePhase=(this.strokePhase+dt*(.62+this.stroke*.49))%2;
@@ -883,14 +947,15 @@ export class Town {
       helm=helm*(.764+.218*catchPhase)+.045*drive*sin(this.strokePhase*PI);
     }else{
       // The sail model resolves apparent wind, boom angle and heel.
-      // No auxiliary paddle thrust is applied while the sail is up.
       helm*=clamp(abs(ship.u)*.845);
     }
-    if(this.power!=='paddle')this.stroke=0;
+    if(!blades)this.stroke=0;
     const before=this.power;
     const steer=clamp(helm*setting(this.config?.steering,1),-1,1);
     const bok=crew?.bok??crewOffset(this.config,axis(keys.lean),axis(keys.lean));
-    this.vah.sail(this,{throttle:thrust,steer,bok},ctx,dt);
+    const motorN=motor?this.throttle*(this.config?.motorThrust??400):0;
+    const paddleN=crew?crew.newtons:undefined;
+    this.vah.sail(this,{throttle:thrust,steer,bok,paddleN,motorN},ctx,dt);
     if(before==='sail'&&this.power==='reef')emit('info','Silný náklon. Posádka skrátila plachtu.');
     const yaw=PI/2-ship.a;
     let blocked=this.boatBlock(ship.x,ship.z,yaw);

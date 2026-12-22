@@ -1,3 +1,4 @@
+import {livePanel} from './activity.js';
 import {Helm} from './helm.js';
 
 const app=new Helm(__CLNOTA_TEST__,!__CLNOTA_TEST__&&/^https?:$/.test(location.protocol));
@@ -41,7 +42,7 @@ function syncBuild(){
  setInterval(update,30000);
 }
 app.start().then(async()=>{
- syncBuild();
+ syncBuild();livePanel(app);
  await app.progress(app.online?'Pripájam k spoločnému člnu…':'Dokončujem scénu…');
  await Promise.race([Promise.all([app.level.ready,app.net?.firstState]),new Promise(r=>setTimeout(r,6400))]);
  app.world.force=true;

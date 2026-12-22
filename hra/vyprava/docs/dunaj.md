@@ -34,6 +34,8 @@ Celé čísla `x,y` sú zemepisná dĺžka a šírka v tomto poradí. Po vynáso
 - Tretie pole obsahuje deväťbajtové záznamy budov vybraných z nábrežia. Dve 16-bitové súradnice v rozsahu 0 až 65 535 vyjadrujú polohu v bunke. Ďalšie bajty obsahujú dĺžku, šírku a výšku v metroch, natočenie v 1/256 polotáčky a typ. Najvyšší bit typu označuje odhad výšky. Obálka budovy je zjednodušený natočený obdĺžnik. Strechy, fasády a konkrétne stromy sú modelované.
 - Štvrté pole obsahuje 16-bitové indexy trojuholníkov suchej zeme. Prvé štyri vrcholy sú rohy bunky od severozápadu v smere hodinových ručičiek. Ďalšie vrcholy zdieľa terén s vodnými polygónmi podľa poradia v bunke. Po zmene vody treba terén prepočítať.
 
+[Nábrežné komunikácie](../assets/dunaj/lines.json) obsahujú 12 677 úsekov v 436 bunkách. V okolí miest a prístavov zachovávajú polohu ciest, železníc, múrov, nábreží a cyklotrás. Šírky pásov aj výšky múrov sú odhadnuté. Dve úvodné jednobajtové hodnoty každého záznamu sú typ a počet bodov, nasledujú 16-bitové páry súradníc v bunke. Typy 1 až 3 označujú cesty, 4 železnicu, 5 nábrežie alebo múr a 8 cyklotrasu alebo promenádu. Mesto Šaľa má vlastnú cestnú sieť, takže je z tohto výrezu vynechané.
+
 ## Obnova dát
 
 Použitý je Python 3.14 s balíkmi osmium, pyproj, NumPy, Shapely 2.2, SciPy, Rasterio a Requests. Do pracovného priečinka patria súbory `slovakia.osm.pbf`, `hungary.osm.pbf`, `croatia.osm.pbf`, `serbia.osm.pbf`, `romania.osm.pbf`, `bulgaria.osm.pbf` a `moldova.osm.pbf` z uvedeného dátumu. Pri novšom výreze opätovne skontroluj identifikátory a väzby objektov. Hra za behu nič nesťahuje.
@@ -44,13 +46,20 @@ python tools/geo/dunaj_osm.py "$WORK"/*.osm.pbf
 python tools/geo/dunaj.py "$WORK"
 python tools/geo/dunaj_cover.py "$WORK"
 python tools/geo/dunaj_land.py "$WORK"
+python tools/geo/dunaj_quays.py "$WORK"
 ```
 
-Posledné dva kroky vyžadujú aj hotové súbory `assets/vah/map.json` a `assets/vah/water.json`. Len posledný krok sťahuje chýbajúce zdrojové výškové dlaždice. Vstupy, dočasné výrezy OSM a súbory HGT ostávajú v pracovnom priečinku.
+Posledné tri kroky vyžadujú aj hotové súbory `assets/vah/map.json` a `assets/vah/water.json`. Chýbajúce zdrojové výškové dlaždice sťahuje `dunaj_land.py`. Pri nezmenenom vstupe a hotových medzivýsledkoch možno `dunaj_quays.py` spustiť s prepínačom `--reuse`. Vstupy, dočasné výrezy OSM a súbory HGT ostávajú v pracovnom priečinku.
 
 ## Napojenie ortofotomapy Šale
 
 [Orez pôvodných vrstiev](../assets/dunaj/join.json) rozširuje masku vody až po okraj ortofotomozaiky. Spája miestne jazerá so zákresom Váhu vrátane nádrže Kráľová a južného okraja pri Seliciach. V priestore dvoch vrát komory Kráľová pokračuje modelovaná voda aj pod zatvorenými vrátami. Pohyb obmedzuje samostatná kolízia brány. Textúry ortofotomozaiky SR zostávajú pôvodné, © GKÚ Bratislava, NLC pod CC BY 4.0. Orez obnoví príkaz `python tools/geo/dunaj_join.py`.
+
+[Detaily Šale](../assets/dunaj/nabrezie.json) kombinujú OSM a INSPIRE Buildings © GKÚ Bratislava, október 2026, pod [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Tri pláže a tri lodné rampy kopírujú trojuholníky brehu. Šírka rámp a smer jednej rampy mapovanej jediným bodom sú odhadnuté. Sklon preberajú z herného terénu. Každý vrchol ukladá `x,z` v centimetroch a medzi nimi výšku `y` v milimetroch.
+
+Miestne údaje obsahujú 36 valcových zásobníkov, päť komínov, tri otvorené nádrže, žeriav, 13 ihrísk a dve tribúny. Poloha a natočenie vychádzajú zo zákresov, detaily sú modelované. Pri zásobníkoch a komínoch označuje posledná jednotka výšku zo zdroja, nula odhad. Pre zvyšné objekty sú polohy a rozmery v miestnych metroch a uhly v radiánoch. Pole `replace` zabraňuje prekrytiu 16 bežných modelov budov s vlastnými modelmi. Pole `treeless` vynecháva 22 nesprávne rozpoznaných korún stromov priamo na ihriskách.
+
+Po príprave podkladov Šale spusti `python tools/geo/dunaj_sala.py "$CITY_WORK/local.jsonl"`. Skript očakáva miestny výrez z `tools/geo/subset.py`, dátové súbory Šale a obnovený `join.json`.
 
 ## Rozpoznateľné stavby
 

@@ -5,7 +5,7 @@ import { expandVah } from '../src/vah.js';
 import { Town } from '../src/town.js';
 import { Skipper } from '../src/skipper.js';
 import { configuration, models, loadout } from '../src/config.js';
-import { hydroReset, hydroReadout, hydroStep, loadedHull } from '../src/hydro.js';
+import { hydroReset, hydroReadout, hydroStep, loadedHull, renderWaves } from '../src/hydro.js';
 
 const context={};
 for(const name of ['data','fyzika']){
@@ -187,4 +187,28 @@ test('wet mass affects real acceleration, and exiting the stability curve stops 
   const frozen=b.t.roll;
   b.sim.step(input,dt,()=>{});
   assert.equal(b.t.roll,frozen);
+});
+
+test('world-space wave uniforms reproduce the centre and both paddle stations without changing the model',()=>{
+  const {t}=boat();
+  const out=Array.from({length:14},()=>({}));
+  for(const angle of [0,.82,2.1,-.38]){
+    t.wave=.32;t.depth=.66;t.period=.93;t.windBearing=131;t.convergence=.076;t.yaw=angle;
+    t.ship.u=2.2;t.ship.s=-.24;
+    hydroStep(t,dt,0);
+    const h=structuredClone(t.hydro);
+    assert.equal(renderWaves(t,out),out);
+    assert.deepEqual(t.hydro,h);
+    const sample=(forward,across)=>{
+      const x=Math.sin(t.yaw)*forward+Math.cos(t.yaw)*across;
+      const z=-Math.cos(t.yaw)*forward+Math.sin(t.yaw)*across;
+      return out.reduce((sum,w)=>sum+w.w*Math.cos(w.z-w.x*x-w.y*z),0);
+    };
+    near(sample(0,0),h.eta,1e-10);
+    near(sample(.536-2.28,-1.218),h.leftWave,1e-10);
+    near(sample(3.318-2.28,1.20),h.rightWave,1e-10);
+  }
+  t.wave=0;
+  assert.ok(renderWaves(t,out).every(w=>w.w===0));
+  assert.equal(renderWaves({}).length,14);
 });

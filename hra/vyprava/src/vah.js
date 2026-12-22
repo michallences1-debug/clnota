@@ -1,3 +1,4 @@
+import {equipment} from './config.js';
 // Michal's ten-kilometre reach uses a local tangent chart. Reproject it to
 // the town grid (UTM 33N). Quadratic fitted to EPSG:32633 with pyproj on a
 // 200 m grid, residual below 1 mm on that grid, well below map resolution.
@@ -122,13 +123,24 @@ export class LocalVah {
   return adjustedFlow(approximate(x,z,track,this.river),config);
  }
  sail(s,keys,ctx,dt){
-   const b=loadedHull(s,this.models[s.power]);
+   let b=loadedHull(s,this.models[s.power]);
    const azimuth=(s.windBearing??310)*Math.PI/180-(s.convergence||0);
    const wind=s.wind/3.6;
    s.current=ctx.speed;s.depth=ctx.depth;
    const input={tah:keys.throttle ?? (keys.brake?-.6:keys.boost?1:0),otoc:-keys.steer,bok:keys.bok??(keys.lean||0)*.35,
     prudX:ctx.dx*ctx.speed,prudZ:ctx.dz*ctx.speed,vietorX:-wind*sin(azimuth),vietorZ:wind*cos(azimuth)};
+   if(s.config?.white||s.config?.lightbar&&s.config.lightbar!=='off')input.bok+=equipment(s.config).offset/(this.F.CLOVEK*b.ludia);
+   // The original integrator accepts one normalized thrust. Scale its
+   // force for this timestep, with the full signed sum and no clipping.
+   if(Number.isFinite(keys.paddleN)){
+     const force=keys.paddleN+(keys.motorN||0),limit=Math.max(1,Math.abs(force)*2);
+     b={...b,tah:limit};input.tah=force/limit;
+   }
+   const a=s.ship.a,wX=input.vietorX-input.prudX,wZ=input.vietorZ-input.prudZ;
+   const wx=wX*cos(a)-wZ*sin(a)-s.ship.u,wy=wX*sin(a)+wZ*cos(a)-s.ship.s;
    const v=this.F.krokClna(b,s.ship,input,dt);
+   v.motorN=keys.motorN||0;v.paddleN=keys.paddleN||0;
+   v.sailN=b.plachta?v.vietor.X-this.F.vietorNaCln(this.models.paddle,wx,wy).X:0;
    v.drive=b.tah*clamp(input.tah,-.6,1);v.bok=input.bok;s.forces=v;
    s.speed=hypot(v.vx,v.vz);s.boom=v.vietor?.rahno||0;
    s.roll=clamp(s.ship.r,-1.57,1.57);

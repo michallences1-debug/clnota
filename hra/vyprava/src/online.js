@@ -90,8 +90,8 @@ export class CrewLink{
  input(changed=true){
    if(!this.ready||this.seat<0)return;
    const a=this.app;
-   const {boost,brake,hand,steer,lean}=a.page||document.hidden?{boost:false,brake:false,hand:false,steer:0,lean:0}:a.input();
-   const v={type:'input',boost,brake,hand,steer,lean},sig=JSON.stringify(v);
+   const {boost,brake,hand,steer,lean,gas=0}=a.page||a.excursion||document.hidden?{boost:false,brake:false,hand:false,steer:0,lean:0}:a.input();
+   const v={type:'input',boost,brake,hand,steer,lean,gas},sig=JSON.stringify(v);
    if(changed&&this.sent===sig)return;
    if(this.send(v))this.sent=sig;
  }
@@ -123,7 +123,7 @@ export class CrewLink{
     }
    }
    if(m.changes.length)this.serial=m.changes.at(-1).n;else this.serial=0;
-   if(first||teleport||s.power!==m.boat.power||n.elapsed!==m.elapsed&&!n.running||s.litres!==m.boat.litres&&!n.running)a.world.force=true;
+   if(first||teleport||s.power!==m.boat.power||s.motorOn!==m.boat.motorOn||s.paddleOn!==m.boat.paddleOn||s.beam!==m.boat.beam||n.elapsed!==m.elapsed&&!n.running||s.litres!==m.boat.litres&&!n.running)a.world.force=true;
    this.queue.push({at:performance.now(),data:m});
    if(this.queue.length>8)this.queue.shift();
    if(!n.running||first||teleport)this.apply(m);

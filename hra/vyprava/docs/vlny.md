@@ -40,6 +40,8 @@ Pôvodný integrátor používa pri každom kroku hmotnosť aj s vodou. Odpor sa
 
 `hydroReset(s)` začne suchú skúšku. `hydroStep(s, dt, elapsed, emit)` nasleduje po pohybovom kroku s časmi v sekundách. `hydroReadout(s)` prepočíta údaje bez posunu času. Pri uložení sa zachová celé `s.hydro` vrátane fáz. Vykreslenie používa rovnaké hodnoty ako výpočet.
 
+`renderWaves(s, out)` vráti 14 zložiek s dvojicou čísel vlnového vektora v rad/m pozdĺž svetových osí X a Z, fázou pri člne v radiánoch a amplitúdou v metroch. Pre posun `(dx, dz)` od člna dá zložka `v` príspevok `v.w * cos(v.z - v.x * dx - v.y * dz)`. Smer vetra vychádza zo zemepisného severu a zohľadňuje miestnu konvergenciu mapovej siete `s.convergence`. Čítanie nemení čas ani fyzikálny stav.
+
 ```sh
 node --test tests/hydro.test.mjs tests/town.test.mjs
 ```

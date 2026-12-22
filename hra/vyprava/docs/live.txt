@@ -1,1 +1,1 @@
-Pripravujem obnovenie nastavení bez presunu, živé grafy a meranie síl na vode.
+Aktívna verzia obsahuje detailnejšiu Šaľu, funkčné priecestia, premávku a nový breh. O otvorí Dielňu, T vyhľadávanie a reset, I 56 meraní. Otestované od Šale po Sulinu.

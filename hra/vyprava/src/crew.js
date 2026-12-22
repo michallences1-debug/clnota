@@ -565,12 +565,21 @@ export function buildCrew(g,model,mat,plan,center){
   const pose=[zadak,stred,hacik].map((x,i)=>makeGuy(g,model,i,x,center,
     plan.rozmery.ponor_plny,blades,ranges,eyes[i],tips[i]));
   const mesh=g.mesh(mat,'Zadák, stred a háčik');
+  // A single flat rig with one rigid joint per body part. Keep the texture
+  // of bone matrices local to the skiff even 1500 km from Šaľa. Applying
+  // the world translation before skinning would quantize fingers to 12 cm.
+  // Three still applies the full model-view transform to the skinned mesh.
+  mesh.bindMode=T.DetachedBindMode;
+  for(const joint of mesh.skeleton.bones){
+    joint.matrixWorldAutoUpdate=false;
+    joint.matrixWorld=joint.matrix;
+  }
   const select=selectParts(mesh,ranges);
   const offsets=[.045,.08,.105],depths=new Float32Array(3);
   const states=pose.map(()=>({phase:0,effort:1,direction:1,independent:false}));
   let phase=0,light=false;
   function update(t,dt,mode,speed,steer,lean,stroke,bailing,upgraded,
-    people,firstPerson,resting,reverse,tiller,seat,crewInput,trimA,trimB,surface){
+    people,firstPerson,resting,reverse,tiller,seat,crewInput,trimA,trimB,surface,motorOn=false){
     // Network seats 0 and 1 map to physical stations 0 and 2. Maintain
     // separate visibility bits for bodies, heads (including necks) and pails.
     const seats=people>=3?7:people>=2?5:people>=1?1:0;
@@ -614,7 +623,8 @@ export function buildCrew(g,model,mat,plan,center){
       }
       const input=crewInput?.[i===1?2:i===2?1:0];
       const strength=input?min(1,max(0,input.stroke??0)):stroke;
-      const active=rowing&&(input?strength>.014:!resting);
+      const motion=motorOn&&i===0?'motor':mode;
+      const active=motion==='paddle'&&(input?strength>.014:!resting);
       const blend=state.independent===!!input?smooth:1;
       state.independent=!!input;
       state.effort+=(Number(active)-state.effort)*blend;
@@ -628,8 +638,8 @@ export function buildCrew(g,model,mat,plan,center){
       const side=min(1,max(-1,input?.lean??lean));
       const trim=min(.3,max(-.3,i===0?trimA:i===2?trimB:0));
       const bail=i===0?rearBail:i===2?bowBail:(input?.bailing??bailing);
-      const turn=rowing?min(1,max(-1,input?.steer??steer)):steer;
-      depths[i]=pose[i](t,state.phase,mode,turn,side,strength,speed,bail,
+      const turn=motion==='paddle'?min(1,max(-1,input?.steer??steer)):steer;
+      depths[i]=pose[i](t,state.phase,motion,turn,side,strength,speed,bail,
         state.effort,tiller,seats===5,trim,state.direction,surface);
     }
     eye.copy(eyes[viewer]);

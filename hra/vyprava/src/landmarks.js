@@ -33,13 +33,14 @@ export function workshop(night=false, paint=null) {
   const pick = arr => arr[Math.floor(rand()*arr.length)]
   const colorCache = new Map()
   const lit = rgb => rgb + 0x1000000
-  const glass = (p=.66) => night && rand() < p ? lit(pick([0xffc15e,0xffa64a,0xffe6a3])) : pick([windowBlue,0x354956,0x20343b])
+  const glass = (p=.66) => night && rand() < p ? lit(pick([0xffc15e,0xffa64a,0xffe6a3])) : pick([windowBlue,0x354956,0x20343b])+(paint?0x2000000:0)
   const light = (col=0xffd18a) => night ? lit(col) : ivory
   // Point order on a face is anticlockwise seen from the outside.
   function face(col, vertices, shade=1) {
-    const glow = col >= 0x1000000
+    const glaze = !!paint && col >= 0x2000000
+    const glow = !glaze && col >= 0x1000000
     const {p,c,i,surface} = buffers[+(!paint && glow)]
-    const skin = glow ? 11 : finishType
+    const skin = glow ? 11 : glaze ? 15 : finishType
     let color = colorCache.get(col)
     if (!color) colorCache.set(col, color = new THREE.Color(col & 0xffffff))
     const offset = p.length / 3
@@ -1120,7 +1121,8 @@ export function landmark(kind,{width=18,night=false,side=1}={}) {
 // live alongside each vertex. Category 11 is the workshop's lit colour.
 export const skin = Object.freeze({
   plain:0, concrete:1, pier:2, masonry:3, steel:4, asphalt:5,
-  earth:6, paint:7, plaster:8, tiles:9, sheet:10, reeds:12, timber:13
+  earth:6, paint:7, plaster:8, tiles:9, sheet:10, reeds:12, timber:13,
+  cobble:14, thatch:16
 })
 
 // Small repeating atlas generated locally. Independent octaves for mottling,
@@ -1206,7 +1208,7 @@ const weatherColour = /* glsl */ `
   float alloy=.0;
   vec3 dirt=vec3(1.);
   #ifdef CLN_TOWN
-    if (tag==11. || (tag==8. && diffuseColor.b>diffuseColor.r*1.41 && diffuseColor.r<.12)) {
+    if (tag==11. || tag==15.) {
       // The emissive colour stored on a selected pane is only visible after
       // sundown. During the day all glazing reflects the same sky gradient.
       float angle=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
@@ -1224,6 +1226,22 @@ const weatherColour = /* glsl */ `
       // Warm spill from the pedestrian lighting at the bases of facades.
       float lit=exp(-max(0.,P.y)*.27)*(.26+.74*pow(.5+.5*cos((P.x+P.z)*.761),3.));
       totalEmissiveRadiance+=diffuseColor.rgb*vec3(.186,.122,.054)*lit*clnNight;
+    } else if (tag==14.) {
+      // Rounded setts in the manor courtyard and at the folk house.
+      vec2 uv=plane+vec2(broad,chip)*.021;
+      float row=floor(uv.y/.176);
+      vec2 grid=vec2(uv.x/(.233+.041*clnRand(vec2(row,6.)))+mod(row,2.)*.5,uv.y/.176);
+      vec2 tile=abs(fract(grid)-.5);
+      float rim=clnJoint(.5-max(tile.x,tile.y),.064,localScale*.75);
+      float shade=clnRand(floor(grid))-.5;
+      relief=detail*(.007*shade-.011*rim+.003*small);
+      dirt=vec3(1.+detail*(shade*.33-.48*rim)+.58*broad+.29*small);
+    } else if (tag==16.) {
+      // Thatch follows the roof gradient.
+      vec2 roof=N.x>N.z ? vec2(P.z,P.y) : P.xy;
+      float straw=texture2D(clnWeather,roof*vec2(1.46,.21)).b-.5;
+      dirt=vec3(.76+straw*.79+.63*broad+.22*chip);
+      relief=(.011*straw+.003*chip)*detail;
     } else if (tag==9. || tag==10.) {
       bool metalRoof=tag==10.;
       vec2 roof=N.x>N.z ? vec2(P.z,P.y) : P.xy;
@@ -1248,7 +1266,7 @@ const weatherColour = /* glsl */ `
     if (tag==1. || tag==2. || tag==3.) {
       // Cement laitance, joints in the formwork and efflorescence. Heavy
       // mineral stains form under the cap rather than over the entire pier.
-      float leak=clamp(.65*run+.58*smoothstep(.61,.8,wash.b),0.,1.);
+      float leak=clamp(.83*run+.65*smoothstep(.59,.79,wash.b),0.,1.);
       float salt=smoothstep(.59,.8,dust.r*.25+rain.r*.35+wash.b*.4);
       float pores=smoothstep(.32,.44,chip*.6+small*.4);
       dirt=vec3(1.+broad*.64+small*.29+chip*.27-pores*.34+salt*.23);
@@ -1269,15 +1287,19 @@ const weatherColour = /* glsl */ `
           float bond=1.-smoothstep(.11,.46,localScale);
           dirt*=1.+bond*(vec3(.42,.43,.46)*shade-.42*grout-.116*bevel);
           relief+=bond*(.006*shade-.006*grout-.009*bevel);
-          leak*=.38+.62*smoothstep(-.4,2.87,P.y+rain.b);
+          leak*=.55+.45*smoothstep(-.4,2.87,P.y+rain.b);
+          dirt*=.93-.21*smoothstep(1.43,3.21,P.y+broad*.46);
         } else {
           vec2 lines=abs(fract(plane/vec2(2.82,1.242))-.5);
           float seam=clnJoint(min(.5-lines.x,.5-lines.y),.006,.32*localScale);
           dirt*=1.-detail*.18*seam;
           relief-=seam*.0034*detail;
-          if (tag==2.) leak*=.34+.66*smoothstep(-1.,4.38,P.y+.72*rain.r);
+          if (tag==2.) {
+            leak*=.51+.49*smoothstep(-1.,4.38,P.y+.72*rain.r);
+            dirt*=.93-.16*smoothstep(2.07,4.23,P.y+broad*.7);
+          }
         }
-        dirt*=mix(vec3(1.),vec3(.55,.483,.394),leak);
+        dirt*=mix(vec3(1.),vec3(.45,.38,.32),leak);
         dirt*=vec3(1.-smoothstep(.72,.88,rain.b)*.26);
       }
       if (tag>1.) {
@@ -1307,6 +1329,12 @@ const weatherColour = /* glsl */ `
       patina=.31;
     }
   #endif
+  if (tag==12.) {
+    // Uneven blades, leaning along the drip texture. The top of each
+    // crossed leaf card is clipped more heavily than its shaded base.
+    float stem=texture2D(clnWeather,vec2(plane.x*.83+.03*vSkin.y,P.y*.088)).b;
+    if (vSkin.y>.227+.793*smoothstep(.23,.71,stem+.16*chip)) discard;
+  }
   if (tag==6. || tag==12.) {
     dirt=vec3(1.+broad*1.34+.67*chip+.57*small);
     dirt*=mix(vec3(.78,.89,.82),vec3(1.09,.92,.79),wash.a);

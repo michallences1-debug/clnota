@@ -180,7 +180,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     ws.on('pong', () => { peer.missed = 0; });
     ws.on('message', (data, isBinary) => onMessage(peer, data, isBinary));
     ws.on('close', () => onClose(peer));
-    send(peer, { type: 'hello', version, occupied: occupied() });
+    send(peer, { type: 'hello', version: typeof version==='function'?version():version, occupied: occupied() });
   }
 
   function originAllowed(origin) {

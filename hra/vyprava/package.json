@@ -13,6 +13,9 @@
     "serve": "node tools/server.mjs",
     "publish:local": "node tools/publish.mjs",
     "test:coop": "node tools/two.mjs",
+    "test:workshop": "node tools/workbench.mjs",
+    "test:chart": "node tools/voyage.mjs",
+    "test:passage": "node tools/passage.mjs",
     "smoke": "node tools/smoke.mjs"
   },
   "dependencies": {

@@ -1,0 +1,88 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {makeRoom} from '../tools/room.mjs';
+import {defaults,validDesign,configuration,design,loadout} from '../src/config.js';
+import {structural,plyFactor} from '../src/loads.js';
+import {arrangement,paddleFactor} from '../src/drives.js';
+import {trial,rank,variants} from '../src/trials.js';
+
+test('Tri pohony sa skladajú v tom istom kroku a zadák pri motore nepádluje',async()=>{
+ const room=await makeRoom(),s=room.town;
+ room.presence(0,true);room.presence(1,true);
+ const act=(i,name,x={})=>room.handle(i,{type:'action',name,...x});
+ const az=(Math.round((s.yaw+s.convergence)*180/Math.PI)+90+360)%360;
+ room.sim.configure({wind:15,gust:0,currentScale:0,manualSea:true,height:0,windBearing:az});
+ assert.equal(act(1,'motor').type,'warn');act(0,'motor');room.advance(.2);
+ act(1,'sail');act(0,'gas',{pct:50});act(0,'start');
+ room.handle(1,{type:'input',boost:true});room.advance(.2);
+ assert.deepEqual(arrangement(s),{motor:true,paddle:true,sail:'sail'});
+ assert.equal(s.throttle,.5);assert.equal(s.crewInput[0].pull,0);assert.ok(s.crewInput[1].pull>0);
+ const v=s.reactions;
+ assert.equal(v.motorN,200);assert.ok(v.sailN>0);assert.ok(v.paddleN>0);
+ assert.equal(v.propulsion,v.sailN+v.paddleN+v.motorN);
+ assert.equal(v.thrust,v.motorN+v.paddleN);
+ const loaded=await makeRoom(room.snapshot());
+ assert.equal(loaded.tick,room.tick);assert.equal(loaded.epoch,room.epoch);
+ assert.deepEqual(arrangement(loaded.town),arrangement(s));assert.equal(loaded.town.throttle,0);
+ assert.equal(act(1,'gas',{pct:23}).type,'warn');act(0,'gas',{pct:4570});assert.equal(s.throttle,.5);
+ act(1,'sail');room.advance(.2);assert.equal(s.power,'reef');
+ act(1,'sail');room.advance(.2);assert.equal(s.power,'motor');
+ room.handle(0,{type:'input',hand:true});room.advance(.2);assert.equal(s.throttle,0);
+ act(0,'motor');room.advance(.2);assert.equal(s.power,'paddle');
+ assert.equal(paddleFactor(4),0);assert.ok(paddleFactor(3)>0&&paddleFactor(3)<paddleFactor(1));
+});
+test('Strecha dá dolu iba plachtu, odpojenie motora ponechá ostatné pohony',async()=>{
+ const r=await makeRoom(),s=r.town;
+ r.presence(0,true);r.sim.switch('motor');r.sim.switch('sail');
+ r.handle(0,{type:'set',key:'canopy',value:true});r.advance(.2);
+ assert.deepEqual(arrangement(s),{motor:true,paddle:true,sail:null});assert.equal(s.config.canopy,true);
+ r.sim.switch('sail');assert.equal(s.config.canopy,false);
+ r.handle(0,{type:'set',key:'motor',value:false});r.advance(.2);
+ assert.deepEqual(arrangement(s),{motor:false,paddle:true,sail:'sail'});
+});
+test('Dielňa nemení polohu, čas, prietok, posádku ani merania pri prepočte',async()=>{
+ const room=await makeRoom(),s=room.town;
+ room.sim.configure({flow:85,wind:39,manualSea:true,height:.4});room.sim.running=true;room.advance(.2);
+ const before=JSON.stringify(room.snapshot()),level=s.vah.river.hladina,model=s.vah.models;
+ const test=()=>trial(s.vah,{...s.config,flow:360,widthExtra:.12},{drive:'all'});
+ const a=test(),b=test();
+ assert.deepEqual(a,b);assert.equal(JSON.stringify(room.snapshot()),before);
+ assert.equal(s.vah.river.hladina,level);assert.equal(s.vah.models,model);assert.ok(a.mass>414);
+ const stop=trial(s.vah,{gust:0,wind:94,manualSea:true,height:0},{drive:'sail'});
+ assert.ok(stop.loss);assert.ok(stop.elapsed<2);assert.equal(stop.mean,null);
+ const calm={wind:15,manualSea:true,height:0,gust:0};
+ assert.ok(rank(stop,trial(s.vah,calm))>0);
+ const run=drive=>trial(s.vah,calm,{drive,gas:100});
+ assert.ok(run('motorSail').mean>run('motor').mean);
+ assert.equal([...variants(design(defaults))].length,54);
+});
+test('Zostava sa mení naraz, bez prepisu počasia alebo novších úprav druhého hráča',async()=>{
+ const r=await makeRoom(),s=r.town;
+ r.presence(0,true);r.presence(1,true);
+ const base=design(s.config),values={...base,ribHeight:45,ribWidth:20,widthExtra:.15};
+ const go=(v=values)=>r.handle(0,{type:'action',name:'design',base,values:v});
+ assert.equal(go({...values,cargo:20}).type,'warn');assert.equal(go({...values,widthExtra:7}).type,'warn');
+ assert.ok(validDesign(values));assert.equal(s.config.widthExtra,0);
+ r.handle(1,{type:'set',key:'wind',value:42});go();
+ assert.equal(s.config.wind,42);assert.equal(s.config.widthExtra,.15);
+ assert.equal(go(base).type,'warn');assert.equal(s.config.widthExtra,.15);
+ assert.equal(go([]).type,'warn');
+});
+test('Plný prierez, striedavé vrstvy, otočená lata aj spôsob podopretia',()=>{
+ assert.ok(Math.abs(plyFactor(3,false)-9)<1e-10);
+ assert.ok(Math.abs(plyFactor(5,false)-75/26)<1e-10);
+ assert.ok(Math.abs(plyFactor(5,true)-125/99)<1e-10);
+ assert.equal(plyFactor(0,false),1);
+ const q=configuration(),f=d=>structural({...q,...d},1,2,0,0);
+ assert.ok(Math.abs(f().rib.stress/f({ribWidth:20,ribHeight:45}).rib.stress-2.25)<1e-10);
+ assert.ok(Math.abs(f().rib.stress/f({fixed:true}).rib.stress-1.5)<1e-10);
+ assert.equal(f({impactFactor:5}).slam,10000);
+ assert.equal(loadout(q).hull,loadout({...q,ribWidth:20,ribHeight:45}).hull);
+});
+test('Elektroinštalácia sa započítava do hmotnosti a výdrž vychádza z príkonu',async()=>{
+ const r=await makeRoom(),s=r.town,n=r.sim;
+ const base=n.boat.m;n.configure({lightbar:'roof',white:true,batteryAh:10,lampW:125});
+ assert.ok(n.boat.m>base);n.toggleLights();n.electrics(1800);assert.equal(s.battery,.5);assert.equal(s.drawW,128);
+ n.electrics(1800);assert.equal(s.battery,0);assert.equal(s.whiteLight,false);assert.equal(s.beam,false);
+ n.configure({lightbar:'off'});assert.equal(s.drawW,0);assert.equal(s.lights,false);
+});

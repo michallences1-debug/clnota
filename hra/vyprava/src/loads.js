@@ -1,5 +1,6 @@
 // Diagnostic estimates, in SI. These compare a simplified section with user-selected
 // reference stresses. They are NOT failure criteria, material certificates or a load rating.
+import {engine} from './drives.js';
 import {clamp} from './route.js';
 const {cos,sin,PI,hypot,max,abs,atan2}=Math;
 export function section(q,span,width,height,limit,fixity){
@@ -8,12 +9,29 @@ export function section(q,span,width,height,limit,fixity){
  const stress=bending*6/(width*height*height)/1e6;
  return {stress,ratio:stress/limit,moment:bending};
 }
+// Three battens run lengthwise. Between them the plywood spans the beam.
+// Equal, alternating veneers, ignoring the stiffness of cross-grain layers.
+// Ratio = (section modulus of a solid plate)/(modulus of the selected plies).
+export function plyFactor(n,across){
+ if(!n)return 1;
+ let inertia=0,edge=0;
+ for(let i=across?0:1;i<n;i+=2){
+   const z=i-(n-1)/2;
+   inertia+=1/12+z*z;edge=max(edge,abs(z)+.5);
+ }
+ return n*n*edge/(6*inertia);
+}
 export function structural(p,head,impactSpeed,force,height){
  const pressure=p.density*9.81*max(0,head);
- const slam=.5*p.density*max(0,impactSpeed)**2;
+ const slam=.5*p.density*max(0,impactSpeed)**2*(p.impactFactor??1);
  const q=pressure+slam,span=p.ribSpace/1000;
  const bottom=section(q,span,1,p.skin/1000,p.skinRef,p.fixed);
+ bottom.fullStress=bottom.stress;
+ bottom.factor=plyFactor(p.plies,p.outerAcross);
+ bottom.stress*=bottom.factor;bottom.ratio=bottom.stress/p.skinRef;
  const rib=section(q*span,p.ribSpan,p.ribWidth/1000,p.ribHeight/1000,p.ribRef,p.fixed);
+ rib.simple=rib.stress*(p.fixed?1.5:1);
+ rib.fixed=rib.stress*(p.fixed?1:2/3);
  const d=p.mastDiameter/1000,t=p.mastWall/1000;
  const inertia=PI*(d**4-(d-2*t)**4)/64;
  const moment=max(0,force)*max(0,height);
@@ -55,9 +73,12 @@ export function readLoads(s,dt=0){
  const crew=dt&&Number.isFinite(v.bok)?v.bok*p.people*90:(p.trimA*p.massA+(p.people>1?p.trimB*p.massB:0));
  const roll=u.r,weight=h.mass*F.g;
  const restore=b.moment(roll),crewM=crew*F.g*cos(roll);
- const thrust=s.lock?.active?0:dt&&Number.isFinite(v.drive)?v.drive:s.power==='motor'?p.motorThrust*clamp(s.throttle,-.6,1):0;
+ const thrust=s.lock?.active?0:dt&&Number.isFinite(v.drive)?v.drive:engine(s)?p.motorThrust*clamp(s.throttle,-.6,1):0;
  const drag=b.odpor(u.u),turn=h.mass*u.w*u.u*.3;
- s.reactions={x:wind.X,y:wind.Y,windM:wind.naklon,sail:wind.plachta,thrust,drag,restore,
+ const motorN=dt&&!s.lock?.active?v.motorN||0:engine(s)&&!s.lock?.active?p.motorThrust*s.throttle:0;
+ const paddleN=dt&&!s.lock?.active?v.paddleN||0:0;
+ const sailN=dt&&!s.lock?.active?v.sailN||0:b.plachta?wind.X-F.vietorNaCln(s.vah.models.paddle,appX,appY).X:0;
+ s.reactions={motorN,paddleN,sailN,propulsion:motorN+paddleN+sailN,x:wind.X,y:wind.Y,windM:wind.naklon,sail:wind.plachta,thrust,drag,restore,
    crewM,turn,waveM:h.moment,damping:260*u.rw,
    rollM:wind.naklon+crewM+turn+h.moment-restore-260*u.rw,
    lateral:F.bocny(b,u.u,u.s),kg:b.KG,gz:weight?restore/(b.m*F.g):0,

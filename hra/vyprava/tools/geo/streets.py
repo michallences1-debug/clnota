@@ -13,6 +13,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 from pyproj import Transformer
 import shapely as sh
+import shapely.affinity
 
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = Transformer.from_crs(4326, 32633, always_xy=True)
@@ -363,6 +364,145 @@ def corridors(m, details):
     return out
 
 
+def pavements(m,roads,parking):
+    # Derive a continuous kerb around junctions, dropping it where a parking
+    # entrance or a driveway is present in the OSM road graph.
+    def merge(items):
+        return sh.unary_union(items, grid_size=.02)
+    def oval(x,z,a,b):
+        return sh.affinity.scale(sh.Point(x,z).buffer(1),a,b)
+    urban = oval(-366,-38,1350,1320).union(oval(1025,-1788,727,961))
+    asphalt=[]
+    foot=[]
+    for r,(kind,_,flag,_) in zip(roads,m['roads']):
+        if flag&2 or kind>4:
+            continue
+        asphalt.append(r.buffer(HALF[kind], quad_segs=3))
+        if kind<4 and not flag&1:
+            w = 1.68 if kind<3 else 1.28
+            foot.append(r.buffer(HALF[kind]+w,quad_segs=3))
+    streets=merge(asphalt)
+    paved=streets.buffer(1.86,quad_segs=3).buffer(-1.86,quad_segs=3)
+    margin=merge(foot).intersection(urban)
+    obstacles=merge(parking+[r.buffer(3.12) for r,(k,*_) in zip(roads,m['roads']) if k==9])
+    walks=margin.difference(paved).difference(obstacles)
+    walks=walks.buffer(-.26,quad_segs=2).buffer(.26,quad_segs=1)
+    def polygons(geom,small):
+        result=[]
+        for poly in pieces(sh.set_precision(geom.simplify(.113),.1)):
+            if poly.geom_type!='Polygon' or poly.area<small:
+                continue
+            result.append([packed(ring) for ring in [poly.exterior,*poly.interiors]])
+        return result
+    return polygons(walks,2.1),polygons(paved.difference(streets),.22)
+
+
+def street_life(assets,m,data,blocks,roads,parking):
+    # Keep walkers and cyclists on the mapped path, with room for their
+    # shoulders. Split at every change of surface instead of crossing lanes.
+    kinds=[r[0] for r in m['roads']]
+    hard=[r.buffer(HALF[t]+.72,quad_segs=2) for r,t in zip(roads,kinds) if t<=4 or t==9]
+    hard.extend(poly.buffer(1.05,quad_segs=1) for poly in blocks)
+    hard.extend(poly.buffer(.6,quad_segs=2) for poly in parking)
+    hard.extend(sh.LineString(coords(p)).buffer(.5,quad_segs=2) for _,p in data['fences'])
+    hard.extend(sh.Point(x*.1,z*.1).buffer(1.42 if kind in (0,2,9) else .83)
+                for x,z,kind,*_ in data['props'])
+    hard.extend(sh.Point(x*.1,z*.1).buffer(.68) for x,z,k in m['nodes'] if k==3)
+    # The independent sculptures of the pedestrian mall have no cadastral
+    # footprint. Keep both walking directions clear of each stone pedestal.
+    for x,z,r in [(-109.78,-117.47,5.25),(-89.88,-127.81,1.55),(-96.92,-135.54,1.55),
+                  (-150.4,-123.94,1.27),(-146.03,-128.55,1.27),(-141.87,-132.93,1.27)]:
+        hard.append(sh.Point(x,z).buffer(r,quad_segs=5))
+    obstacle=sh.STRtree(hard)
+    places=json.loads((assets.parent/'dunaj/join.json').read_text(encoding='utf8'))
+    ground=sh.unary_union([polygon(raw) for name,x,z,size,polys in places['tiles']
+                             if name.startswith('town') for raw in polys])
+    safe=ground.buffer(-.63,quad_segs=1)
+    bike_safe=ground.buffer(-1.32,quad_segs=1)
+    sh.prepare(safe)
+    trees=json.loads((assets/'trees.json').read_text(encoding='utf8'))['trees']
+    crowns=sh.STRtree(sh.points(np.asarray(trees).reshape(-1,3)[:,:2]*.1))
+    footways=[polygon(rings) for rings in data['walks']]
+    on_kerb=sh.STRtree(footways)
+    paths=[]
+    selected=[]
+
+    def add_route(kind,h,curve):
+        minimum=46 if kind==7 else 17
+        for line in pieces(curve):
+            if line.geom_type!='LineString' or line.length<minimum:
+                continue
+            if line.is_ring:
+                continue
+            mid=line.interpolate(.5,normalized=True)
+            in_centre=mid.distance(sh.Point(-133,-117))<192
+            # One person on the shorter paths, more on the pedestrian mall.
+            if not in_centre and kind==8 and line.length<48:
+                continue
+            if any(line.distance(q)<.71 for q in selected):
+                continue
+            selected.append(line)
+            paths.append([int(kind==7),h,packed(line)])
+
+    for k in (7,5,8):
+        candidates=sorted([r for r,(kind,_,flag,_) in zip(roads,m['roads'])
+                           if k==kind and not flag and r.length>17],key=lambda q:q.length,reverse=True)
+        for r in candidates:
+            if k==8 and not (-1600<r.centroid.x<1580 and -2350<r.centroid.y<1140):
+                continue
+            lane=r.offset_curve(.47,quad_segs=2) if k==5 else r
+            if not safe.intersects(lane):
+                continue
+            lane=lane.intersection(bike_safe if k==7 else safe)
+            extra=.69 if k==7 else 0
+            obstacles=[hard[i] for i in obstacle.query(lane,predicate='dwithin',distance=extra)]
+            obstacles.extend(crowns.geometries[i].buffer(.93,quad_segs=2)
+                             for i in crowns.query(lane,predicate='dwithin',distance=.97+extra))
+            if obstacles:
+                lane=lane.difference(sh.unary_union(obstacles).buffer(extra,quad_segs=2))
+            if lane.length<16:
+                continue
+            kerbs=sh.unary_union([footways[i] for i in on_kerb.query(lane,predicate='intersects')])
+            add_route(k,[12,11,10][(5,7,8).index(k)],lane.difference(kerbs.buffer(.36+extra)))
+            if k!=7:
+                add_route(k,108,lane.intersection(kerbs.buffer(-.31)))
+    # Fishing places are on level ground beside a sloping bank. The line
+    # finishes well outside the gravel shelf and away from the swimming area.
+    river=polygon(m['rivers'][0])
+    for seed in [(-406,-1348), (-277,-1282), (-149,-1228), (2,-1163),
+                 (-120,-1364), (23,-1378), (369,-1147), (302,-967),
+                 (992,-650), (1136,-499)]:
+        pick=sh.Point(*seed)
+        best=None
+        for q in range(0,84):
+            a=math.tau*q/84
+            origin=sh.Point(seed[0]+math.cos(a)*38,seed[1]+math.sin(a)*38)
+            coast=sh.shortest_line(origin,ground.boundary)
+            if coast.length<.05:
+                continue
+            x,z=coast.coords[-1]
+            dx,dz=(origin.x-x)/coast.length,(origin.y-z)/coast.length
+            if ground.covers(origin):
+                dx,dz=-dx,-dz
+            start=sh.Point(x-dx*1.03,z-dz*1.03)
+            target=sh.Point(x+dx*11.83,z+dz*11.83)
+            if not safe.contains(start) or not river.contains(target) or ground.covers(target):
+                continue
+            if len(obstacle.query(start,predicate='dwithin',distance=1.4)):
+                continue
+            if len(crowns.query(start,predicate='dwithin',distance=2.48)):
+                continue
+            if any(q.distance(start)<1.9 for q in selected):
+                continue
+            if not best or start.distance(pick)<best[0]:
+                best=(start.distance(pick),start,target)
+        if best and best[0]<50:
+            _,start,target=best
+            selected.append(start)
+            paths.append([2,0,packed(sh.LineString([start,target]))])
+    return paths
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source',type=Path,help='Raw local data directory')
@@ -380,7 +520,10 @@ def main():
     data,parking,details=classify(osm_rows(args.source,boundary),blocks,roads,record)
     data['routes']=corridors(m,details)
     data['stalls'],data['lots']=lots(parking,blocks,roads,[r[0] for r in m['roads']])
-    write(args.out/'streets.json',dict(source=m['source'],scale=.1,**data))
+    data['walks'],data['turns']=pavements(m,roads,parking)
+    data['paths']=street_life(args.assets,m,data,blocks,roads,parking)
+    source=m['source']+' Exclusions use INSPIRE buildings © GKÚ Bratislava and Ortofotomozaika SR © GKÚ Bratislava, NLC, CC BY 4.0.'
+    write(args.out/'streets.json',dict(source=source,scale=.1,**data))
     roofs=roof_colours(args.source,blocks)
     source='Ortofotomozaika SR © GKÚ Bratislava, NLC, CC BY 4.0. Roof material colour estimates from local aerial samples.'
     write(args.out/'roofs.json',dict(source=source,colour=roofs))

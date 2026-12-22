@@ -1,5 +1,6 @@
 // Šaľa, the Váh and the Danube. +X is east and +Z is south, in metres.
 // Sources and licences travel with the offline map, see assets/sala.
+import {chartCourse} from './course.js';
 import {channel} from './channel.js';
 import land from '../assets/dunaj/land.json' with {type:'json'};
 import outlines from '../assets/dunaj/regions.json' with {type:'json'};
@@ -338,7 +339,7 @@ for(const [rank,names] of [
 
 function route() {
   if(navigation)return navigation;
-  const {center,stations}=channel;
+  const {stations}=channel,center=chartCourse();
   const bounds={x0:Infinity,x1:-Infinity,z0:Infinity,z1:-Infinity};
   function expand(b,x,z){
     b.x0=min(x,b.x0);b.x1=max(x,b.x1);b.z0=min(z,b.z0);b.z1=max(z,b.z1);

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {shoreSites} from './sala-waterfront.js';
 import surface from '../assets/dunaj/land.json' with {type:'json'};
 import lines from '../assets/dunaj/lines.json' with {type:'json'};
 import grass from '../assets/nature/grass_ground_Diffuse.webp';
@@ -997,7 +998,7 @@ function shorelineWorks(kind,line,materials){
   return mesh;
 }
 function works(materials,town){
-  const items=[];
+  const items=shoreSites(materials);
   function place(p,build,r=0){items.push({x:p.x,z:p.z,r,build,node:null})}
   for(const a of sites)place(a,()=>monument(a,materials),180);
   for(const b of channel.bridges){
@@ -1042,11 +1043,22 @@ function viewPlan(x,z,y,quality){
 
 // The public group follows the same lifecycle as the town's other layers.
 // Build only the current reach and progressively fill in the horizon.
-export function basin(town){
+export function basin(town,dirty=()=>{}){
   const root=new T.Group(),materials=resources(),structures=works(materials,town);
   root.name='Váh a Dunaj';
   const terrain=new Map(),vegetation=new Map();
-  let view=null,pending=[],disposed=false;
+  let view=null,pending=[],disposed=false,loading=null;
+  // Finish the horizon even when the helm is paused. Never build more than
+  // a few ms of new meshes in one turn, and always use the current view.
+  function fill(){
+    loading=null;
+    if(disposed||!pending.length)return;
+    const until=performance.now()+3.25;
+    do pending.shift().make();
+    while(pending.length&&performance.now()<until);
+    if(pending.length)loading=setTimeout(fill,15);
+    else dirty();
+  }
   function refresh(x,z,y,quality){
     view=viewPlan(x,z,y,quality);
     pending=[];
@@ -1071,7 +1083,7 @@ export function basin(town){
     }
     for(const item of structures){
       const dist=hypot(item.x-x,item.z-z)-item.r;
-      const limit=quality==='low'?2460:3410;
+      const limit=item.limit??(quality==='low'?2460:3410);
       if(dist<limit+view.air*2600){
         if(!item.node)pending.push({dist:dist-80,make(){
           item.node=item.build();root.add(item.node);
@@ -1082,9 +1094,9 @@ export function basin(town){
     }
     pending.sort((a,b)=>a.dist-b.dist);
   }
-  root.userData.tick=(camera,quality,t=0)=>{
+  root.userData.tick=(camera,quality,t=0,focus=town)=>{
     if(disposed)return;
-    const {x,z}=town,y=camera.position.y;
+    const {x,z}=focus,y=camera.position.y;
     if(!view||view.quality!==quality||sq(view.x-x,view.z-z)>85*85||abs(view.y-y)>120){
       refresh(x,z,y,quality);
     }
@@ -1092,14 +1104,15 @@ export function basin(town){
       const until=performance.now()+1.85;
       do pending.shift().make();
       while(pending.length&&(pending[0].dist<315||performance.now()<until));
+      if(pending.length&&loading===null)loading=setTimeout(fill,15);
     }
     const showDetail=quality==='low'?307:495;
     for(const piece of vegetation.values())piece.show(y<290&&sq(piece.x-x,piece.z-z)<showDetail*showDetail);
-    for(const item of structures)item.node?.userData.animate?.(t);
+    for(const item of structures)item.node?.userData.animate?.(t,camera,quality);
   };
   root.userData.dispose=()=>{
     if(disposed)return;
-    disposed=true;materials.release(root);materials.dispose();
+    disposed=true;clearTimeout(loading);materials.release(root);materials.dispose();
     terrain.clear();vegetation.clear();pending=[];structures.length=0;view=null;
   };
   return root;

@@ -114,7 +114,10 @@ const rail=alignment([
 const railA=rail.stations[1],railB=rail.stations[2]
 const railStart=(railA+railB-445.79)/2, railSpan=445.79/14
 const railPiers=Array.from({length:13},(_,i)=>railStart+(i+1)*railSpan)
-rail.profile=s=>railLevel*smooth(clamp(min(s,rail.length-s)/railRamp))
+rail.profile=s=>lerp(5.7,railLevel,smooth(clamp(min(s,rail.length-s)/railRamp)))
+// Shared by the rail approaches and the train. s=0 is the foot of the
+// Šaľa ramp, and the profile is the actual top of both running surfaces.
+export const railDeck=rail
 
 // A rounded cutwater is a capsule in plan. Use the same dimensions when
 // creating the waterline courses and testing the hull, even before rendering.
@@ -173,12 +176,13 @@ function foundation(b,d,s,r,half,y,top,col,n=10,taper=0) {
     return pts.reverse()
   }
   const tall=top-y>1.3
-  const lo=oval(y,r,tall?.89:.73), hi=oval(top,r-taper,tall?.5:.84)
-  const shoulder=oval(top-.34,r-taper*.94,.9)
+  const lo=oval(y,r,tall?.79:.73), hi=oval(top,r-taper,tall?.38:.84)
+  const shoulder=oval(top-.55,r-taper*.94,.72)
   const waist=oval(y+.34,r-taper*.06,.97)
   let distance=.001
-  for (let i=0;i<lo.length;i++) {
-    const j=(i+1)%lo.length
+  const length=lo.length
+  for (let i=0;i<length;i++) {
+    const j=(i+1)%length
     const width=hypot(lo[i][0]-lo[j][0],lo[i][2]-lo[j][2])
     if (!j) for (const ring of [lo,hi,shoulder,waist]) ring.push(ring[0].slice())
     for (const ring of [lo,hi,shoulder,waist]) {
@@ -192,7 +196,6 @@ function foundation(b,d,s,r,half,y,top,col,n=10,taper=0) {
       panel(shoulder,hi)
     } else panel(lo,hi)
     distance+=width
-    if (!j) break
   }
   b.face(col,hi.slice(0,-1))
   b.face(col,lo.slice(0,-1).reverse(),.65)
@@ -410,7 +413,10 @@ function roadSupports(b) {
         b.drum(x,h-.182,z,.453,.033,.448,0x594a41,10)
         b.drum(x,h-.061,z,.419,.063,.425,0x5f5e56,10)
       }
-      const p=d.point(s,side*5.154,base+.271)
+      const p=d.point(s,side*5.133,base+.244)
+      for (const n of [.126,1.609]) {
+        b.beam(d.point(s,side*5.025,p[1]+n),d.point(s,side*5.238,p[1]+n),.054,iron,.206)
+      }
       b.drum(...p,.136,1.79,.138,curb,6)
       for (let n=0;n<3;n++) b.drum(p[0],p[1]+.315+.51*n,p[2],.146,.212,.146,0xa83729,6)
       // Steel caps on the red and white gauge posts.
@@ -442,6 +448,7 @@ function roadCrossing(b) {
 }
 
 function railSurface(b) {
+  b.coat(skin.steel)
   const d=rail, p=d.point, y=d.profile
   // The actual rail heads are on 1435 mm gauge. The central plate is split
   // into two decks supported by four independent longitudinal trusses.
@@ -488,23 +495,66 @@ function railSurface(b) {
     }
   }
   const last=railStart+14*railSpan
+  b.coat(skin.timber)
   beams(0,railStart,174)
   beams(railStart,last,752)
   beams(last,d.length,174)
 }
+// Looking downstream through the river spans one sees both the older open
+// riveted truss and a solid steel girder on the other track (ŽSR gallery).
+// The boundary between the two systems at the shore is an approximation.
+function girder(b,start,end,v,outer,side,lo,hi) {
+  const {beam,face}=b, p=rail.point
+  const sideA=v+side*.022,sideB=v-side*.022
+  const panel=(a,z,back)=>{
+    const plane=[p(start,z,lo),p(end,z,lo),p(end,z,hi),p(start,z,hi)]
+    plane[0][3]=plane[1][3]=.92
+    plane[2][3]=plane[3][3]=.55
+    face(a,back?plane.reverse():plane)
+  }
+  panel(outer?0x9cadb6:0x758790,sideA,side<0)
+  panel(0x67777c,sideB,side>0)
+  beam(p(start,v,hi),p(end,v,hi),.177,0x69787c,.426)
+  beam(p(start,v,lo),p(end,v,lo),.138,0x829394,.399)
+  beam(p(start,v+side*.046,lo+.891),p(end,v+side*.046,lo+.891),.047,0x6a7779,.06)
+  for (let j=0;j<=10;j++) {
+    const x=lerp(start,end,j/10)
+    const z=v+side*.086
+    beam(p(x,z,lo),p(x,z,hi),j===0||j===10?.123:.053,0x788b91,.171)
+    if (!outer) continue
+    const bracket=[p(x-.075,z+side*.083,hi-.426),p(x+.075,z+side*.083,hi-.426),
+                   p(x+.197,z+side*.083,hi-.083),p(x-.197,z+side*.083,hi-.083)]
+    face(0x778387,side>0?bracket:bracket.reverse())
+    if (j===10) continue
+    // Isolated rust runs start at the foot of the stiffener or web joint.
+    for (let n=0;n<3;n++) {
+      const t=x+.157+b.rand()*2.68,h=lo+.943+b.rand()*.582,w=.014+b.rand()*.037
+      const streak=[p(t-w*.2,sideA+side*.005,h-.25-b.rand()*.65),p(t+w*.5,sideA+side*.005,h-.27),
+                    p(t+w,sideA+side*.005,h),p(t-w,sideA+side*.005,h)]
+      streak[2][3]=streak[3][3]=.74
+      face(b.pick([0x856750,0x947b67,0x958579]),side>0?streak:streak.reverse())
+    }
+  }
+}
+
 function railTruss(b,index) {
+  b.coat(skin.steel)
   const {beam,face}=b, p=rail.point
   const s=railStart+railSpan*index
   const rise=railLevel-.412,low=railLevel-3.108
   const start=s+(railSpan-31.3)/2,end=start+31.3
   const chord=i=>lerp(start,end,i/10)
   const bottom=i=>i===0||i===10 ? low+.382 : low
-  const light=0x9caea8
+  const light=0xa9b8b1
   for (const side of signs) {
     const center=2.044*side
     for (const inner of signs) {
       const outer=inner===side, v=center+inner*1.301
-      const color=outer ? 0x829e99 : 0x476665
+      if (side<0 && index>=2 && index<=6) {
+        girder(b,start,end,v,outer,inner,low+.209,rise)
+        continue
+      }
+      const color=outer ? 0x94aba9 : 0x657a79
       beam(p(start,v,rise),p(end,v,rise),.313,color,.346)
       beam(p(start,v,bottom(0)),p(chord(1),v,low),.287,color,.283)
       beam(p(chord(1),v,low),p(chord(9),v,low),.287,color,.283)
@@ -520,8 +570,25 @@ function railTruss(b,index) {
           const joint=[p(x-.328,outward,bot-.089),p(x+.328,outward,bot-.089),
                        p(x+.14,outward,bot+.281),p(x-.146,outward,bot+.281)]
           face(light,side>0 ? joint : joint.reverse())
+          // Twin rows of rivets at the diagonal gussets.
+          if (index>=2 && index<=6) for (const q of [-1,1]) for (const t of [.014,.113,.212]) {
+            const z=outward+side*.011, u=x+q*(.196-.38*t), h=bot+t
+            const bolt=[p(u-.024,z,h),p(u,z,h-.024),p(u+.024,z,h),p(u,z,h+.024)]
+            face(0x636e6a,side>0?bolt:bolt.reverse())
+          }
         }
       }
+    }
+    if (side<0 && index>=2 && index<=6) {
+      // Pair of plate girders braced together across the bottom flanges.
+      for (let j=0;j<=10;j+=2) {
+        const a=chord(j), c=chord(j+2)
+        beam(p(a,center-1.28,low+.21),p(a,center+1.28,low+.21),.168,steel)
+        if (j===10) break
+        beam(p(a,center-1.28,low+.21),p(c,center+1.28,low+.21),.106,0x54605e)
+        beam(p(a,center+1.28,low+.21),p(c,center-1.28,low+.21),.106,0x5c6765)
+      }
+      continue
     }
     // X bracing is visible from a skiff passing under the bridge.
     for (let i=0;i<10;i+=2) {
@@ -530,6 +597,52 @@ function railTruss(b,index) {
       beam(p(a,z,bottom(i)),p(c,zz,bottom(i+2)),.147,0x416061)
       beam(p(a,zz,bottom(i)),p(c,z,bottom(i+2)),.147,0x425d5c)
       beam(p(a,z,bottom(i)),p(a,zz,bottom(i)),.207,steel)
+      if (index>=2 && index<=6) {
+        // Extra transverse stiffener and flange in the shade of the deck.
+        beam(p(a,z,rise-.03),p(a,zz,rise-.03),.181,0x4e5e5c)
+        beam(p(a,z,low+.21),p(a,zz,low+.21),.061,0x50625e)
+      }
+    }
+  }
+}
+
+// Scoured rock aprons with timber revetments. Everything stays within
+// the registered capsule, leaving exactly the original navigable space.
+function cutwater(b,s,base) {
+  const p=rail.point, stones=[0x68665c,0x56554b,0x84806d,0x807d75,0x797869]
+  const grass=[0x617038,0x636c3c,0x858046,0x6b7949,0x657538]
+  const r=railFoot.r,half=railFoot.half
+  for (const side of signs) for (let n=0;n<38;n++) {
+    const arch=n<16
+    const angle=(n+.5)*PI/16, radius=r-.124-b.rand()*.047
+    const x=arch?side*radius*cos(angle):side*radius
+    const v=arch?side*(half+radius*sin(angle)):lerp(-half,half,(n-15.5)/22)
+    const [u,,w]=p(s+x,v,base)
+    if (b.rand()<.82) {
+      b.coat(skin.timber)
+      b.drum(u,water-.14,w,.105,.306+b.rand()*.414,.089,b.pick([0x514b3c,0x554937,0x69604e]),5)
+    }
+    const a=arch?x*.879:x*.88, z=arch?side*(half+(abs(v)-half)*.879):v
+    const [ox,,oz]=p(s+a,z,base)
+    b.coat(skin.concrete)
+    const h=base-.11+b.rand()*.19
+    b.drum(ox,water-.127,oz,.191+b.rand()*.132,h-water+.17,.095+b.rand()*.146,b.pick(stones),6,n)
+    const rockZ=arch?side*(half+(abs(v)-half)*.939):v+.071
+    const [rx,,rz]=p(s+x*.939,rockZ,base)
+    b.drum(rx,water-.127,rz,.183,.243+b.rand()*.208,.031+b.rand()*.046,b.pick(stones),5,n*1.6)
+    // Irregular clumps of reeds and hanging shoots between the piles.
+    if (b.rand()<.09) continue
+    b.coat(skin.reeds)
+    for (let j=0;j<6;j++) {
+      const angle=b.rand()*PI,u=ox+b.rand()*.272-.136,w=oz+b.rand()*.292-.146
+      const dx=.183*cos(angle),dz=.183*sin(angle)
+      const y=h-.244,H=base+.174+b.rand()*.509
+      const bend=(b.rand()-.5)*.167
+      const leaf=[[u-dx,y,w-dz,.4,0],[u+dx,y,w+dz,.4,0],
+                  [u+.99*dx+bend,H-.075,w+.99*dz,.88,1],[u-.84*dx+bend,H,w-.84*dz,1,1]]
+      const col=b.pick(grass)
+      b.face(col,leaf)
+      b.face(col,leaf.reverse(),.79)
     }
   }
 }
@@ -540,39 +653,29 @@ function railSupports(b) {
   for (let i=0;i<railPiers.length;i++) {
     const s=railPiers[i],river=i>=2&&i<=5
     const base=river ? water+.426 : .133
-    foundation(b,d,s,railFoot.r,railFoot.half,water-.601,base,0x696b58)
-    foundation(b,d,s,1.094,3.613,base,cap-.793,0xbab19d)
-    foundation(b,d,s,1.21,3.682,cap-.793,cap-.223,0x827a6a)
-    foundation(b,d,s,1.235,3.686,cap-.261,cap-.183,0xb2a490)
+    b.coat(skin.pier)
+    foundation(b,d,s,railFoot.r-.29,railFoot.half,water-.601,base-.207,0x625e51)
+    b.coat(skin.earth)
+    foundation(b,d,s,railFoot.r-.313,railFoot.half,base-.23,base,0x78764f,12,.135)
+    if (river) cutwater(b,s,base)
+    b.coat(skin.masonry)
+    foundation(b,d,s,1.094,3.613,base,cap-.793,0xb5b0a1,14,.063)
+    b.coat(skin.concrete)
+    foundation(b,d,s,1.256,3.801,cap-.804,cap-.21,0x89857a)
+    b.coat(skin.steel)
+    foundation(b,d,s,1.281,3.821,cap-.259,cap-.183,0x82796c)
     for (const sign of signs) {
       for (const v of [-3.34,-.744,.744,3.34]) {
         const [x,,z]=p(s+.329*sign,v,cap)
-        b.drum(x,cap-.188,z,.163,.418,.159,iron,6)
-      }
-      if (!river) continue
-      for (let j=0; j<10; j++) {
-        const h=base+.234+j*.429
-        const side=sign*1.099
-        const slab=[p(s+side,-3.608,h),p(s+side,-3.608,h+.032),
-                    p(s+side,3.608,h+.032),p(s+side,3.608,h)]
-        b.face(0x807d70,sign>0 ? slab : slab.reverse())
-        const front=p(s,4.729*sign,h)
-        b.beam(p(s-.415,sign*4.639,h),front,.033,concreteDark)
-        b.beam(front,p(s+.415,sign*4.639,h),.033,concreteDark)
-        for (let k=0;k<4;k++) {
-          const v=-3.361+.975*b.rand()+k*1.567
-          const block=[p(s+side,v,h+.057),p(s+side,v,h+.407),
-                       p(s+side,v+.579,h+.407),p(s+side,v+.579,h+.057)]
-          b.face(b.pick([0x9d957d,0xb4a68f,0xc0b89f,0xc7b99f]),sign>0 ? block : block.reverse())
+        b.drum(x,cap-.188,z,.167,.418,.161,iron,6)
+        if (river) {
+          b.drum(x,cap-.162,z,.287,.058,.276,0x554c42,8)
+          b.drum(x,cap+.104,z,.241,.077,.251,0x535955,8)
         }
-      }
-      // Rushes around the cutwater, inside the collision envelope.
-      for (let k=0;k<14;k++) {
-        const [x,,z]=p(s+b.rand()*1.753-.88,sign*(3.46+b.rand()*1.291),base)
-        b.drum(x,base-.127,z,.28,.218+b.rand()*.435,.052,b.pick([0x515e37,0x817538,0x777346]),5)
       }
     }
   }
+  b.coat(skin.concrete)
   for (const s of [railA,railB]) bent(b,d,s,2.067,10.278,-.227,railLevel-.142,concreteDark)
   for (const sign of signs) {
     const s=sign>0 ? railStart : railStart+14*railSpan
@@ -582,12 +685,14 @@ function railSupports(b) {
       b.beam(p(a,side*2.08,railLevel-1.126),p(c,side*2.08,railLevel-1.126),1.566,steel,2.914)
     }
   }
+  b.coat(skin.steel)
   // Navigation diamonds over the channel, one on the upstream and one on
   // the downstream face. Their orientation follows the bridge, not world X.
   for (const sign of signs) {
     const v=3.622*sign
     for (const i of [3,4,5]) {
       const s=railStart+(i+.5)*railSpan,y=railLevel-2.183
+      b.beam(p(s,sign*3.59,y-.808),p(s,sign*3.59,railLevel-.496),.064,iron)
       const a=p(s,v,y+.837),c=p(s,v,y-.837)
       for (const side of signs) {
         const tri=[a,c,p(s+side*.837,v,y)]
@@ -598,9 +703,9 @@ function railSupports(b) {
 }
 function catenary(b) {
   const d=rail,p=d.point,level=s=>d.profile(s)+5.637
-  const supports=[2,52,railStart]
+  const supports=[0,50,railStart]
   for (let i=2;i<=14;i+=2) supports.push(railStart+i*railSpan)
-  supports.push(d.length-52,d.length-2)
+  supports.push(d.length-50,d.length)
   for (const side of signs) {
     const z=4.752*side,wire=2.044*side
     for (let i=0;i<supports.length;i++) {
@@ -646,7 +751,7 @@ function distantBridge(d) {
   ranges(d,0,d.length,12,(a,c)=>{
     const h=d.profile(a),k=d.profile(c)
     const elevated=isRoad ? a>=roadA && c<=roadB || a>=flyA && c<=flyB : a>=railA && c<=railB
-    const depth=elevated ? isRoad ? 1.537 : 2.43 : .312
+    const depth=elevated ? isRoad ? 1.537 : .42 : .312
     topBand(b,d,a,c,-w,w,0,isRoad ? asphalt : 0x5c5144)
     for (const sign of signs) {
       const v=w*sign
@@ -656,13 +761,75 @@ function distantBridge(d) {
     }
     if (!elevated) bankFill(b,d,a,c,w,0x747c4d)
   })
+  if (!isRoad) {
+    for (let i=0;i<14;i++) for (const side of signs) {
+      const org=railStart+railSpan*i, v=side*3.35
+      const low=railLevel-3.1, high=railLevel-.32
+      if (side<0 && i>=2 && i<=6) {
+        b.face(0x758790,[p(org,v,high),p(org+railSpan,v,high),p(org+railSpan,v,low),p(org,v,low)])
+        continue
+      }
+      const chord=[p(org,v,low),p(org+railSpan,v,low),p(org+railSpan,v,low+.25),p(org,v,low+.25)]
+      b.face(steel,side>0?chord:chord.reverse())
+      for(let j=0;j<10;j++) {
+        const a=org+j*railSpan*.1, c=a+railSpan*.1
+        const rise=j%2 ? low : high, fall=j%2 ? high : low
+        const strut=[p(a,v,rise-.18),p(c,v,fall-.18),p(c,v,fall+.18),p(a,v,rise+.18)]
+        b.face(steel,side>0?strut:strut.reverse())
+      }
+    }
+  }
   for (const s of piers) bent(b,d,s,2.218,isRoad ? 10.37 : 9.18,water-.206,d.profile(s)-water-1.11,concrete)
   if (isRoad) for (const s of [flyA,flyA+14.2,flyB-14.2,flyB]) bent(b,d,s,1.477,12.192,-.12,d.profile(s)-.81,concrete)
   return b.finish('Obrys')
 }
 
-function crossing(d,name,night,draw) {
-  const b=workshop(night)
+function roadLights(detail,darkness) {
+  // A single, depth-tested point batch for the eye's scattered light.
+  const positions=[]
+  for (let i=0,s=16;s<road.length-6;s+=23.72,i++) {
+    const sign=i%2 ? -1 : 1
+    positions.push(...road.point(s,sign*5.012,road.profile(s)+sidewalkHeight(s)+9.837))
+  }
+  const geo=new THREE.BufferGeometry()
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+  const mat=new THREE.ShaderMaterial({
+    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false,
+    uniforms:{night:darkness},
+    vertexShader:`
+      varying float strength;
+      void main(){
+        vec4 mv=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp(1820./max(1.,-mv.z),3.,84.);
+        strength=1.-smoothstep(80.,387.,-mv.z);
+      }
+    `,
+    fragmentShader:`
+      uniform float night;
+      varying float strength;
+      void main(){
+        vec2 d=gl_PointCoord*2.-1.;
+        float r=dot(d,d);
+        vec3 halo=vec3(1.,.72,.38)*(.29*exp(-r*4.8)+.68*exp(-r*33.));
+        vec3 core=vec3(1.,.93,.79)*exp(-r*135.);
+        gl_FragColor=vec4(halo+core,night*strength*(1.-smoothstep(.72,1.,r)));
+      }
+    `
+  })
+  const lights=new THREE.Points(geo,mat)
+  lights.name='I/75 · svetlo lámp'
+  lights.visible=darkness.value>.015
+  detail.add(lights)
+  return lights
+}
+
+function crossing(d,name,kit,draw) {
+  // Keep the vertex projection in the straight main span's frame.
+  const center=d.section(d===road?crest:(railA+railB)/2)
+  const s=d===road?crest:(railA+railB)/2
+  const axis=[center.x-center.dx*s,center.z-center.dz*s,center.dx,center.dz]
+  const b=workshop(true,kit.layer(d===road?'ROAD':'RAIL',axis))
   draw(b)
   const detail=b.finish(name), outline=distantBridge(d)
   const lod=new THREE.LOD()
@@ -686,7 +853,14 @@ function crossing(d,name,night,draw) {
 export function salaBridges({night=false}={}) {
   const group=new THREE.Group()
   group.name='Šaľa · mosty cez Váh'
-  group.add(crossing(road,'I/75 · Šaľa – Veča',night,roadCrossing))
-  group.add(crossing(rail,'ŽSR · Šaľa – Trnovec nad Váhom',night,railCrossing))
+  const kit=weathering(group,night)
+  const highway=crossing(road,'I/75 · Šaľa – Veča',kit,roadCrossing)
+  group.add(highway,crossing(rail,'ŽSR · Šaľa – Trnovec nad Váhom',kit,railCrossing))
+  const lights=roadLights(highway.levels[0].object,kit.darkness)
+  const setNight=group.userData.setNight
+  group.userData.setNight=factor=>{
+    setNight(factor)
+    lights.visible=kit.darkness.value>.015
+  }
   return group
 }

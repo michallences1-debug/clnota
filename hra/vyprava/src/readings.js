@@ -29,7 +29,11 @@ export const catalog=[
  ['Vietor a vlny','inflow','Prítok do člna','l/s',2,1],
  ['Vietor a vlny','water','Voda v člne','l',1,4],
  ['Vietor a vlny','slosh','Posun vody v člne','cm',1,10,1],
- ['Sily','drive','Ťah pohonu','N',0,90,1],
+ ['Sily','drive','Motor a pádla','N',0,90,1],
+ ['Sily','propulsion','Ťah spolu','N',0,100,1],
+ ['Sily','motorN','Ťah motora','N',1,100,1],
+ ['Sily','paddleN','Ťah pádiel','N',1,85,1],
+ ['Sily','sailN','Ťah plachty','N',1,65,1],
  ['Sily','pullA','Pádlo vzadu','N',1,75,1],
  ['Sily','pullB','Pádlo vpredu','N',1,75,1],
  ['Sily','windX','Vietor pozdĺžne','N',1,30,1],
@@ -50,6 +54,8 @@ export const catalog=[
  ['Konštrukcia','bottom','Dno','MPa',2,1],
  ['Konštrukcia','rib','Výstuha','MPa',1,10],
  ['Konštrukcia','mast','Sťažeň','MPa',1,40],
+ ['Elektrina','draw','Príkon','W',0,75],
+ ['Elektrina','charge','Batéria','%',1,12],
  ['Konštrukcia','mastM','Ohyb sťažňa','N·m',0,100],
 ];
 const palette=['#f4bd6f','#a4d5bb','#94c4eb','#e9a293','#dddc95'];
@@ -66,9 +72,9 @@ export function reading(s,t){
   t,s.speed*3.6,u.u*3.6,u.s*3.6,a.accel,-u.w*deg,s.current*3.6,s.depth,s.depth==null?null:100*(s.depth-h.groundDraft),
   s.roll*deg,h.pitch*deg,u.rw*deg,h.mass,s.draft*100,s.freeboard*100,s.margin*100,s.limit,a.gz*100,a.kg*100,
   s.wind,a.rel,a.apparent,s.wave*100,s.period,h.eta*100,h.heave*100,h.inflow,s.litres,h.slosh*100,
-  a.thrust,crew?.[0]?.pull||0,crew?.[1]?.pull||0,a.x,a.y,a.sail,-a.drag,a.lateral,
+  a.thrust,a.propulsion,a.motorN,a.paddleN,a.sailN,crew?.[0]?.pull||0,crew?.[1]?.pull||0,a.x,a.y,a.sail,-a.drag,a.lateral,
   a.windM,-a.restore,a.crewM,a.waveM,a.turn,-a.damping,a.rollM,
-  k.peak*100,k.pressure/1000,k.slam/1000,k.bottom?.stress,k.rib?.stress,k.mast?.stress,k.mast?.moment,
+  k.peak*100,k.pressure/1000,k.slam/1000,k.bottom?.stress,k.rib?.stress,k.mast?.stress,s.drawW,100*s.battery,k.mast?.moment,
  ].map(finite);
 }
 export function csv(rows){

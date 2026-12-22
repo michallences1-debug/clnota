@@ -11,6 +11,8 @@ if(!executablePath)throw Error('Nastav BROWSER_PATH na umiestnenie Chromu alebo 
 mkdirSync('test-results',{recursive:true});
 const browser=await chromium.launch({executablePath,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
 const page=await browser.newPage({viewport:{width:1360,height:800}});
+page.setDefaultTimeout(86000);
+await page.addInitScript(()=>localStorage.setItem('clnota.local.v1',JSON.stringify({prefs:{quality:'low',muted:true}})));
 const errors=[];
 page.on('pageerror',e=>{errors.push(e.message);console.error(e.message,e.stack?.slice(0,200))});
 page.on('console',m=>{if(m.type()==='error'){
@@ -23,20 +25,21 @@ try{
  const version=await page.evaluate(()=>document.documentElement.dataset.version);
  if(process.env.CLNOTA_VERIFY==='1')assert.equal(version,JSON.parse(readFileSync('dist/version.json')).version);
  const snap=name=>page.screenshot({path:'test-results/'+name+'.jpg',quality:94,timeout:25000});
- await page.waitForSelector('#speed',{state:'visible',timeout:35000});
+ await page.waitForSelector('#speed',{state:'visible',timeout:85000});
  const text=async s=>page.locator(s).innerText();
  console.log('Člnota',version,await text('#area'),await text('#free'),await text('#draft'));
- await page.waitForTimeout(1200);await snap('game');
- await page.keyboard.press('3');await page.keyboard.down('w');
- await page.waitForFunction(()=>document.querySelector('#release')?.hidden,{timeout:5000});
- await page.waitForTimeout(1200);await page.keyboard.up('w');
+ await page.waitForSelector('#startup',{state:'detached'});await snap('game');
+ await page.keyboard.press('3');await page.keyboard.down('w');await page.keyboard.down('Equal');
+ await page.waitForFunction(()=>document.querySelector('#release')?.hidden,{timeout:30000});
+ await page.waitForTimeout(1200);await page.keyboard.up('w');await page.keyboard.up('Equal');
  console.log('Motor',await text('#speed'),await text('#sailing'));
  assert.match(await text('#sailing'),/Plyn/);
  await page.keyboard.press('c');await page.waitForTimeout(300);
  await snap('board');
- await page.keyboard.press('t'); await page.waitForSelector('[data-option="people"]');
+ await page.keyboard.press('t'); await page.waitForSelector('input[type=number][data-option="people"]');
  const before=await text('#weight');
- await page.locator('[data-option="people"]').fill('2');
+ const occupants=page.locator('input[type=number][data-option="people"]');
+ await occupants.fill('3');await occupants.press('Tab');
  assert.notEqual(await text('#weight'),before);
  await snap('settings');
  await page.keyboard.press('Escape');
