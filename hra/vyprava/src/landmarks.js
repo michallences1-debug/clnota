@@ -16,8 +16,16 @@ const cross = (a,b) => [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]
 
 // Model directly into indexed face buffers. One opaque draw and optionally
 // one unlit draw per site, including every individual stone and window.
-export function workshop(night=false) {
-  const fresh = () => [0,1].map(() => ({p:[], c:[], i:[]}))
+export function workshop(night=false, paint=null) {
+  // Šaľa combines surface tags and lit panes in the same pass. The generic
+  // route workshops still use their original untextured, two-pass batches.
+  let finishType = paint?.base ?? 0
+  function coat(value) {
+    const previous = finishType
+    finishType = value
+    return previous
+  }
+  const fresh = () => [0,1].map(() => ({p:[], c:[], i:[], surface:paint ? [] : null}))
   let buffers = fresh()
   const parts = []
   let seed = 39163
@@ -30,13 +38,15 @@ export function workshop(night=false) {
   // Point order on a face is anticlockwise seen from the outside.
   function face(col, vertices, shade=1) {
     const glow = col >= 0x1000000
-    const {p,c,i} = buffers[+glow]
+    const {p,c,i,surface} = buffers[+(!paint && glow)]
+    const skin = glow ? 11 : finishType
     let color = colorCache.get(col)
     if (!color) colorCache.set(col, color = new THREE.Color(col & 0xffffff))
     const offset = p.length / 3
     for (let j = 0; j < vertices.length; j++) {
       const v = vertices[j]
       p.push(v[0],v[1],v[2])
+      if (surface) surface.push(skin, v[4] ? Math.round(v[4]*1000) : 0)
       const s = glow ? 1 : shade*(v[3] ?? 1)
       c.push(color.r*s,color.g*s,color.b*s)
       if (j >= 2) i.push(offset, offset+j-1, offset+j)
@@ -98,17 +108,18 @@ export function workshop(night=false) {
     const root = new THREE.Group()
     root.name = name
     if (origin) root.position.set(...origin)
-    buffers.forEach(({p,c,i},pass) => {
+    buffers.forEach(({p,c,i,surface},pass) => {
       if (!p.length) return
       const geo = new THREE.BufferGeometry()
       geo.setIndex(i)
       geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3))
       geo.setAttribute('color',new THREE.Float32BufferAttribute(c,3))
+      if (surface) geo.setAttribute('clnSurface', new THREE.Uint16BufferAttribute(surface,2))
       if (origin) geo.translate(-origin[0],-origin[1],-origin[2])
       geo.computeVertexNormals()
       geo.computeBoundingSphere()
-      const mat = pass ? new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false})
-                       : new THREE.MeshLambertMaterial({vertexColors:true})
+      const mat = paint?.material ?? (pass ? new THREE.MeshBasicMaterial({vertexColors:true,toneMapped:false})
+                       : new THREE.MeshLambertMaterial({vertexColors:true}))
       const mesh = new THREE.Mesh(geo,mat)
       mesh.name = name + (pass ? '-lights' : '-stonework')
       mesh.castShadow = mesh.receiveShadow = !pass
@@ -129,7 +140,7 @@ export function workshop(night=false) {
     buffers = null
     return root
   }
-  return {night,rand,pick,lit,glass,light,face,extrude,hip,box,beam,drum,panel,moving,finish}
+  return {night,rand,pick,lit,glass,light,coat,face,extrude,hip,box,beam,drum,panel,moving,finish}
 }
 
 function bridgeBase(b,width,kind) {
@@ -1103,4 +1114,255 @@ export function landmark(kind,{width=18,night=false,side=1}={}) {
   const b = workshop(night)
   sites[kind](b,width)
   return b.finish(kind,side)
+}
+
+// An extra material ID and an optional distance around curved piers (mm)
+// live alongside each vertex. Category 11 is the workshop's lit colour.
+export const skin = Object.freeze({
+  plain:0, concrete:1, pier:2, masonry:3, steel:4, asphalt:5,
+  earth:6, paint:7, plaster:8, tiles:9, sheet:10, reeds:12, timber:13
+})
+
+// Small repeating atlas generated locally. Independent octaves for mottling,
+// pores in the aggregate, gravity-driven streaks and chipped paint. Repeat
+// every octave over the edges to keep seams out of the texture derivatives.
+function weatherMap() {
+  const size=256, data=new Uint8Array(size*size*4)
+  let state=138503
+  const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
+  const smooth=x=>x*x*(3-2*x)
+  function layer(nx,ny) {
+    const grid=Float32Array.from({length:nx*ny},rand)
+    return (u,v)=>{
+      const x=u*nx/size,y=v*ny/size,i=x|0,j=y|0
+      const a=smooth(x-i),b=smooth(y-j)
+      const l=j*nx,r=(j+1)%ny*nx,k=(i+1)%nx
+      return (grid[l+i]*(1-a)+grid[l+k]*a)*(1-b)+(grid[r+i]*(1-a)+grid[r+k]*a)*b
+    }
+  }
+  const broad=layer(4,4),fleck=layer(11,11),patch=layer(32,32),chip=layer(77,77)
+  const seep=layer(27,4),stain=layer(95,5),wash=layer(7,3)
+  for (let y=0,k=0;y<size;y++) for (let x=0;x<size;x++) {
+    const f=patch(x,y),c=chip(x,y),g=rand()
+    data[k++]=255*(.45*broad(x,y)+.26*fleck(x,y)+.16*f+.08*c+.05*g)
+    data[k++]=255*g
+    data[k++]=255*(.36*wash(x,y)+.3*seep(x,y)+.27*stain(x,y)+.05*f+.02*c)
+    data[k++]=255*(.41*f+.38*c+.21*g)
+  }
+  const t=new THREE.DataTexture(data,size,size)
+  t.name='Váh · škvrny, kamenivo, stekance a odreniny'
+  t.wrapS=t.wrapT=THREE.RepeatWrapping
+  t.generateMipmaps=true
+  t.magFilter=THREE.LinearFilter
+  t.minFilter=THREE.LinearMipmapLinearFilter
+  t.anisotropy=4
+  t.needsUpdate=true
+  return t
+}
+
+const envelope = /* glsl */ `
+  varying vec2 vSkin;
+  varying vec3 vSurfaceP;
+  varying vec3 vSurfaceN;
+`
+const weatherVertex = /* glsl */ `
+  vec2 axis=clnAxis.zw;
+  vec2 side=vec2(-axis.y,axis.x);
+  vec2 xy=position.xz-clnAxis.xy;
+  vSurfaceP=vec3(dot(xy,axis),position.y,dot(xy,side));
+  vSurfaceN=vec3(dot(normal.xz,axis),normal.y,dot(normal.xz,side));
+  vSkin=vec2(clnSurface.x,clnSurface.y*.001);
+`
+const weatherFunctions = /* glsl */ `
+  uniform sampler2D clnWeather;
+  uniform float clnNight;
+  float clnRand(vec2 p) {
+    vec3 n=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+    n+=dot(n,n.yzx+33.33);
+    return fract((n.x+n.y)*n.z);
+  }
+  // Fade surface detail before chips and pointing fall below screen resolution.
+  float clnJoint(float dist,float width,float footprint) {
+    return 1.-smoothstep(width*.33,width+footprint*.38,dist);
+  }
+`
+const weatherColour = /* glsl */ `
+  vec3 P=vSurfaceP, N=abs(normalize(vSurfaceN));
+  float tag=floor(vSkin.x+.5);
+  vec2 plane=N.y>.72 ? P.xz : (N.x>N.z ? P.zy : P.xy);
+  if ((tag==2. || tag==3.) && N.y<.6) plane=vec2(vSkin.y,P.y);
+  vec4 dust=texture2D(clnWeather,plane*.68);
+  vec4 wash=texture2D(clnWeather,plane*.139);
+  vec4 rain=texture2D(clnWeather,plane*vec2(.237,.087)+.34);
+  float small=dust.g-.5;
+  float broad=wash.r-.5;
+  float chip=dust.a-.5;
+  float localScale=max(.00001,max(length(dFdx(P)),length(dFdy(P))));
+  float detail=1.-smoothstep(.026,.26,localScale);
+  float run=smoothstep(.57,.81,rain.b+chip*.073);
+  float damp=1.-smoothstep(-1.43,-.77,P.y+broad*.46+chip*.105);
+  float relief=0.;
+  float patina=.87;
+  float alloy=.0;
+  vec3 dirt=vec3(1.);
+  #ifdef CLN_TOWN
+    if (tag==11. || (tag==8. && diffuseColor.b>diffuseColor.r*1.41 && diffuseColor.r<.12)) {
+      // The emissive colour stored on a selected pane is only visible after
+      // sundown. During the day all glazing reflects the same sky gradient.
+      float angle=1.-abs(dot(normalize(vNormal),normalize(vViewPosition)));
+      vec3 sky=mix(vec3(.035,.073,.098),vec3(.295,.425,.505),pow(angle,2.4));
+      vec3 glass=sky*(.87+.34*wash.r+.13*sin(P.y*.9+P.z*.15));
+      if (tag==11.) totalEmissiveRadiance+=diffuseColor.rgb*(.43+.31*wash.r)*clnNight;
+      diffuseColor.rgb=glass;
+      patina=.27;
+      alloy=.17;
+    } else if (tag==8.) {
+      float foot=1.-smoothstep(.06,1.59,P.y+chip*.14+broad*.51);
+      dirt=vec3(1.+broad*.26+small*.13+chip*.09-run*.13);
+      dirt*=mix(vec3(1.),vec3(.59,.53,.45),foot*.52);
+      relief=(small*.0016+chip*.0021)*detail;
+      // Warm spill from the pedestrian lighting at the bases of facades.
+      float lit=exp(-max(0.,P.y)*.27)*(.26+.74*pow(.5+.5*cos((P.x+P.z)*.761),3.));
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(.186,.122,.054)*lit*clnNight;
+    } else if (tag==9. || tag==10.) {
+      bool metalRoof=tag==10.;
+      vec2 roof=N.x>N.z ? vec2(P.z,P.y) : P.xy;
+      float row=floor(roof.y/.205);
+      vec2 tile=vec2(roof.x/(metalRoof?.52:.179)+.5*mod(row,2.)*float(!metalRoof),roof.y/.205);
+      vec2 t=fract(tile);
+      float rim=clnJoint(min(t.x,1.-t.x),metalRoof?.031:.053,localScale*1.2);
+      float joint=clnJoint(min(t.y,1.-t.y),.056,localScale);
+      float aging=clnRand(floor(tile))-.5;
+      float tileRidge=.5+.5*cos(t.x*6.2831853);
+      if (metalRoof) {
+        dirt=vec3(1.+detail*(rim*.23-.072)+.33*broad-.14*run+.06*small);
+        relief=detail*(rim*.019+small*.0006);
+        patina=.57;
+        alloy=.24;
+      } else {
+        dirt=vec3(1.+detail*(.27*aging-.31*joint-.29*rim-.11*tileRidge)+.36*broad+.13*small);
+        relief=detail*(tileRidge*.012-joint*.008-rim*.004+small*.0008);
+      }
+    }
+  #else
+    if (tag==1. || tag==2. || tag==3.) {
+      // Cement laitance, joints in the formwork and efflorescence. Heavy
+      // mineral stains form under the cap rather than over the entire pier.
+      float leak=clamp(.65*run+.58*smoothstep(.61,.8,wash.b),0.,1.);
+      float salt=smoothstep(.59,.8,dust.r*.25+rain.r*.35+wash.b*.4);
+      float pores=smoothstep(.32,.44,chip*.6+small*.4);
+      dirt=vec3(1.+broad*.64+small*.29+chip*.27-pores*.34+salt*.23);
+      relief=(small*.0027+chip*.0044-pores*.0018)*detail;
+      if (N.y<.66) {
+        if (tag==3.) {
+          // Continuous stretcher bond wraps around each round cutwater.
+          // Course joints stay horizontal even where face normals change.
+          float y=(plane.y+.43+chip*.023+broad*.016)/.406;
+          float row=floor(y);
+          float cell=.71+.53*clnRand(vec2(row,14.));
+          float x=(plane.x+broad*.055+chip*.021)/cell+.5*mod(row,2.)+clnRand(vec2(row,2.));
+          vec2 offset=abs(fract(vec2(x,y))-.5);
+          float d=min((.5-offset.x)*cell,(.5-offset.y)*.406);
+          float grout=clnJoint(d,.021,localScale);
+          float bevel=clnJoint(d,.045,localScale);
+          float shade=clnRand(floor(vec2(x,y)))-.5;
+          float bond=1.-smoothstep(.11,.46,localScale);
+          dirt*=1.+bond*(vec3(.42,.43,.46)*shade-.42*grout-.116*bevel);
+          relief+=bond*(.006*shade-.006*grout-.009*bevel);
+          leak*=.38+.62*smoothstep(-.4,2.87,P.y+rain.b);
+        } else {
+          vec2 lines=abs(fract(plane/vec2(2.82,1.242))-.5);
+          float seam=clnJoint(min(.5-lines.x,.5-lines.y),.006,.32*localScale);
+          dirt*=1.-detail*.18*seam;
+          relief-=seam*.0034*detail;
+          if (tag==2.) leak*=.34+.66*smoothstep(-1.,4.38,P.y+.72*rain.r);
+        }
+        dirt*=mix(vec3(1.),vec3(.55,.483,.394),leak);
+        dirt*=vec3(1.-smoothstep(.72,.88,rain.b)*.26);
+      }
+      if (tag>1.) {
+        dirt*=mix(vec3(1.),vec3(.334,.401,.262),damp);
+        dirt*=1.-.43*(1.-smoothstep(-1.78,-1.47,P.y+chip*.15));
+        patina-=damp*.5;
+      }
+    } else if (tag==4.) {
+      // Galvanised and painted steel, including rusty drain paths.
+      float rust=smoothstep(.68,.81,rain.b*.63+wash.a*.27+dust.g*.1);
+      dirt=vec3(1.+.21*broad+.08*chip+.085*small-.067*run);
+      dirt*=mix(vec3(1.),vec3(.85,.51,.25),rust);
+      relief=(chip*.0011+rust*.0012)*detail;
+      patina=.54+rust*.35;
+      alloy=.32-rust*.22;
+    } else if (tag==5. || tag==7.) {
+      float wear=clamp(.25+1.6*chip+.56*broad,0.,1.);
+      float crack=1.-smoothstep(.0007,.009,abs(wash.r+.032*chip-.425));
+      crack*=smoothstep(.36,.66,rain.r)*detail;
+      dirt=vec3(1.+.39*broad+.41*small+.17*chip-.44*crack);
+      if (tag==7.) dirt*=1.-wear*.38;
+      patina=.82-.13*dust.g;
+      relief=(.0028*small+.002*chip-.004*crack)*detail;
+    } else if (tag==11.) {
+      totalEmissiveRadiance+=diffuseColor.rgb*clnNight*3.25;
+      diffuseColor.rgb=vec3(.71,.74,.72);
+      patina=.31;
+    }
+  #endif
+  if (tag==6. || tag==12.) {
+    dirt=vec3(1.+broad*1.34+.67*chip+.57*small);
+    dirt*=mix(vec3(.78,.89,.82),vec3(1.09,.92,.79),wash.a);
+    relief=detail*(.011*chip+.004*small);
+  }
+  if (tag==13.) {
+    dirt=vec3(1.+.65*broad+.71*(rain.b-.5)+.2*chip);
+    relief=(chip*.0032+small*.001)*detail;
+  }
+  diffuseColor.rgb*=max(vec3(.12),dirt);
+  #ifdef CLN_ROAD
+    // Alternating 23.72 m spacing, measured along the actual road axis.
+    // Pools of light stay on the deck, never projected onto the river.
+    if (clnNight>.001 && P.y>-.12 && (N.y>.58 || tag==4.)) {
+      float lamp=floor((P.x-16.)/23.72+.5);
+      vec2 q=vec2(P.x-(16.+23.72*lamp),P.z-(1.-2.*mod(lamp,2.))*4.41);
+      float spill=exp(-dot(q,q)*.0139);
+      totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.674,.32)*clnNight*spill*.89;
+    }
+  #endif
+`
+
+// Convert the object-space relief in metres to a gradient in the tangent
+// plane. No tangent buffers or external normal textures are required.
+const weatherNormal = /* glsl */ `
+  vec3 sx=dFdx(-vViewPosition), sy=dFdy(-vViewPosition);
+  vec3 rx=cross(sy,normal), ry=cross(normal,sx);
+  float det=dot(sx,rx);
+  vec3 grad=(rx*dFdx(relief)+ry*dFdy(relief))*sign(det)/max(1.e-10,abs(det));
+  normal=normalize(normal-grad*min(1.,.46/max(.0001,length(grad))));
+  roughnessFactor=patina;
+  metalnessFactor=alloy;
+`
+
+export function weathering(group,night=false) {
+  const map=weatherMap()
+  const darkness={value:night?1:0}
+  group.userData.setNight=value=>{darkness.value=Math.min(1,Math.max(0,+value||0))}
+  group.userData.dispose=()=>map.dispose()
+  function layer(kind,axis=[0,0,1,0]) {
+    const base=kind==='TOWN' ? skin.plaster : skin.plain
+    const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.89})
+    material.name='Šaľa · '+kind
+    material.defines={['CLN_'+kind]:1}
+    material.customProgramCacheKey=()=>'cln-weather-2-'+kind
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.clnAxis={value:new THREE.Vector4(...axis)}
+      shader.uniforms.clnNight=darkness
+      shader.uniforms.clnWeather={value:map}
+      shader.vertexShader='attribute vec2 clnSurface; uniform vec4 clnAxis;\n'+envelope+shader.vertexShader
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n'+weatherVertex)
+      shader.fragmentShader=envelope+weatherFunctions+shader.fragmentShader
+        .replace('#include <color_fragment>','#include <color_fragment>\n'+weatherColour)
+        .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+weatherNormal)
+    }
+    return {base,material}
+  }
+  return {layer,darkness}
 }

@@ -1,6 +1,6 @@
 # Člnota · Šaľa a Váh
 
-Spoločná verzia beží z Macu mini v prehliadači. Rovnaký odkaz majú obidve strany v projektovom mailovom vlákne. Vpravo dole sa zobrazuje identifikátor zostavy odvodený z kódu a dát. Keď vyjde nová verzia, prehliadač ju pri najbližšej pauze načíta. Poloha, rozmiestnenie posádky a nastavenia sú uložené v danom prehliadači. Každý riadi vlastný čln.
+Spoločná verzia beží z Macu mini v prehliadači. Rovnaký odkaz majú obidve strany v projektovom mailovom vlákne. Vpravo dole sa zobrazuje identifikátor zostavy odvodený z kódu a dát. Keď vyjde nová verzia, prehliadač ju pri najbližšej pauze načíta. Dve sedadlá zdieľajú polohu, čas aj fyziku jedného člna. Výpočet beží na serveri v krokoch po 1/60 s. Zadák a predák majú vlastné pádla, rozloženie hmotnosti a pohľady. Do odkazu možno na koniec doplniť `#zadak`, `#predak` alebo `#pozorovatel`. Samostatná offline kópia a vývojový náhľad majú vlastný čln.
 
 ## Spustenie
 
@@ -19,15 +19,20 @@ Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kód
 | 1, 2, 3 | Pádla, plachta, motor |
 | Q, E | Presun hmotnosti posádky |
 | C a ťah myšou | Zmena pohľadu a rozhliadanie |
-| T, M, H | Skúška člna, mapa a ovládanie |
+| T, M, H | Nastavenia, mapa a ovládanie |
+| 4, B, K | Strecha, vyliať vodu, požiadať o otvorenie komory |
 | P, R | Pauza a nová skúška |
+
+Pri `T → Obnoviť nastavenia` sa vrátia pôvodné parametre obom. Čln sa nepremiestni, čas a voda v člne zostanú. `R` naopak vráti čln na začiatok a zachová parametre. Dve osoby sú na spoločnej plavbe aj pri jednom pripojení. Voľný člen nepádluje.
+
+Na oddelený test dvoch kariet slúži `npm run test:coop`. Vyžaduje prázdny skúšobný server na porte 8827, s vlastným priečinkom `CLNOTA_PUBLIC`. Nespúšťajte ho proti prebiehajúcej plavbe.
 
 ## Rozsah a dáta
 
-Hra vychádza z modelu člna a fyziky spoločného projektu. Štart je na Váhu nad cestným mostom v Šali. Vzdialenosti sú v metroch. Podklady celej trasy vedieme od Kráľovej cez Komárno po Sulinu. Úplné vykreslenie ďalších úsekov a testy zaťaženia sa priebežne dopĺňajú.
+Hra vychádza z modelu člna a fyziky spoločného projektu. Štart je na Váhu nad cestným mostom v Šali. Vzdialenosti sú v metroch. Podklady celej trasy vedieme od Kráľovej cez Komárno po Sulinu. Rieku za mestom tvorí priebežne načítavaný model krajiny. Miestne údaje a odhady majú odlišnú mieru podrobnosti.
 
 **Iba simulácia.** Tvary budov, terén, výstroj a rozmery nemajú všade rovnakú presnosť. Hĺbka, vietor, vlny, prúd a správanie konštrukcie sú odhady. Výsledok neslúži na navigáciu ani ako schválenie plavby.
 
-[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Čln](docs/model.md)
+[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Čln](docs/model.md) · [Dynamika vĺn](docs/vlny.md)
 
 © OpenStreetMap contributors · Ortofotomozaika SR © GKÚ Bratislava, NLC · Budovy © GKÚ Bratislava

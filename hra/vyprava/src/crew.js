@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {selectParts,wood,cloth} from './parts.js';
+import {paddleStroke,paddleLength} from './paddle.js';
 
 const {sin,cos,abs,min,max,sqrt,PI}=Math;
 const V=(...q)=>new T.Vector3(...q);
@@ -378,7 +379,7 @@ const ramp=(a,b,t)=>{
   const w=min(1,max(0,(t-a)/(b-a)));
   return w*w*(3-2*w);
 };
-function pourWater(g){
+function pourWater(g,side){
   const jet=g.bone('Prúd z vedra');
   const p=t=>[t*.494,.06*t-.564*t*t,.024*sin(t*9)];
   for(let i=0;i<6;i++)g.rod(p(i/6),p((i+1)/6),.036-.003*i,
@@ -391,18 +392,36 @@ function pourWater(g){
   }
   return (f,t,pail)=>{
     const pour=ramp(.423,.514,f)*(1-ramp(.647,.729,f));
-    jet.position.set(.079,.081,0).applyQuaternion(pail.quaternion).add(pail.position);
+    if(side<0)jet.rotation.y=PI;
+    jet.position.set(side*.079,.081,0).applyQuaternion(pail.quaternion).add(pail.position);
     jet.scale.setScalar(max(.0001,pour));
     for(let i=0;i<drops.length;i++){
       const u=(f-.431-i*.025)/.323;
       const drop=drops[i];
       if(u>=0&&u<1){
         drop.scale.setScalar(1);
-        drop.position.set(.808+u*(.47+.159*sin(i*32)),.543+.113*u-u*u*.72,
-          .243+.162*cos(i*8)*u+.028*sin(3*t));
+        drop.position.set(jet.position.x+side*u*(.47+.159*sin(i*32)),jet.position.y+.113*u-u*u*.72,
+          jet.position.z+.162*cos(i*8)*u+.028*sin(3*t));
       }else drop.scale.setScalar(.0001);
     }
   };
+}
+
+const lengthSq=paddleLength**2;
+// Reach the shaft by moving the lower hand along it on long cross-body
+// strokes. Solve the line / reach-sphere intersection before the elbow IK.
+function slideGrip(hand,shoulder,a,b){
+  hand.lerpVectors(a,b,.333);
+  if(hand.distanceToSquared(shoulder)<=.65**2)return;
+  const x=shoulder.x-a.x,y=shoulder.y-a.y,z=shoulder.z-a.z;
+  const dot=x*(b.x-a.x)+y*(b.y-a.y)+z*(b.z-a.z);
+  const delta=sqrt(max(0,dot*dot+lengthSq*(.65**2-x*x-y*y-z*z)));
+  const u=min((dot+delta)/lengthSq,max(.333,(dot-delta)/lengthSq));
+  hand.lerpVectors(a,b,min(.51,max(.135,u)));
+}
+function withinReach(hand,shoulder,span){
+  if(hand.distanceToSquared(shoulder)>span*span)
+    hand.sub(shoulder).setLength(span).add(shoulder);
 }
 
 function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
@@ -412,56 +431,61 @@ function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
   trousers(g,p);
   const torso=g.bone('Vesta '+k);
   jacket(g,p,k);
-  if(k===0)ranges.push([g.pos.length/3,1]);
+  ranges.push([g.pos.length/3,1<<k]);
   g.loft([[.553,.075,.065,0,-.01,shade(p.skin,.70)],
     [.65,.069,.061,0,-.024]],p.skin,10);
   const head=g.bone('Hlava '+k);
   face(g,p,k);
-  if(k===0)ranges.push([g.pos.length/3,8]);
+  ranges.push([g.pos.length/3,8<<k]);
   const oar=g.bone('Pádlo '+k);
   const start=g.col.length;
   paddle(g,model,k);
   blades.push({start,original:new Float32Array(g.col.slice(start))});
-  const pail=k===1?makePail(g):null;
-  const pour=pail?pourWater(g):null;
+  ranges.push([g.pos.length/3,1<<k]);
+  const pourSide=k===0?-1:1;
+  const pail=makePail(g),pour=pourWater(g,pourSide);
+  // Two independent bailers can empty on opposite sides in the same frame.
+  // Leave the spare buckets folded away when the boat is set up for three.
+  ranges.push([g.pos.length/3,64<<k]);
   const arms=[-1,1].map(side=>makeArm(g,p,side,k!==1&&side===-1));
   ranges.push([g.pos.length/3,1<<k]);
-  const clearZ=[.221,.244,.298][k],sweep=[.352,.315,.264][k];
-  const catchPhase=[.045,.08,.105][k];
+  const command={seat:k===2?1:k===1?2:0},poseData={};
+  const pourZ=pos.z-(k===0?.19:.384);
   const a=V(),b=V(),hand=V(),shoulder=V(),look=new T.Quaternion();
-  const parkedGrip=V(.019,.37,.056),parkedTip=V(1.321,.384,-.404),handle=V();
-  return function pose(t,phase,mode,steer,lean,stroke,speed,bailing,effort,tiller,paired){
+  const parkedGrip=V(pourSide*.019,pos.y+.264,pos.z-.474);
+  const parkedTip=V(pourSide*1.321,pos.y+.278,pos.z-(k===2?.559:.934)),handle=V();
+  return function pose(t,phase,mode,steer,lean,stroke,speed,bailing,effort,tiller,paired,trim,direction,surface){
     const s=paired&&k===2?1:p.side;
-    const scooping=!!pail&&bailing>0;
+    const scooping=bailing>0;
+    pos.x=trim;
     const f=scooping?1-bailing/.86:0;
     const stretch=ramp(.03,.41,f)*(1-ramp(.694,.967,f));
     const row=mode==='paddle';
     const release=ramp(0,.132,f)*(1-ramp(.873,1,f));
-    if(pail){
+    if(k!==1)pail.scale.setScalar(scooping?1:1e-6);
+    if(k===1||scooping){
       const high=ramp(.128,.416,f)*(1-ramp(.714,.873,f));
       const out=ramp(.244,.475,f)*(1-ramp(.65,.834,f));
       const tip=ramp(.34,.544,f)*(1-ramp(.622,.78,f));
-      pail.position.set(.355+out*.397,.152+high*.46,.146+out*.097);
-      pail.rotation.z=-tip*1.88;
+      const rest=.355+trim*pourSide*.48;
+      const rim=.752+min(0,trim*pourSide)*.54;
+      pail.position.set(pourSide*(rest+out*(rim-rest)),.152+high*.46,pourZ+out*.097);
+      pail.rotation.z=-tip*1.88*pourSide;
       handle.set(0,.156,0).applyQuaternion(pail.quaternion).add(pail.position);
       pour(f,t,pail);
     }
-    const cycle=(phase-catchPhase)*TAU;
-    // Shorten the power stroke on the inside of a turn. In neutral,
-    // the paddler holds both grips and raises the blade clear of the water.
-    const inside=max(0,s*steer);
-    const breezy=sin(t*1.86+k*1.75);
-    const drive=row?effort*sin(cycle)-(1-effort)*(.73+.031*breezy):0;
-    const reachF=row?effort*cos(cycle):0;
-    const work=(.68+.32*stroke)*(1-.57*inside);
-    const opposing=row&&s*lean<0;
-    const tilt=(-lean*(opposing?.234:.375)-steer*.039-s*drive*.065*work)*(1-stretch)-stretch*.451;
-    const pitch=-.118-.011*breezy-.097*reachF*work*(1-release)+(k===0&&mode==='motor'?.102:0);
-    const twist=-s*.136*reachF*(1-release)+.052*sin(t*.71+k)-steer*.062-.413*stretch;
+    command.mode=mode;command.phase=phase;command.stroke=stroke;
+    command.lean=lean;command.steer=steer;command.trim=trim;command.side=s;
+    command.effort=effort;command.direction=direction;command.surface=surface;
+    command.stretch=stretch;command.release=release;
+    paddleStroke(command,poseData);
+    const {drive,reach:reachF,tilt,torsoX,torsoY,torsoZ}=poseData;
+    // Keep idle breathing out of the server's blade immersion calculation.
+    const breezy=row?0:sin(t*1.86+k*1.75);
+    const pitch=poseData.pitch-.011*breezy;
+    const twist=poseData.twist+(row?0:.052*sin(t*.71+k));
     legs.position.copy(pos);
-    torso.position.copy(pos);
-    torso.position.x+=lean*(opposing?.039:.071)*(1-stretch)+stretch*.063;
-    torso.position.y+=.023+breezy*.003;
+    torso.position.set(torsoX,torsoY+.003*breezy,torsoZ);
     torso.quaternion.setFromEuler(euler.set(pitch,twist,tilt,'ZXY'));
     head.position.set(0,.715,-.034).applyQuaternion(torso.quaternion).add(torso.position);
     head.quaternion.copy(torso.quaternion);
@@ -469,27 +493,18 @@ function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
     const glanceTurn=(row?.096:.26)*glance*Math.pow(abs(glance),3);
     head.quaternion.multiply(look.setFromEuler(euler.set(
       -.5*pitch+.016*sin(t*2.7+k),glanceTurn-.59*twist-.22*steer,-tilt*.52,'YXZ')));
-    if(k===0){
-      eye.set(0,.004,-.109).applyQuaternion(head.quaternion).add(head.position);
-    }
+    eye.set(0,.004,-.109).applyQuaternion(head.quaternion).add(head.position);
     if(row){
-      // Each paddler works in a different gap between the flotation tanks.
-      // The top grip follows the shoulders during a counterbalancing lean.
-      const offset=lean*(opposing?.034:.135);
-      if(k===0){
-        a.set(-.178-.007*reachF+offset,eye.y-.136-.019*drive-.09*(1-effort)+.087*max(0,lean),
-          pos.z-.401-.045*reachF+.043*abs(lean));
-      }else a.set(s*(.209+.009*reachF)+offset,pos.y+.675-.021*drive,pos.z-.248-.079*reachF);
-      const tipY=drive>0?-drive*work*(.127+.024*min(0,s*lean)):-.38*drive;
-      const tipZ=pos.z-clearZ-sweep*reachF*work+.018*steer*max(0,drive);
-
-      const dx=sqrt(max(.5,1.381**2-(a.y-tipY)**2-(a.z-tipZ)**2));
-      b.set(a.x+s*dx,tipY,tipZ);
+      a.set(poseData.ax,poseData.ay,poseData.az);
+      b.set(poseData.bx,poseData.by,poseData.bz);
       if(scooping){
-        // The middle paddler feathers the blade over the bow float and
-        // holds the shaft in his left hand while emptying the bucket.
+        // Park the feathered blade above the nearest float and keep the
+        // opposite hand on the top grip while emptying the bucket.
+        shoulder.set(-.205*s,.479,-.001).applyQuaternion(torso.quaternion).add(torso.position);
+        parkedGrip.x=pourSide*.019+trim*.78;
         a.lerp(parkedGrip,release);
-        b.lerp(parkedTip,release).sub(a).setLength(1.381).add(a);
+        withinReach(a,shoulder,.651);
+        b.lerp(parkedTip,release).sub(a).setLength(paddleLength).add(a);
       }
       orientShaft(oar,a,b);
       if(scooping)oar.rotateY(PI*.5*release);
@@ -511,18 +526,18 @@ function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
       }
       orientShaft(oar,a,b);
       oar.rotateY(PI/2);
-      tip.set(0,1.381,0).applyQuaternion(oar.quaternion).add(oar.position);
+      tip.set(0,paddleLength,0).applyQuaternion(oar.quaternion).add(oar.position);
     }
     for(const arm of arms){
       const r=arm.side;
       shoulder.set(.205*r,.479,-.001).applyQuaternion(torso.quaternion).add(torso.position);
       if(row){
         hand.copy(a);
-        if(r===s)hand.lerp(b,.333);
+        if(r===s)slideGrip(hand,shoulder,a,b);
       }else if(!k && mode==='motor' && r===1){
         hand.copy(tiller);
       }else{
-        hand.set(r*.151+lean*.06,pos.y+.229,pos.z-.349);
+        hand.set(r*.151+lean*.06+trim,pos.y+.229,pos.z-.349);
         if(k===2&&r===1&&speed>1&&mode!=='roof'){
           const point=Math.pow(max(0,cos(t*.81-.8)),8);
           hand.x+=point*.19;
@@ -530,34 +545,45 @@ function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
           hand.z-=point*.234;
         }
       }
-      if(scooping&&r===1)hand.lerp(handle,release);
+      if(scooping&&r===pourSide)hand.lerp(handle,release);
+      if(!row||scooping)withinReach(hand,shoulder,.655);
       reach(arm,shoulder,hand,row&&r!==s);
       if(row){
         arm.fist.quaternion.copy(oar.quaternion);
         if(r!==s)arm.fist.quaternion.multiply(crossGripTurn);
-        if(scooping&&r===1)arm.fist.quaternion.slerp(pail.quaternion,release);
+        if(scooping&&r===pourSide)arm.fist.quaternion.slerp(pail.quaternion,release);
       }
     }
+    const localLevel=surface.offset+(s<0?surface.leftWave:surface.rightWave);
+    return row?max(0,localLevel-surface.normal.dot(tip)):0;
   };
 }
 
 export function buildCrew(g,model,mat,plan,center){
   const {zadak,stred,hacik}=plan.sedadla_x_od_zrkadla;
-  const blades=[],ranges=[],eye=V(),tips=[V(),V(),V()];
+  const blades=[],ranges=[],eye=V(),eyes=[V(),V(),V()],tips=[V(),V(),V()];
   const pose=[zadak,stred,hacik].map((x,i)=>makeGuy(g,model,i,x,center,
-    plan.rozmery.ponor_plny,blades,ranges,eye,tips[i]));
+    plan.rozmery.ponor_plny,blades,ranges,eyes[i],tips[i]));
   const mesh=g.mesh(mat,'Zadák, stred a háčik');
   const select=selectParts(mesh,ranges);
-  let phase=0,light=false,effort=1;
+  const offsets=[.045,.08,.105],depths=new Float32Array(3);
+  const states=pose.map(()=>({phase:0,effort:1,direction:1,independent:false}));
+  let phase=0,light=false;
   function update(t,dt,mode,speed,steer,lean,stroke,bailing,upgraded,
-    people,firstPerson,resting,reverse,tiller){
-    // Solo is the helmsman. A two-person crew works bow and stern.
+    people,firstPerson,resting,reverse,tiller,seat,crewInput,trimA,trimB,surface){
+    // Network seats 0 and 1 map to physical stations 0 and 2. Maintain
+    // separate visibility bits for bodies, heads (including necks) and pails.
     const seats=people>=3?7:people>=2?5:people>=1?1:0;
-    select(seats|(seats&&!firstPerson?8:0));
+    const viewer=seat===1&&(seats&4)?2:0;
+    const heads=firstPerson?seats&~(1<<viewer):seats;
+    const rearBail=crewInput?.[0]?.bailing??(seats===1?bailing:0);
+    const bowBail=crewInput?.[1]?.bailing??(seats===5?bailing:0);
+    const pails=(2|(rearBail>0?1:0)|(bowBail>0?4:0))&seats;
+    select(seats|(heads<<3)|(pails<<6));
     if(!seats){
       eye.set(0,.89,center-zadak-.19);
       for(const tip of tips)tip.set(0,.35,0);
-      phase=0;
+      phase=0;depths.fill(0);
       return;
     }
     if(light!==upgraded){
@@ -575,18 +601,40 @@ export function buildCrew(g,model,mat,plan,center){
       }
       color.needsUpdate=true;
     }
-    const active=mode==='paddle'&&!resting;
-    if(!dt||mode!=='paddle')effort=Number(active);
-    else effort+=(Number(active)-effort)*(1-Math.exp(-dt*17));
-    if(active)phase+=(reverse?-1:1)*dt*(.62+stroke*.49);
-    else if(mode!=='paddle')phase=0;
+    const rowing=mode==='paddle';
+    if(rowing&&!resting)phase+=(reverse?-1:1)*dt*(.62+stroke*.49);
+    else if(!rowing)phase=0;
     phase-=Math.floor(phase);
+    const smooth=dt>0&&rowing?1-Math.exp(-dt*17):1;
     for(let i=0;i<pose.length;i++){
-      if(seats&(1<<i))pose[i](t,phase,mode,steer,lean,stroke,speed,bailing,effort,tiller,seats===5);
-      else tips[i].set(0,.35,0);
+      const state=states[i];
+      if(!(seats&(1<<i))){
+        tips[i].set(0,.35,0);depths[i]=0;state.independent=false;
+        continue;
+      }
+      const input=crewInput?.[i===1?2:i===2?1:0];
+      const strength=input?min(1,max(0,input.stroke??0)):stroke;
+      const active=rowing&&(input?strength>.014:!resting);
+      const blend=state.independent===!!input?smooth:1;
+      state.independent=!!input;
+      state.effort+=(Number(active)-state.effort)*blend;
+      state.direction+=((input?.reverse?-1:1)-state.direction)*blend;
+      // The server sends an unsigned cycle, 0 at entry, .5 at release.
+      // Reverse swaps catch and finish without reversing the immersion.
+      if(!input)state.phase=phase-offsets[i];
+      else if(Number.isFinite(input.phase))state.phase=input.phase;
+      else if(active)state.phase+=dt*(.62+strength*.49);
+      state.phase-=Math.floor(state.phase);
+      const side=min(1,max(-1,input?.lean??lean));
+      const trim=min(.3,max(-.3,i===0?trimA:i===2?trimB:0));
+      const bail=i===0?rearBail:i===2?bowBail:(input?.bailing??bailing);
+      const turn=rowing?min(1,max(-1,input?.steer??steer)):steer;
+      depths[i]=pose[i](t,state.phase,mode,turn,side,strength,speed,bail,
+        state.effort,tiller,seats===5,trim,state.direction,surface);
     }
+    eye.copy(eyes[viewer]);
   }
-  return {mesh,update,eye,tips};
+  return {mesh,update,eye,tips,depths};
 }
 
 // Keep the same captain from the shore to the Danube.

@@ -3,6 +3,7 @@
 // 200 m grid, residual below 1 mm on that grid, well below map resolution.
 import {clamp} from './route.js';
 import {channel} from './channel.js';
+import {loadedHull} from './hydro.js';
 const {cos,sin,abs,min,max,hypot}=Math;
 export function townPoint([x,z]){
  return [-190.39815+1.001319567*x+.03738646145*z-6.49548e-10*x*x-2.64951e-9*z*z+1.753722e-7*x*z,
@@ -86,6 +87,20 @@ function approximate(x,z,n,river){
     depth:max(.27,depth*profile**.65),estimated:true};
 }
 
+// Do not write tuning into the shared depth grid or the channel index.
+// In X/Z (east/south) a positive angle turns the current clockwise.
+export function adjustedFlow(sample,config){
+  if(!config)return sample;
+  const {currentAngle,currentScale,depthOffset}=config;
+  const a=Number.isFinite(currentAngle)?currentAngle*Math.PI/180:0;
+  const scale=Number.isFinite(currentScale)?max(0,currentScale):1;
+  const offset=Number.isFinite(depthOffset)?depthOffset:0;
+  if(!a&&scale===1&&!offset)return sample;
+  const {dx,dz,depth}=sample;
+  return {...sample,dx:dx*cos(a)-dz*sin(a),dz:dx*sin(a)+dz*cos(a),
+    speed:sample.speed*scale,depth:depth===null?null:max(0,depth+offset)};
+}
+
 export class LocalVah {
  constructor(D,F,bed){
    this.F=F;this.D=D;this.bed=bed;this.os=D.os_rieky.map(townPoint);
@@ -94,25 +109,27 @@ export class LocalVah {
    const shapes={paddle:{},reef:{plachta:1},sail:{plachta:2},motor:{motor:true}};
    this.models=Object.fromEntries(Object.entries(shapes).map(([m,p])=>[m,F.cln(D.cln.tvar,p)]));
  }
- flow(x,z){
+ flow(x,z,line,config){
   const track=channel.nearest(x,z);
   if(track.s<11600 && track.dist<230){
    const n=linePoint(this.os,x,z);
    if(n.dist<=140 && n.i>0 && n.i<this.os.length-1){
     const h=this.bed(...chartPoint(x,z)),km=n.i*.025;
-    return {...track,...n,km,speed:this.river.rychlost(km,h),
-      depth:max(0,this.river.hladina-h),estimated:false};
+    return adjustedFlow({...track,...n,km,speed:this.river.rychlost(km,h),
+      depth:max(0,this.river.hladina-h),estimated:false},config);
    }
   }
-  return approximate(x,z,track,this.river);
+  return adjustedFlow(approximate(x,z,track,this.river),config);
  }
  sail(s,keys,ctx,dt){
-   const b=this.models[s.power],azimuth=(s.windBearing??310)*Math.PI/180;
+   const b=loadedHull(s,this.models[s.power]);
+   const azimuth=(s.windBearing??310)*Math.PI/180-(s.convergence||0);
    const wind=s.wind/3.6;
    s.current=ctx.speed;s.depth=ctx.depth;
-   const input={tah:keys.throttle ?? (keys.brake?-.6:keys.boost?1:0),otoc:-keys.steer,bok:(keys.lean||0)*.35,
+   const input={tah:keys.throttle ?? (keys.brake?-.6:keys.boost?1:0),otoc:-keys.steer,bok:keys.bok??(keys.lean||0)*.35,
     prudX:ctx.dx*ctx.speed,prudZ:ctx.dz*ctx.speed,vietorX:-wind*sin(azimuth),vietorZ:wind*cos(azimuth)};
    const v=this.F.krokClna(b,s.ship,input,dt);
+   v.drive=b.tah*clamp(input.tah,-.6,1);v.bok=input.bok;s.forces=v;
    s.speed=hypot(v.vx,v.vz);s.boom=v.vietor?.rahno||0;
    s.roll=clamp(s.ship.r,-1.57,1.57);
    if(!s.manualSail&&abs(s.roll)>.51&&s.power==='sail')s.power='reef';

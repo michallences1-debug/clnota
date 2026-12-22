@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { Town, places } from '../src/town.js';
 import { bridgeHeight, bridgeHit } from '../src/sala-bridges.js';
 import { expandVah, linePoint } from '../src/vah.js';
+import { channel } from '../src/channel.js';
+import { configuration, models } from '../src/config.js';
 
 // Exercise the same survey, flow and hull integrator as the browser.
 const context = {};
@@ -262,3 +264,231 @@ test('Q/E controls altitude without strafing and the drone climbs smoothly over 
   }
   assert.ok(t.x>810 && t.y>39);
 });
+
+test('the metric course and coastal tiles meet at Komárno without a wall', () => {
+  const c=channel;
+  assert.ok(c.length>1_800_000 && c.center.length>20_000);
+  assert.equal(new Set(c.allTiles.map(t=>t.id)).size,c.allTiles.length);
+  const confluence=c.at(c.join);
+  const [lon,lat]=c.geo(confluence.x,confluence.z);
+  assert.ok(Math.abs(lon-18.153643)<.000003 && Math.abs(lat-47.7467902)<.000003);
+  for(let i=0;i<c.center.length;i++){
+    const [x,z]=c.center[i];
+    const [u,v]=c.world(...c.geo(x,z));
+    assert.ok(Math.hypot(u-x,v-z)<.001,'round trip '+i);
+    const p=c.at(c.stations[i]);
+    assert.ok(Math.hypot(p.x-x,p.z-z)<.001&&p.left>0&&p.right>0);
+    if(i>0)assert.ok(c.stations[i]>c.stations[i-1]);
+    if(i%53===1){
+      const midpoint=c.at((c.stations[i-1]+c.stations[i])*.5);
+      const n=c.nearest(midpoint.x,midpoint.z);
+      assert.ok(n.dist<.001 && Math.abs(n.s-midpoint.s)<.001);
+    }
+  }
+  for(let s=c.join-2000;s<c.join+400;s+=2){
+    const p=c.at(s);
+    assert.equal(c.contact(p.x,p.z,.93),null);
+  }
+  const piers=c.bridges.flatMap(b=>b.piers);
+  assert.ok(piers.some(p=>p.estimated) && piers.some(p=>!p.estimated));
+  for(const p of piers)assert.equal(c.contact(p.x,p.z),'Pilier mosta');
+  for(const b of c.barriers){
+    const [x,z]=b.line[0];
+    assert.ok(c.contact(x,z),'permeable dam '+b.name);
+  }
+});
+
+test('piloting past the confluence and reaching the Black Sea emits one arrival', () => {
+  const t=new Town(vah);
+  t.power='motor';t.wind=0;
+  for(const city of channel.cities){
+    assert.ok(t.jump(city.x,city.z,'boat'),city.name);
+    assert.equal(t.boatBlock(t.x,t.z,t.yaw),null,city.name);
+  }
+  const junction=channel.at(channel.join-12);
+  assert.ok(t.jump(junction.x,junction.z,'boat'));
+  assert.equal(t.river,'Váh');
+  move(t,{boost:true},15);
+  assert.equal(t.river,'Dunaj');
+  assert.equal(t.estimated,true);
+  assert.equal(t.km,null);
+  assert.equal(t.switchMode('walk'),false);
+  assert.ok(t.switchMode('fly')&&t.switchMode('boat'));
+  const last=channel.at(channel.length-90);
+  assert.ok(t.jump(last.x,last.z,'boat'));
+  const events=move(t,{boost:true},30);
+  assert.equal(events.filter(([type])=>type==='arrive').length,1);
+  assert.equal(t.arrived,true);
+  assert.match(t.street,/Sulina/);
+});
+
+test('current angle, scale and depth offset are local to the configured boat', () => {
+  for(const station of [6590,35_000,860_000,1_820_000]){
+    const {x,z}=channel.at(station);
+    const p=vah.flow(x,z);
+    assert.equal(p.estimated,station!==6590);
+    const q=vah.flow(x,z,null,{currentScale:1.75,currentAngle:90,depthOffset:-.25});
+    assert.ok(Math.abs(q.dx+p.dz)<1e-8 && Math.abs(q.dz-p.dx)<1e-8);
+    assert.equal(q.speed,1.75*p.speed);
+    assert.equal(q.depth,Math.max(0,p.depth-.25));
+    assert.deepEqual(vah.flow(x,z),p);
+  }
+});
+
+function approachLock(t,l,direction){
+  const g=direction>0?l.gates[0]:l.gates.at(-1);
+  assert.ok(t.jump(g.x-29*direction*g.dx,g.z-29*direction*g.dz,'boat'));
+  t.power='motor';t.wind=0;
+  assert.equal(t.lock?.phase,'ready');
+  assert.equal(t.lock.direction,direction);
+}
+test('closed gates block the hull and an invalid save cannot place it inside', () => {
+  const t=new Town(vah);
+  for(const l of channel.locks){
+    approachLock(t,l,1);
+    const events=move(t,{boost:true},24);
+    assert.ok(events.some(([k])=>k==='crash'),l.name);
+    assert.ok(channel.chamber(t.x,t.z).along<0);
+    const before=[t.x,t.z];
+    assert.equal(t.restoreLock(l.x,l.z,t.yaw,t.lock),false);
+    assert.equal(t.restoreLock(t.x,t.z,t.yaw,{...t.lock,next:4234}),false);
+    assert.deepEqual([t.x,t.z],before);
+  }
+});
+
+test('all four locks require timed gates and manual passage in either direction', () => {
+  assert.equal(channel.locks.length,4);
+  const t=new Town(vah),resumed=new Town(vah);
+  for(const l of channel.locks)for(const d of [1,-1]){
+    approachLock(t,l,d);
+    const moored=[t.x,t.z];
+    t.step({action:true},dt);
+    assert.equal(t.lock.phase,'waiting');
+    assert.equal(t.passLock(),false);
+    move(t,{boost:true},10);
+    assert.deepEqual([t.x,t.z],moored);
+    assert.equal(t.throttle,0);
+    let fills=0,previous='';
+    const events=[];
+    for(let i=0;t.lock&&i<60*530;i++){
+      const q=t.lock;
+      if(q.phase!==previous){
+        if(q.phase==='filling')fills++;
+        const snapshot=JSON.parse(JSON.stringify(q));
+        assert.ok(resumed.jump(t.x,t.z,'boat'));
+        assert.ok(resumed.restoreLock(t.x,t.z,t.yaw,snapshot),l.id+' '+q.phase);
+        assert.deepEqual([resumed.x,resumed.z,resumed.lock],[t.x,t.z,q]);
+        previous=q.phase;
+      }
+      // Test controls only. All travel uses the real rudder and throttle.
+      let steer=0;
+      if(!q.active){
+        const exit=q.phase==='exit';
+        const g=l.gates[exit?q.open:q.open+d];
+        const beyond=exit?30*d:0;
+        const err=Math.atan2(g.x+beyond*g.dx-t.x,t.z-g.z-beyond*g.dz)-t.yaw;
+        steer=Math.atan2(Math.sin(err),Math.cos(err))*2.7;
+      }
+      t.step({boost:!q.active,steer},dt,(type,msg)=>events.push([type,msg]));
+    }
+    assert.equal(t.lock,null,l.name);
+    assert.equal(fills,l.gates.length-1);
+    assert.ok(!events.some(([k])=>k==='crash'));
+    assert.ok(events.some(([k,m])=>k==='info'&&m.includes('preplavené')));
+    const f=channel.chamber(t.x,t.z);
+    assert.ok(d>0?f.along>l.length:f.along<0);
+  }
+});
+
+
+function crewTrial(crew,options={},seconds=4,power='paddle'){
+  const config=configuration({wind:0,currentScale:0,...options},true);
+  const local=Object.create(vah);
+  local.models=models(vah,config);
+  const t=new Town(local);
+  t.config=config;t.power=power;t.wind=0;
+  assert.ok(t.jump(519,-918,'boat'));
+  const start=t.yaw;
+  move(t,Array.isArray(crew)?{crew}:crew,seconds);
+  return {t,yaw:t.yaw-start,v:t.ship.u};
+}
+test('port and starboard deliver independent pulls, blade recoveries and steering', () => {
+  const pull={boost:true};
+  const a=crewTrial([pull,{}]),b=crewTrial([{},pull]),both=crewTrial([pull,pull]);
+  assert.ok(a.yaw>.05&&b.yaw<-.05);
+  // The seats have different heights and reach even in still water.
+  assert.ok(Math.abs(a.v-b.v)<.02*a.v && both.v>a.v*1.9);
+  assert.ok(Math.abs(both.yaw)<.002);
+  assert.ok(Math.abs(crewTrial(pull).v-both.v)<.001,'same solo and network peak force');
+  const turn=crewTrial([{steer:1},{steer:1}]);
+  assert.ok(turn.yaw>.3&&Math.abs(turn.v)<.005);
+  const mixed=crewTrial([pull,{brake:true}],{rateA:30,rateB:45},.5);
+  const [rear,front]=mixed.t.crewInput;
+  assert.ok(Math.abs(rear.phase-.25)<1e-8&&Math.abs(front.phase-.375)<1e-8);
+  assert.equal(rear.reverse,false);
+  assert.equal(front.reverse,true);
+  const bail=crewTrial([pull,{boost:true,bailing:.5}]);
+  assert.equal(bail.v,a.v);
+  assert.equal(bail.t.crewInput[1].stroke,0);
+  assert.equal(bail.t.crewInput[1].bailing,.5);
+  assert.ok(crewTrial([pull,pull],{forceA:0}).v<both.v*.6);
+  assert.ok(Number.isFinite(both.t.forces.vietor.plachta));
+});
+test('only the stern controls the motor while both crew affect heel', () => {
+  const pull={boost:true,steer:1};
+  const front=crewTrial([{},pull],{},2,'motor');
+  assert.equal(front.t.throttle,0);
+  assert.ok(Math.abs(front.yaw)<1e-8);
+  const rear=crewTrial([pull,{brake:true,hand:true,steer:-1}],{},2,'motor');
+  assert.equal(rear.t.throttle,1);
+  assert.ok(rear.yaw>.2);
+  assert.ok(rear.t.crewInput.every(member=>member.stroke===0));
+  const balance=[{lean:1},{lean:-1}];
+  assert.ok(Math.abs(crewTrial(balance).t.roll)<.0001);
+  assert.ok(crewTrial(balance,{massA:105,massB:75}).t.roll>.03);
+  assert.ok(crewTrial(balance,{massA:75,massB:105}).t.roll<-.03);
+  assert.ok(crewTrial([{},{}],{trimB:-.24}).t.roll<-.05);
+});
+
+
+test('a raised blade loses contact on the high side, including local wave troughs',()=>{
+  const pull={boost:true};
+  const {t}=crewTrial([{},{}],{},0);
+  function impulse(index,roll,level=0){
+    t.crewInput=null;
+    t.roll=roll;
+    t.hydro={leftWave:level,rightWave:level};
+    const keys=[{},{}];keys[index]=pull;
+    let total=0;
+    for(let i=0;i<60;i++)total+=t.crewDrive(keys,dt).thrust;
+    return total;
+  }
+  assert.ok(impulse(0,0)>8&&impulse(1,0)>8);
+  assert.ok(impulse(0,.34)<.05&&impulse(1,.34)>8);
+  assert.ok(impulse(0,-.34)>8&&impulse(1,-.34)<.05);
+  assert.ok(impulse(0,0,-.4)<.05);
+});
+
+test('true compass follows meridians and wind stays geographic through the delta',()=>{
+  const t=new Town(vah);
+  const local=t.convergence;
+  assert.ok(local>.03&&local<.05);
+  for(const mode of ['car','walk','fly','boat']){
+    assert.ok(t.switchMode(mode));
+    assert.ok(Math.abs(t.convergence-local)<.0003);
+  }
+  for(const point of [channel.world(18.47,47.73),channel.center.at(-1)]){
+    const [lon,lat]=channel.geo(...point);
+    const [x,z]=channel.world(lon,lat+.0001);
+    const north=Math.atan2(x-point[0],point[1]-z);
+    assert.ok(Math.abs(north+channel.convergence(...point))<1e-5);
+  }
+  assert.ok(t.jump(...channel.center.at(-1),'boat'));
+  assert.ok(t.convergence>.18&&t.convergence<.19);
+  t.config={currentScale:0};
+  t.wind=20;t.windBearing=0;t.yaw=-t.convergence;
+  t.step({},dt);
+  assert.ok(t.forces.vietor.X<0);
+  assert.ok(Math.abs(t.forces.vietor.Y)<1e-6);
+});
+

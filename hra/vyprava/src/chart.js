@@ -1,6 +1,7 @@
 // Šaľa, the Váh and the Danube. +X is east and +Z is south, in metres.
 // Sources and licences travel with the offline map, see assets/sala.
 import {channel} from './channel.js';
+import land from '../assets/dunaj/land.json' with {type:'json'};
 import outlines from '../assets/dunaj/regions.json' with {type:'json'};
 import valleyMap from '../assets/vah/map.json' with {type:'json'};
 import city from '../assets/sala/map.json' with {type:'json'};
@@ -281,8 +282,7 @@ const nations=[
   ['Čierne more',29.6,44.18,true],['Jadranské more',16.43,42.59,true]
 ];
 let regional;
-function regions(c,k){
-  if(k>=.017)return;
+function regionPaths(){
   if(!regional){
     regional=[];
     for(const [code,rings] of Object.entries(outlines.regions)){
@@ -301,9 +301,15 @@ function regions(c,k){
     }
     regional.sort((a,b)=>Number(b.code==='sea')-Number(a.code==='sea'));
   }
+  return regional;
+}
+function regions(c,k){
+  if(k>=.017)return;
+  const regional=regionPaths();
   c.save();
   c.globalAlpha=clamp((.017-k)/.012,0,1);
   for(const {path,code} of regional){
+    if(code==='sea'&&k>=.004)continue;
     c.fillStyle=code==='sea'?'#badce3':countryInk[code]||'#e9e8d9';
     c.fill(path,'evenodd');
   }
@@ -410,6 +416,110 @@ function shore(tile) {
   return result;
 }
 
+// The same indexed bank cover used by the scene is cheap to expand for
+// the visible area only. Each cell has north first, then west to east.
+const coverColor=[[231,232,216],[233,226,194],[210,226,189],[190,215,166],
+  [185,216,207],[167,201,156],[236,222,193],[237,232,218],[218,214,207]];
+const bankViews=new Map();
+function riverBank(tile){
+  const found=bankViews.get(tile.id);
+  if(found){
+    bankViews.delete(tile.id);bankViews.set(tile.id,found);
+    return found;
+  }
+  const [cover,,build]=land.tiles[tile.id],n=land.n,side=n+1;
+  const [nw,ne,se,sw]=tile.corners;
+  const ex=ne[0]-nw[0],ez=ne[1]-nw[1],sx=sw[0]-nw[0],sz=sw[1]-nw[1];
+  const bx=se[0]-ne[0]-sx,bz=se[1]-ne[1]-sz;
+  const entry={build,n,nw,ex,ez,sx,sz,bx,bz};
+  if(cover){
+    const raster=entry.raster=sheet(side,side),ctx=raster.getContext('2d');
+    const image=ctx.createImageData(side,side),bytes=atob(cover);
+    let at=0;
+    for(let i=0;i<bytes.length;i+=2){
+      const repeat=bytes.charCodeAt(i)+1;
+      const [r,g,b]=coverColor[bytes.charCodeAt(i+1)]||coverColor[0];
+      for(let j=0;j<repeat;j++){
+        image.data[at++]=r;image.data[at++]=g;image.data[at++]=b;image.data[at++]=255;
+      }
+    }
+    ctx.putImageData(image,0,0);
+  }
+  if(bankViews.size>=64)bankViews.delete(bankViews.keys().next().value);
+  bankViews.set(tile.id,entry);
+  return entry;
+}
+
+function quayside({build,nw,ex,ez,sx,sz,bx,bz}){
+  const groups=[];
+  if(!build)return groups;
+  const data=atob(build);
+  const convergence=atan2(ez+bz*.5,ex+bx*.5);
+  for(let i=0;i+8<data.length;i+=9){
+    const u=(data.charCodeAt(i)+256*data.charCodeAt(i+1))/65535;
+    const v=(data.charCodeAt(i+2)+256*data.charCodeAt(i+3))/65535;
+    const x=nw[0]+u*ex+v*sx+u*v*bx,z=nw[1]+u*ez+v*sz+u*v*bz;
+    // Above Komárno the actual OSM or cadastral footprint takes priority.
+    if(x<24500&&z<45500){
+      const p=channel.nearest(x,z);
+      if(p.s<=channel.join&&p.dist<min(1010,max(p.left,p.right)+365))continue;
+    }
+    const a=convergence+data.charCodeAt(i+7)*PI/256;
+    const w=data.charCodeAt(i+4)*.5,d=data.charCodeAt(i+5)*.5;
+    const px=w*cos(a),pz=w*sin(a),qx=-d*sin(a),qz=d*cos(a);
+    const kind=data.charCodeAt(i+8)&127;
+    const path=groups[min(kind,3)]??=new Path2D();
+    path.moveTo(x-px-qx,z-pz-qz);path.lineTo(x+px-qx,z+pz-qz);
+    path.lineTo(x+px+qx,z+pz+qz);path.lineTo(x-px+qx,z-pz+qz);
+    path.closePath();
+  }
+  return groups;
+}
+
+// The land survey also includes tiles without a channel polygon.
+let landTiles;
+function banks(){
+  if(!landTiles)landTiles=Object.keys(land.tiles).map(id=>{
+    const [i,j]=id.split(',').map(Number);
+    const corners=[[i,j+1],[i+1,j+1],[i+1,j],[i,j]].map(([u,v])=>channel.world(u*.06,v*.04));
+    const x=corners.map(p=>p[0]),z=corners.map(p=>p[1]);
+    return {id,corners,bounds:[min(...x),min(...z),max(...x),max(...z)]};
+  });
+  return landTiles;
+}
+function bankCover(c,x0,z0,x1,z1,k){
+  if(k<.015)return;
+  const tiles=banks();
+  const visible=[];
+  c.save();
+  c.imageSmoothingEnabled=true;
+  for(const tile of tiles){
+    const [a,b,d,e]=tile.bounds;
+    if(d<x0||a>x1||e<z0||b>z1)continue;
+    const entry=riverBank(tile);
+    visible.push(entry);
+    const {raster,n,nw,ex,ez,sx,sz,bx,bz}=entry;
+    if(!raster)continue;
+    // Centre an affine approximation on the geographic quadrangle. The
+    // sub-cell overlap absorbs rasterisation seams at the common edge.
+    c.save();
+    c.transform((ex+.5*bx)/n,(ez+.5*bz)/n,(sx+.5*bx)/n,(sz+.5*bz)/n,
+      nw[0]-.25*bx,nw[1]-.25*bz);
+    const margin=min(.35,.03+1/(k*70));
+    c.drawImage(raster,.5,.5,n,n,-margin,-margin,n+2*margin,n+2*margin);
+    c.restore();
+  }
+  c.restore();
+  if(k<.072)return;
+  for(const tile of visible){
+    const groups=tile.houses??=quayside(tile);
+    groups.forEach((path,j)=>{
+      c.fillStyle=buildings[j];c.fill(path);
+      if(k>.52)stroke(c,path,j===2?'#a09e9c':'#a49d90',.7/k);
+    });
+  }
+}
+
 function riverLayer(c,x,z,w,h,k,mini){
   const u=1/k,hw=w*u*.5,hh=h*u*.5;
   const reach=trace(x-hw-40*u,z-hh-40*u,x+hw+40*u,z+hh+40*u,k);
@@ -421,14 +531,29 @@ function riverLayer(c,x,z,w,h,k,mini){
     stroke(c,reach,'#9ccfdd',2.45*u);
   }
   if(k>=.004){
-    const near=channel.tiles(x,z,hypot(hw,hh)+5*u),shapes=[];
+    if(k<.09&&x+hw>channel.bounds[2]-35000){
+      const sea=regionPaths().find(r=>r.code==='sea');
+      if(sea){
+        // Keep the high-resolution coastline and its small islands intact.
+        // Match the envelope of tools/geo/dunaj_water.py.
+        c.save();c.beginPath();c.rect(x-hw-1,z-hh-1,2*hw+2,2*hh+2);
+        const lon=2*u/78000,lat=2*u/111000;
+        c.moveTo(...channel.world(29.52+lon,45.018+lat));
+        c.lineTo(...channel.world(29.995-lon,45.018+lat));
+        c.lineTo(...channel.world(29.995-lon,45.228-lat));
+        c.lineTo(...channel.world(29.52+lon,45.228-lat));c.closePath();c.clip('evenodd');
+        c.fillStyle='#92cde1';c.fill(sea.path,'evenodd');
+        c.restore();
+      }
+    }
+    const near=channel.tiles(x,z,hypot(hw,hh)+5*u),shapes=[],wet=new Path2D();
     for(const tile of near){
       const [a,b,d,e]=tile.bounds;
       if(d<x-hw-4*u||a>x+hw+4*u||e<z-hh-4*u||b>z+hh+4*u)continue;
       const item=shore(tile);shapes.push(item);
-      c.fillStyle='#92cde1';
-      for(const path of item.water)c.fill(path,'evenodd');
+      for(const path of item.water)wet.addPath(path);
     }
+    c.fillStyle='#92cde1';c.fill(wet,'evenodd');
     for(const {banks} of shapes){
       stroke(c,banks,'#b4dce4',min(14,3.8*u));
       stroke(c,banks,'#578da2',min(4.5,.87*u));
@@ -525,6 +650,7 @@ function paint(c,x,z,w,h,k,mini) {
   c.translate(w*.5,h*.5);c.scale(k,k);c.translate(-x,-z);
   c.lineCap=c.lineJoin='round';
   if(!mini)regions(c,k);
+  bankCover(c,x0,z0,x1,z1,k);
   if(nearTown){c.fillStyle='#efeedf';c.fill(atlas.boundary,'evenodd')}
   const swatches=['#bbd4aa','#ccdbb7','#d6e0bf','#e8e4cb','#d0e0bb','#bedad2','#d8dfb2'];
   for(const p of visible){
@@ -657,7 +783,7 @@ function compass(c,x,y,mini,angle=0) {
   }
   c.restore();
 }
-function marginalia(c,w,h,k,angle) {
+function marginalia(c,w,h,k,x,z) {
   const left=14,y=h-15,dist=nice(min(118,w*.29)/k);
   const span=dist*k,legend=dist>=1000?(dist/1000).toLocaleString('sk-SK')+' km':dist+' m';
   c.font='bold 11px Arial, sans-serif';
@@ -667,15 +793,18 @@ function marginalia(c,w,h,k,angle) {
   c.fillStyle=ink;c.fillRect(left,y,span*.5,4.5);
   c.lineWidth=1;c.strokeStyle=ink;c.strokeRect(left,y,span,4.5);
   c.textAlign='right';
-  const source='© OpenStreetMap contributors · '+(k<.017?'Natural Earth':'GKÚ Bratislava, NLC');
+  const nearTown=k>=.023&&abs(x)<w/(2*k)+5200&&abs(z)<h/(2*k)+8800;
+  const source=k<.017||k<.09&&x+w/(2*k)>channel.bounds[2]-35000?'Natural Earth':
+    nearTown?'GKÚ Bratislava, NLC':'';
+  const notice='© OpenStreetMap contributors';
   c.font='10px Arial, sans-serif';
-  if(w>410)lettering(c,source,w-11,h-13,'#364746',paper,3);
+  if(w>410||!source)lettering(c,notice+(source?' · '+source:''),w-11,h-13,'#364746',paper,3);
   else{
-    lettering(c,'© OpenStreetMap contributors',w-9,h-22,'#364746',paper,3);
-    lettering(c,k<.017?'Natural Earth':'GKÚ Bratislava, NLC',w-9,h-10,'#364746',paper,3);
+    lettering(c,notice,w-9,h-22,'#364746',paper,3);
+    lettering(c,source,w-9,h-10,'#364746',paper,3);
   }
   c.textAlign='center';
-  compass(c,w-36,36,false,angle);
+  compass(c,w-36,36,false,northAngle(x,z));
 }
 
 const rect=(x,y,r)=>({l:x-r,t:y-r,r:x+r,b:y+r});
@@ -781,6 +910,17 @@ function routeLabels(c,chart,fit,seen,player) {
     }
   }
   const x0=x-w/(2*k),x1=x+w/(2*k),z0=z-h/(2*k),z1=z+h/(2*k);
+  if(k>=.003&&x1>channel.bounds[2]){
+    // The projected course ends between the protective piers at Sulina.
+    // Label the open water to the east independently of the river course.
+    const tip=channel.center.at(-1),q=screen({x:tip[0],z:tip[1]});
+    const title='Č i e r n e   m o r e';
+    c.font='italic 600 14px Georgia, serif';
+    const width=c.measureText(title).width,px=max(w/2,q.x+width*.5+22);
+    const py=clamp(q.y,34,h-54);
+    if(abs(z-tip[1])<h/(2*k)+10500&&fit(px,py,width,18))
+      lettering(c,title,px,py,'#245d79','#bae1eb',2.4);
+  }
   const spacing=190/k,drawn=[];
   c.font='italic 600 '+(coarse?14:k>.22?16:14)+'px Georgia, serif';
   // Sample by station within the visible reaches only. A 150 m close-up
@@ -1036,7 +1176,7 @@ export class Chart {
     if(goal&&goal.x> -14&&goal.x<w+14&&goal.y>0&&goal.y<h+28)pin(c,goal.x,goal.y,1);
     if(player.x>=0&&player.y>=0&&player.x<=w&&player.y<=h)arrow(c,player.x,player.y,town.yaw,1.08);
     else edgePosition(c,player,w,h);
-    marginalia(c,w,h,k,northAngle(x,z));
+    marginalia(c,w,h,k,x,z);
     this.last=key;this.canvas=canvas;
   }
 

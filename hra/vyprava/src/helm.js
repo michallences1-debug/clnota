@@ -1,3 +1,5 @@
+import {CrewLink} from './online.js';
+import {controls,changeOption,mirror,updateFields,resetControls} from './options.js';
 import {Stage} from './stage3d.js';
 import {City,makeTown,places} from './city.js';
 import {Skipper} from './skipper.js';
@@ -12,7 +14,7 @@ const saveKey='clnota.local.v1',devKey='clnota.dev.preview';
 const get=(k,s='localStorage')=>{try{return JSON.parse(window[s].getItem(k))}catch{return null}};
 const put=(k,v,s="localStorage")=>{try{window[s].setItem(k,JSON.stringify(v));return true}catch{return false}};
 const measure=(id,label,cls='')=>`<section class="${cls}"><small>${label}</small><b id="${id}"></b></section>`;
-const ops={paddle:'Pádla',sail:'Plachta',motor:'Motor'};
+const ops={paddle:'Pádla',sail:'Plachta',motor:'Motor',roof:'Strecha'};
 const symbol={boat:'boat',car:'wheel',walk:'walk',fly:'fly'};
 const hud=()=>`<div class="hud">
  <div class="corner nw mark">${icon('boat',38)}<div><h1 id="area">Šaľa</h1><div id="where" class="minor">Váh</div></div></div>
@@ -25,6 +27,10 @@ const hud=()=>`<div class="hud">
  ${button('full','Celá obrazovka · F','full')}
  ${button('pause','Spustiť alebo pozastaviť · P','play')}
  </nav>
+ <div class="instrument" id="peers" hidden aria-label="Spoločná posádka">
+ <span id="count">Pripájam…</span>
+ ${button('seat0','Sadnúť si dozadu','','Zadák')+button('seat1','Sadnúť si dopredu','','Predák')+button('observe','Uvoľniť miesto a sledovať','close')}
+ </div><button id="lock" data-act="lock" hidden></button>
  <div class="meters"><span>${icon('wind')}<b id="wind"></b></span><span id="currentBox">${icon('water')}<b id="flow"></b></span><span id="watch"></span></div>
  <div class="corner sw instrument measure">
  ${measure('speed','Rýchlosť')+measure('heading','Kurz')+measure('heel','Náklon')+measure('free','Voľný bok')+measure('draft','Ponor','cap')}</div>
@@ -39,31 +45,36 @@ function number(id,val,unit){const n=$('#'+id);let html=val+` <em>${unit}</em>`;
 function text(id,v){let a=$('#'+id);if(a&&a.textContent!==String(v))a.textContent=v}
 function selected(cmd,active){const a=$('[data-act="'+cmd+'"]');if(a&&a.getAttribute('aria-pressed')!==String(active))a.setAttribute('aria-pressed',active)}
 export class Helm {
- constructor(dev=false){
+ constructor(dev=false,online=false){
+  this.online=online;
   this.dev=dev;this.sound=new Sound();
-  this.settings={quality:dev?'medium':matchMedia('(pointer:coarse)').matches?'medium':'high',volume:.63,music:0,muted:false,motion:true};
+  this.settings={quality:dev?'medium':matchMedia('(pointer:coarse)').matches?'medium':'high',volume:.63,music:0,muted:true,motion:true};
   this.keys=new Set();this.last=0;this.next=0;this.page='';this.locked=false;this.autosave=0;
   this.frame=this.frame.bind(this);this.emit=this.emit.bind(this);
  }
  async start(){
   const initial=this.dev&&get(devKey,'sessionStorage'),remember=get(saveKey);
-  const old=initial||remember;
+  const old=this.online?{prefs:remember?.prefs}:initial||remember;
   const {quality,volume,muted,motion}=old?.prefs||{};
   if(['high','medium','low'].includes(quality)&&(!this.dev||quality!=='high'))this.settings.quality=quality;
   if(Number.isFinite(volume))this.settings.volume=clamp(volume);
   if(muted!=null)this.settings.muted=!!muted;
   if(motion!=null)this.settings.motion=!!motion;
+  await this.progress?.('Načítavam mapu a profil Váhu…');
   const s=this.town=await makeTown(old?.visited);
   s.jump(105,-1225,'boat');
+  await this.progress?.('Zostavujem čln a výstroj…');
   this.world=new Stage($('#world'),this.settings);this.level=new City(s);
   this.sim=new Skipper(s,old?.config);
   if(old&&old.v===1&&Number.isFinite(old.x)&&Number.isFinite(old.z)&&Object.hasOwn(symbol,old.mode)){
     this.restore(old,!!initial);
   }
+  await this.progress?.('Pripravujem budovy, brehy a mosty…');
   this.world.load(this.level);
   this.sound.set(this.settings);
+  await this.progress?.('Načítavam oblohu a vodnú hladinu…');
   this.world.draw(this.sim.time,1/60);
-  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.connect();this.updateUI();
+  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.connect();if(this.online)this.net=new CrewLink(this);this.updateUI();
   requestAnimationFrame(this.frame);
   setTimeout(()=>this.world.force=true,400);
   return this;
@@ -77,7 +88,9 @@ export class Helm {
   for(const name of ['u','s','r','w','rw'])if(Number.isFinite(v.ship?.[name]))s.ship[name]=v.ship[name];
   s.roll=s.ship.r;
   s.throttle=Number(v.throttle)||0;
-  s.litres=clamp(+v.litres||0,0,500);
+  s.litres=clamp(+v.litres||0,0,1500);
+  if(v.hydro)s.hydro=v.hydro;
+  if(v.lock)s.restoreLock(v.x,v.z,v.yaw,v.lock);
   this.sim.elapsed=clamp(+v.elapsed||0,0,1e9);this.sim.time=this.sim.elapsed;
   this.sim.length=max(0,+v.length||0);
   this.sim.running=live&&!!v.running;
@@ -85,12 +98,13 @@ export class Helm {
   this.sim.windAndWaves(0);this.sim.readout();
  }
  snapshot(){
-  const {x,y,z,mode,yaw,power,visited,config,ship,litres,throttle}=this.town;
+  const {x,y,z,mode,yaw,power,visited,config,ship,litres,throttle,lock,hydro}=this.town;
   const {length,elapsed,running}=this.sim;
-  return {v:1,x,y,z,mode,yaw,power,visited,config,ship,litres,throttle,length,elapsed,running,prefs:this.settings,view:this.level.view};
+  return {v:1,x,y,z,mode,yaw,power,visited,config,ship,litres,throttle,lock,hydro,length,elapsed,running,prefs:this.settings,view:this.level.view};
  }
  save(){
   if(!this.sim)return;
+  if(this.online)return put(saveKey,{prefs:this.settings});
   const v=this.snapshot();
   if(this.dev)put(devKey,v,'sessionStorage');
   return put(saveKey,v);
@@ -102,7 +116,7 @@ export class Helm {
  }
  emit(type,arg){
    if(type==='stamp')return;
-   if(type==='info'||type==='stop')this.note(arg,3500);
+   if(type==='info'||type==='stop'||type==='arrive')this.note(arg,3500);
    if(type==='crash')this.note(typeof arg==='string'?arg:'Kontakt s brehom');
    if(['crash','bail','splash','scrape','carhorn','horn','mode'].includes(type))this.sound.fx(type);
  }
@@ -111,9 +125,9 @@ export class Helm {
    const w=this.world,k=this.keys;
    addEventListener('resize',()=>{w.resize();this.mapDraw?.()});
    addEventListener('pagehide',()=>this.save());
-   addEventListener('blur',()=>{k.clear();w.drag=false;this.sim.running=false});
+   addEventListener('blur',()=>{k.clear();w.drag=false;if(this.net)this.net.clear();else this.sim.running=false});
    document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){k.clear();this.save();this.last=0;this.sim.running=false}
+    if(document.hidden){k.clear();this.save();this.last=0;if(this.net)this.net.clear();else this.sim.running=false}
    });
    $('#ui').addEventListener('click',e=>{
     const a=e.target.closest('button[data-act]');
@@ -122,22 +136,28 @@ export class Helm {
    });
    $('#ui').addEventListener('change',e=>this.change(e.target));
    $('#ui').addEventListener('input',e=>{
-     let a=e.target,b=a.closest('.sg')?.querySelector('.value');
-     if(b)b.textContent=a.value+' '+(a.dataset.unit||'');
+     const a=e.target;
+     if(a.dataset.option&&a.type==='range'){
+       const b=a.closest('.field')?.querySelector('input[type=number]');
+       if(b)b.value=a.value;
+     }
    });
    window.addEventListener('keydown',e=>{
-     if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input,textarea,select'))return;
-     if(['Space','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','Tab'].includes(e.code))e.preventDefault();
+     if(e.metaKey||e.ctrlKey||e.altKey||(e.code!=='Escape'&&e.target.matches('input,textarea,select')))return;
+     if(!this.page&&['Space','ArrowLeft','ArrowUp','ArrowDown','ArrowRight','Tab'].includes(e.code))e.preventDefault();
      if(e.repeat)return;
      this.activate();
      const cmd={Digit1:'paddle',Digit2:'sail',Digit3:'motor',KeyC:'camera',KeyH:'help',KeyM:'map',KeyP:'pause',KeyN:'audio',
-      KeyR:'reset',KeyT:'tools',KeyV:'next',KeyF:'full',KeyB:'bail',KeyL:'lights',KeyG:'horn',KeyI:'log',Tab:'ui',Escape:this.page?'close':'pause'}[e.code];
+      KeyK:'lock',KeyR:'reset',KeyT:'tools',KeyV:'next',KeyF:'full',KeyB:'bail',KeyL:'lights',KeyG:'horn',KeyI:'log',Digit4:'roof',Tab:'ui',Escape:this.page?'close':'pause'}[e.code];
      if(this.page){if(['close',this.page].includes(cmd))this.action('close');return}
      if(cmd){this.action(cmd);return}
      k.add(e.code);
-     if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)&&!this.sim.running&&!this.sim.loss){this.action('pause');k.add(e.code)}
+     if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)&&!this.sim.running&&!this.sim.loss){
+       if(this.net)this.net.action('start');else this.action('pause');k.add(e.code)
+     }
+     this.net?.input();
    });
-   addEventListener('keyup',e=>k.delete(e.code));
+   addEventListener('keyup',e=>{k.delete(e.code);this.net?.input()});
    const c=w.canvas;
    c.onpointerdown=e=>{this.activate();w.drag=true;w.pointer=e.pointerId;w.cx=e.clientX;w.cy=e.clientY;c.setPointerCapture(e.pointerId)};
    c.onpointermove=e=>{if(w.drag&&e.pointerId===w.pointer){w.dragBy(e.clientX-w.cx,e.clientY-w.cy);w.cx=e.clientX;w.cy=e.clientY;w.force=true}};
@@ -155,9 +175,22 @@ export class Helm {
  }
  action(c){
   const w=this.world,s=this.town,l=this.level,n=this.sim;
+  if(['defaults','applyDefaults','cancelDefaults'].includes(c)){resetControls(this,c);return}
+  if(c==='roof'){
+   const value=!s.config.canopy;
+   if(this.net)this.net.change('canopy',value);
+   else {if(value&&['sail','reef'].includes(s.power))n.power('paddle');n.configure({...s.config,canopy:value});w.force=true;this.updateUI();this.save()}
+   return;
+  }
+  if(this.net){
+   if(['seat0','seat1','observe'].includes(c)){this.net.choose(c==='observe'?-1:Number(c.at(-1)));return}
+   if(c==='pause'){this.net.action(n.running?'pause':'start');this.net.input(false);return}
+   if(['motor','sail','paddle','bail','horn','lights','lock','reset'].includes(c)){this.net.action(c);return}
+   if(c==='next'||Object.hasOwn(symbol,c)){this.note('V spoločnej plavbe zostávaš na člne.');return}
+  }
   if(c==='close'){
    $('#sheet').replaceChildren();this.page='';this.keys.clear();
-   n.running=this.resume&&!n.loss;this.resume=false;
+   if(!this.net)n.running=this.resume&&!n.loss;this.resume=false;
   }else if(c==='pause'){
    if(n.loss){this.note(n.loss+' · R na novú skúšku');return}
    n.running=!n.running;
@@ -184,6 +217,7 @@ export class Helm {
     if(c==='motor'&&!s.config.motor){this.note('Najskôr pripoj motor v nastavení skúšky.');return}
     n.power(c);this.sound.fx('mode');this.note(modes[s.power],1000);
   }else if(c==='bail'){if(n.bail())this.emit('bail');else this.note('Vedro · v člne nie je voda.')}
+  else if(c==='lock'){if(s.passLock())n.running=true;else this.note('Priplávaj bližšie ku komore.')}
   else if(c==='horn')this.sound.fx(s.mode==='car'?'carhorn':'horn');
   else if(c==='lights')s.lights=!s.lights;
   else if(['map','tools','help','log'].includes(c))this.show(c);
@@ -191,6 +225,7 @@ export class Helm {
  }
  move(x,z,mode){
   const s=this.town;
+  if(this.net){if(mode!=='boat'){this.note('Spoločný čln potrebuje vodu.');return}if(this.net.control()){this.net.action('jump',{x,z});this.action('close')}return}
   if(!s.jump(x,z,mode)){this.note('Toto miesto nie je dostupné.');return}
   this.level.view=0;this.world.center();this.world.force=true;
   this.sim.windAndWaves(0);this.sim.readout();
@@ -199,30 +234,20 @@ export class Helm {
  drawer(title,body){$('#sheet').innerHTML=`<section class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2>${button('close','Zavrieť · Esc','close')}</header>${body}</section>`}
  show(name){
   if(!this.page)this.resume=this.sim.running;
-  this.page=name;this.sim.running=false;this.keys.clear();
+  this.page=name;if(this.net)this.net.clear();else this.sim.running=false;this.keys.clear();
   const s=this.town,n=this.sim,p=s.config;
-  const item=(k,name,min,max,unit)=>`<label class="sg"><div><span>${name}</span><b class="value">${p[k]} ${unit}</b></div><input type="range" min="${min}" max="${max}" data-option="${k}" data-unit="${unit}" value="${p[k]}"></label>`;
-  const check=(k,name)=>`<label class="rule">${name}<input type="checkbox" data-option="${k}" ${p[k]?'checked':''}></label>`;
   if(name==='tools'){
-    this.drawer('Skúška člna',`<p>Trup 4,70 × 1,35 m · 110 kg. Vypočítané hodnoty sú modelové odhady.</p>
-     <h3>Sústava · <span id="weight">${n.boat.m}</span> kg</h3>
-     ${item('people','Počet osôb',1,3,'× 90 kg')+item('cargo','Náklad vrátane výstroja',0,330,'kg')+check('motor','Závesný motor')+check('tanks','Bočné kanistre')}
-     <h3>Podmienky na Váhu</h3>
-     ${item('wind','Vietor',0,90,'km/h')+item('windBearing','Smer odkiaľ fúka',0,360,'°')+item('gust','Nárazy vetra',0,90,'%')+item('flow','Prietok',40,380,'m³/s')+item('fetch','Rozbeh vĺn',10,3500,'m')}
-     <p>Hĺbka a prúd sú odhadnuté. V hre sa nepoužívajú živé merania.</p>
-     ${button('close','Späť na vodu','back','Späť k simulácii','action')}`);
+    this.drawer('Skúška člna',controls(this));updateFields(this);
   }else if(name==='map'){
    this.drawer('Šaľa · 1 : 1',`<div class="jump">${Object.keys(symbol).map(m=>button(m,DRIVES[m],symbol[m],DRIVES[m])).join('')}</div><h3>Prejsť na miesto</h3>${places.map(a=>button('jump.'+a.id,a.name,symbol[a.mode],a.name,'place')).join('')}<p>Ortofotomozaika SR © GKÚ Bratislava, NLC. Budovy © GKÚ Bratislava. © OpenStreetMap contributors.</p>`);
   }else{
-   const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Skrátiť plachtu','2 znovu'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale','M'],['Nastavenie skúšky','T'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
+   const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Skrátiť plachtu','2 znovu'],['Strecha','4'],['Plavebná komora','K'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale','M'],['Nastavenie skúšky','T'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
    this.drawer('Ovládanie',`<p>Na pádlach drž W pre zábery. Pri motore W a S menia polohu plynu, ktorá potom zostáva nastavená. Dvojitým stlačením 2 zmenšíš plachtu.</p>${help.map(([a,b])=>`<div class="rule">${a}<kbd>${b}</kbd></div>`).join('')}<p>Simulátor vychádza z projektu Člnota. Výpočty a modelové údaje nenahrádzajú skúšku člna na vode.</p>`);
   }
  }
- change(a){
-  if(!a.dataset.option)return;
-  this.sim.configure({...this.town.config,[a.dataset.option]:a.type==='checkbox'?a.checked:+a.value});
-  text('weight',this.sim.boat.m);this.world.force=true;this.updateUI();this.save();
- }
+ change(a){changeOption(this,a)}
+ refreshPanel(){if(this.page==='tools')mirror(this)}
+ changedBy(ev){text('changeBy',(ev.seat===0?'Zadák':'Predák')+' · '+ev.text)}
  updateUI(){
    const s=this.town,b=s.mode==='boat',n=this.sim;
    const updateMode=this.oldMode!==s.mode;
@@ -233,19 +258,24 @@ export class Helm {
     $('#draft').parentNode.hidden=!b;
     this.oldMode=s.mode;
    }
-   text('area',b?'Váh · Šaľa':s.street||'Šaľa');
-   text('where',b?(s.km!=null?'Úsek Kráľová   /   '+fmt(s.km,2)+' km':'Váh'):'Šaľa   /   '+DRIVES[s.mode]);
-   number('speed',fmt(abs(s.speed)*3.6),'km/h');number('heading',deg(s.yaw*180/PI),'');
+   text('area',b?(s.station<11000?'Váh · Šaľa':s.street||s.river||'Váh'):s.street||'Šaľa');
+   const lock=$('#lock');lock.hidden=!b||!s.lock;
+   if(!lock.hidden){const a=s.lock;lock.disabled=a.phase!=='ready';lock.textContent=a.name+' · '+a.label+(a.remaining>0?' · '+Math.ceil(a.remaining)+' s':a.phase==='ready'?' · K':'')}
+   if(this.page==='tools')updateFields(this);
+   if(this.net){this.net.paint();}
+   selected('roof',s.config.canopy);
+   text('where',b?(s.km!=null?'Úsek Kráľová   /   '+fmt(s.km,2)+' km':fmt((s.station||0)/1000,2)+' km · '+(s.river||'Váh')):'Šaľa   /   '+DRIVES[s.mode]);
+   number('speed',fmt(abs(s.speed)*3.6),'km/h');number('heading',deg((s.yaw+(s.convergence||0))*180/PI),'');
    if(b){
     number('heel',fmt(abs(s.roll)*180/PI)+'°',abs(s.roll)<.003?'':s.roll>0?'P':'Ľ');
     number('free',fmt(s.freeboard*100),'cm');number('draft',fmt(s.draft*100),'cm');
     $('#free').classList.toggle('alert',s.margin<.07);
     text('flow',fmt((s.current||0)*3.6)+' km/h');
-    for(const k of Object.keys(ops))selected(k,k===s.power||(k==='sail'&&s.power==='reef'));
+    for(const k of ['motor','sail','paddle'])selected(k,k===s.power||(k==='sail'&&s.power==='reef'));
    }
    text('wind',fmt(s.wind)+' km/h');text('watch',clock(n.elapsed));
    text('sailing',b?(s.power==='motor'?'Plyn '+round(s.throttle*100)+' % · W / S':s.power==='paddle'?'W  Záber   ·   A / D  Smer':modes[s.power]+'  ·  Q / E  Vyvážiť'):s.mode==='fly'?'Q / E  Výška   ·   ⇧  Rýchlejšie':'W / S  Pohyb   ·   A / D  Smer');
-   $('#release').hidden=n.running||!!this.page;
+   $('#release').hidden=n.running||!!this.page||!!(this.net&&this.net.seat<0);
    if(!n.running)$('#release span').textContent=n.loss?'Nová skúška':n.time>0?'Pokračovať':'Spustiť simuláciu';
    if(!n.running){$('#release kbd').textContent=n.loss?'R':'W';$('#release').dataset.act=n.loss?'reset':'pause'}
    if(this.mute!==this.settings.muted){this.mute=this.settings.muted;$('[data-act=audio]').innerHTML=icon(this.mute?'mute':'sound')}
@@ -257,7 +287,7 @@ export class Helm {
   if(this.last&&now-this.last<(this.dev?32:16.0))return;
   const n=this.sim,s=this.town,w=this.world,dt=clamp((now-(this.last||now))*.001,0,.14);
   this.last=now;
-  if(n.running){
+  if(this.net){this.net.interpolate(now);this.net.input()}else if(n.running){
    const keys=this.input(),delta=dt*(s.mode==='boat'?s.config.speed:1);
    const count=max(1,Math.ceil(delta*60));
    for(let j=0;j<count;j++)n.step(keys,delta/count,this.emit);

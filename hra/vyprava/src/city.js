@@ -4,6 +4,7 @@ import buildings from '../assets/sala/buildings.json' with {type:'json'};
 import '../../fyzika.js';
 import '../../data.js';
 import {expandVah} from './vah.js';
+import {basin} from './basin.js';
 import {Town,places} from './town.js';
 import {salaLandmarks,replaceBuildings} from './sala-landmarks.js';
 import {salaBridges,bridgeHeight} from './sala-bridges.js';
@@ -30,23 +31,6 @@ export async function makeTown(visited=[]){
  town.manualSail=true;
  return town;
 }
-function dam(vah){
- const b=new Batch(),points=vah.dam;
- let d=0;
- for(let j=1;j<points.length;j++){
-  const [x,z]=points[j-1],[u,v]=points[j],a=-atan2(v-z,u-x),l=hypot(u-x,v-z);
-  b.box((x+u)*.5,1.95,(z+v)*.5,l+.1,7.97,9.3,0x93928d,a);
-  b.box((x+u)*.5,6.1,(z+v)*.5,l+.3,.38,10.2,0xb7b9b6,a);
-  for(let k=d;k<l;k+=24){
-   const f=k/l,X=x+(u-x)*f,Z=z+(v-z)*f;
-   b.box(X,3.8,Z,3.6,12.6,14.2,0xb8b5a8,a);
-   b.box(X,10.9,Z,6,2.4,8.5,0xa9bbc0,a);
-   b.box(X,12.3,Z,6.16,.47,8.97,0x4f5658,a);
-  }
-  d=((d-l)%24+24)%24;
- }
- return b.mesh();
-}
 export class City {
  constructor(town){
   this.town=town;
@@ -62,13 +46,19 @@ export class City {
   const {scene}=world;
   this.world=world;
   this.objects=[terrain(),makeHouses([...buildings.build,...map.build],replaceBuildings,map.roads),
-   makeRoads(map),salaLandmarks(),salaBridges(),trees(),bankStones(map),dam(this.town.vah)];
+   makeRoads(map),salaLandmarks(),salaBridges(),trees(),bankStones(map),basin(this.town)];
   scene.add(...this.objects);
   this.spray=spray(scene);
   this.car=makeWagon();this.walker=makeWalker();
   scene.add(this.car.root,this.walker.root);
   this.boatLight=new T.PointLight(0xffd8a1,0,4,.9);
   scene.add(this.boatLight);
+  const u=world.sky.uniforms;
+  this.ready=Promise.all([u.panorama,u.front].map(v=>new Promise(resolve=>{
+    const t=v?.value;if(!t||t.image){resolve();return}
+    const timer=setInterval(()=>{if(t.image){clearInterval(timer);resolve()}},30);
+    setTimeout(()=>{clearInterval(timer);resolve()},5500);
+  })));
   this.lastRoadCheck=0;
  }
  dispose(){
@@ -94,7 +84,7 @@ export class City {
    const p=this.eye;
    if(boat.eye)p.copy(boat.eye);
    else p.set(0,.98,1.78);
-   p.y+=.135;p.x-=.142;
+   p.y+=.09;p.z+=.14;p.x+=(s.seat===1?1:-1)*.12;
    const movement=prefs.motion!==false;
    p.x-=movement?.042*sin(t*1.17):0;
    p.y+=movement?.009*sin(t*1.89):0;
@@ -154,19 +144,22 @@ export class City {
   const param=s.config||{};
   this.speed=watercraft?abs(s.ship.u):0;
   const wave=s.wave||.03,phase=s.wavePhase??t*2.33;
-  const crossWind=sin((s.windBearing??310)*PI/180-yaw);
+  const crossWind=sin((s.windBearing??310)*PI/180-yaw-(s.convergence||0));
   const amplitude=clamp(wave*.37,.009,.38);
   const waterY=-1.7+(s.waterLevel||0);
   water.mesh.position.y=water.h=waterY;
   boat.root.visible=watercraft;
   if(watercraft){
    const draft=s.draft||s.vah.models[power].ponor;
-   const dy=amplitude*sin(phase)+.006*cos(t*3.1)+(.153313-draft);
+   const dy=(s.hydro?.heave??0)+(.153313-draft);
    boat.root.position.set(x,waterY+dy,z);
-   boat.root.rotation.set(.006*sin(t*1.45)+.007*s.ship.u+amplitude*.34*cos(phase),-yaw,-roll-.003*sin(t*2.45)-amplitude*.24*crossWind*cos(phase),'YXZ');
+   boat.root.rotation.set((s.hydro?.pitch??0)+.004*s.ship.u,-yaw,-roll,'YXZ');
    boat.update({time:t,dt,mode:power,speed:this.speed,steer:s.steer,lean:s.lean||0,wind:-crossWind*s.wind,
     water:clamp((s.litres||0)*.43,0,100),stroke:s.stroke||0,bailing:s.bailing||0,boom:s.boom,
-    people:param.people??3,tanks:param.tanks??true,motorFitted:param.motor??true,resting:power==='paddle'&&s.stroke<.015,
+    seat:s.seat??0,crewInput:s.crewInput??s.soloInput,leftWave:s.hydro?.leftWave,rightWave:s.hydro?.rightWave,trimA:param.trimA||0,trimB:param.trimB||0,
+    litres:s.litres,slope:s.hydro?.slope,draft:.153313-dy,mast:param.mast,net:param.net,
+    lightbar:param.lightbar||false,beam:!!s.beam,whiteLight:!!s.whiteLight,canopy:param.canopy,tankOffset:param.tankOffset,
+    people:param.people??2,tanks:param.tanks??true,motorFitted:param.motor??true,resting:power==='paddle'&&s.stroke<.015,
     firstPerson:this.view===0,reverse:s.ship.u<-.05});
    this.spray(boat.root,t,this.speed*1.25,s.splash||0);
   }else this.spray(boat.root,t,0,0);

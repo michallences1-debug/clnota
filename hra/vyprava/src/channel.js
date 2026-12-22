@@ -56,6 +56,16 @@ export function geo(x,z){
   }
   return [lon,lat];
 }
+// Add this angle to grid yaw to obtain a true compass bearing. In the
+// conic region the meridian points directly at the projected pole.
+const coneEdge=gridAngle+cone*(18.57-confluence[0])*radians;
+export function convergence(x,z){
+  const turn=atan2(x-ox+sg*rho0,z-oz+cg*rho0);
+  if(turn>coneEdge)return turn;
+  const [lon,lat]=geo(x,z);
+  const [a,b]=world(lon,lat-.00001),[u,v]=world(lon,lat+.00001);
+  return atan2(a-u,b-v);
+}
 
 const va=(x,z)=>[x*.1,z*.1];
 const de=(x,y)=>world(x*danube.scale,y*danube.scale);
@@ -102,7 +112,7 @@ class Course {
     this.center=center;this.stations=stations;this.widths=widths;
     this.tree=block(center,0,center.length-1);
     this.bounds=this.tree.bounds;
-    this.world=world;this.geo=geo;
+    this.world=world;this.geo=geo;this.convergence=convergence;
   }
   sample(i,t,dist=0){
     const {center,stations,widths}=this;

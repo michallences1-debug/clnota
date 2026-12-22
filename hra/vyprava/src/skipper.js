@@ -1,19 +1,11 @@
 // All amounts in SI, except user-facing wind (km/h), degrees and litres.
+import {readLoads,planWarning,sailingRule} from './loads.js';
+import {hydroReset,hydroReadout,hydroStep} from './hydro.js';
 import {clamp,damp} from './route.js';
 const {sin,cos,hypot,PI,abs,max,min}=Math;
-export const defaults={people:3,cargo:124,tanks:true,motor:true,wind:12,windBearing:310,gust:20,flow:150,clouds:.09,sheet:.9,
- fetch:410,speed:1,offset:0,canopy:false};
-export const configuration=input=>{
- const p={...defaults};
- for(const [k,d] of Object.entries(defaults))if(typeof d==='boolean'&&typeof input?.[k]==='boolean')p[k]=input[k];
- for(const [k,l,h] of [['people',1,3],['cargo',0,330],['wind',0,90],['windBearing',0,360],['gust',0,90],['flow',40,380],
-  ['clouds',0,1],['sheet',0,1],['fetch',10,3500],['speed',1,10],['offset',-.36,.36]]){
-  if(Number.isFinite(input?.[k]))p[k]=clamp(input[k],l,h);
- }
- p.people=Math.round(p.people);
- if(![1,2,5,10].includes(p.speed))p.speed=1;
- return p;
-};
+import {configuration,models} from './config.js';
+export {configuration,defaults} from './config.js';
+const geometryKeys=['people','massA','massB','passengerHeight','forceA','forceB','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
 export function interpolate(table,r,k){
  const u=clamp(abs(r*180/PI),0,39.999),i=Math.floor(u);
  return table[i][k]+(table[i+1][k]-table[i][k])*(u-i);
@@ -26,21 +18,17 @@ export class Skipper{
   this.configure(config);
  }
  clearTrial(){
-   this.stats={maxRoll:0,maxSpeed:0,water:0,low:10,maxWind:0};
-   const s=this.town;s.litres=0;s.bailing=0;s.lean=0;s.splash=0;s.waterLevel=0;
-   this.elapsed=0;this.length=0;this.loss='';this.events=[];
+   this.stats={maxRoll:0,maxSpeed:0,water:0,low:10,maxWind:0,peakLoad:0,peakBottom:0,peakRib:0,peakMast:0,maxThrust:0};
+   const s=this.town;s.lastDelta=undefined;s.forces=null;s.reactions=null;s.litres=0;s.bailing=0;s.lean=0;s.splash=0;s.waterLevel=0;
+   this.elapsed=0;this.length=0;this.time=0;this.loss='';this.events=[];s.wavePhase=0;s.crewInput=null;s.hydro=null;
+   if(s.config)hydroReset(s);
  }
  configure(config){
-   const p=configuration(config),s=this.town,v=s.vah,F=v.F;
+   const p=configuration(config),s=this.town,v=s.vah;
    const old=s.config;
-   if(!old||['people','cargo','tanks','sheet','motor'].some(k=>old[k]!==p[k])){
-     const b=F.cln(v.D.cln.tvar,{ludia:p.people,naklad:p.cargo,kanistre:p.tanks,lano:p.sheet});
-     for(const [mode,plachta] of Object.entries({paddle:0,motor:0,reef:1,sail:2})){
-      v.models[mode]={...b,plachta,motor:mode==='motor',tah:mode==='motor'?400:27*p.people};
-     }
-   }
-   if(s.power==='motor'&&!p.motor)s.power='paddle';
+   if(s.power==='motor'&&!p.motor){s.power='paddle';s.throttle=0}
    if(s.power==='sail'||s.power==='reef')p.canopy=false;
+   if(!old||geometryKeys.some(k=>old[k]!==p[k]))v.models=models(v,p);
    if(!old||old.flow!==p.flow)v.river.nastav(p.flow);
    s.config=p;s.windBearing=p.windBearing;
    this.windAndWaves(0);this.readout();
@@ -51,34 +39,30 @@ export class Skipper{
    const gust=.5*sin(t*.71)+.3*sin(t*.26+2)+.2*sin(1.38*t-1);
    s.wind=max(0,p.wind*(1+gust*p.gust*.01));
    const a=s.vah.F.vlny(s.wind/3.6,p.fetch);
-   s.wave=a.H;s.period=a.T;s.wavePhase=(s.wavePhase||0)+dt*PI*2/max(.44,a.T);
+   s.wave=p.manualSea?p.height:a.H;s.period=p.manualSea?p.period:a.T;s.wavePhase=(s.wavePhase||0)+dt*PI*2/max(.44,s.period);
    const v=s.vah;
    s.waterLevel=clamp(v.river.hladina,-.79,.93);
    if(s.mode==='boat'&&dt===0){
-    const c=v.flow(s.x,s.z,s.world.line);s.current=c.speed;s.depth=c.depth;
+    const c=v.flow(s.x,s.z,s.world.line,p);s.current=c.speed;s.depth=c.depth;
    }
  }
  readout(){
    const s=this.town,b=s.vah.models[s.power];
    this.boat=b;
-   const angle=s.roll||0;
-   s.draft=interpolate(b.krivka,angle,'zw');
-   s.freeboard=interpolate(b.krivka,angle,'fb');
-   s.margin=s.freeboard-s.wave*.5;
-   s.limit=b.zaliatie(s.wave);
+   hydroReadout(s);readLoads(s);
  }
  power(m){
    const s=this.town;
    if(m==='motor'&&!s.config.motor)return;
    if(m==='sail'&&s.power==='sail')m='reef';
-   if(m==='sail'||m==='reef')s.config.canopy=false;
+   if((m==='sail'||m==='reef')&&s.config.canopy)this.configure({...s.config,canopy:false});
    if(!['motor','paddle','sail','reef'].includes(m))return;
    s.power=m;s.throttle=0;s.stroke=0;this.readout();
  }
  bail(){
    const s=this.town;
    if(s.bailing>0||s.litres<.01)return false;
-   s.litres=max(0,s.litres-4);s.bailing=.86;return true;
+   s.litres=max(0,s.litres-s.config.bailSize);s.bailing=.86;return true;
  }
  step(input,dt,emit){
    if(!this.running||dt<=0||this.loss)return;
@@ -88,15 +72,25 @@ export class Skipper{
      const x=s.x,z=s.z;
      this.elapsed+=dt;
      this.windAndWaves(dt);
-     s.lean=damp(s.lean,clamp((input.lean||0)+s.config.offset/.35,-1,1),3.7,dt);
+     if(s.config.autoReef&&planWarning(s)){
+       this.power(sailingRule(s.wind));emit('info',s.power==='reef'?'Plachta sa skrátila podľa plánu.':'Plachta sa stiahla podľa plánu.');
+     }
+     if(!input.crew)s.lean=damp(s.lean,clamp(input.lean||0,-1,1),3.7,dt);
      s.bailing=max(0,s.bailing-dt);s.splash=max(0,s.splash-dt*1.6);
      s.step({...input,lean:s.lean},dt,emit);
-     this.readout();
-     const q=this.stats;
+     this.boat=s.vah.models[s.power];
+     const h=hydroStep(s,dt,this.elapsed,emit);
+     const q=this.stats,l=readLoads(s,dt);
+     if(l){
+      q.peakLoad=max(q.peakLoad||0,l.peak);
+      q.peakBottom=max(q.peakBottom||0,l.bottom.ratio);q.peakRib=max(q.peakRib||0,l.rib.ratio);
+      q.peakMast=max(q.peakMast||0,l.mast.ratio);q.maxThrust=max(q.maxThrust||0,abs(s.reactions.thrust));
+     }
      q.maxRoll=max(q.maxRoll,abs(s.roll)*180/PI);q.maxSpeed=max(q.maxSpeed,abs(s.speed));
      q.maxWind=max(q.maxWind,s.wind);q.low=min(q.low,s.margin);
      this.length+=hypot(s.x-x,s.z-z);
-     if(abs(s.roll)>=40*PI/180){this.loss='Náklon prekročil rozsah výpočtu';this.running=false;emit('stop',this.loss)}
+     q.water=max(q.water,s.litres);
+     if(h.loss){this.loss=h.loss;this.running=false;emit('stop',this.loss)}
    }else{
     s.brake=input.brake;s.step(input,dt,emit);
    }

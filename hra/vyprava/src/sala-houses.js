@@ -1,4 +1,5 @@
 import * as T from 'three';
+import waterfront from '../assets/dunaj/nabrezie.json' with {type:'json'};
 import tilePhoto from '../assets/sala/materials/roof_tiles_diff_1k.webp';
 import tileOcclusion from '../assets/sala/materials/roof_tiles_ao_1k.webp';
 import stuccoPhoto from '../assets/sala/materials/white_plaster_rough_01_diff_1k.webp';
@@ -858,10 +859,11 @@ function buildSquare(group,x,z,blocks,mat){
 export function makeHouses(buildList,replaceBuildings=[],roads=[]){
   const group=new T.Group();
   group.name='Šaľa • domy a sídliská';
+  const skipped=[...replaceBuildings,...waterfront.replace];
   const street=streets(roads),bySquare=new Map(),cells=[];
   let buildings=0;
   for(const entry of buildList){
-    const b=building(entry,replaceBuildings,street);
+    const b=building(entry,skipped,street);
     if(!b)continue;
     const i=floor(b.x/tileSide),j=floor(b.z/tileSide);
     const key=j*2048+i;

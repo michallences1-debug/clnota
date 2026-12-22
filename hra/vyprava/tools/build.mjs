@@ -33,7 +33,9 @@ const html=`<!DOCTYPE html>
 <body><main id="game">
 <div id="art"></div><canvas id="world" aria-label="3D pohľad"></canvas>
 <div id="grain"></div><div id="veil"></div>
-<div id="ui"></div><div id="notice" role="status" aria-live="polite"></div>
+<div id="startup" role="status"><div><span class="loader-icon"><svg viewBox="0 0 96 48" width="70" height="42" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"><path d="M12 25h72L69 36H24zM44 25V3L20 21h18m12 4V8l18 13H56M4 42q11-5 22 0t22 0t22 0t22 0"/></svg></span>
+<strong>Člnota</strong><small>Šaľa &nbsp;·&nbsp; Váh &nbsp;·&nbsp; Dunaj &nbsp;·&nbsp; Čierne more</small>
+<div class="loadline"></div><span id="loadText">Načítavam simulátor…</span></div></div><div id="ui"></div><div id="notice" role="status" aria-live="polite"></div>
 </main><noscript>Na spustenie Člnoty je potrebný JavaScript a WebGL 2.</noscript>
 <template id="licences">${licenses.replaceAll('&','&amp;').replaceAll('<','&lt;')}</template>
 <script>${script}</script></body></html>`;

@@ -1,9 +1,12 @@
 import {Helm} from './helm.js';
 
-const app=new Helm(__CLNOTA_TEST__);
+const app=new Helm(__CLNOTA_TEST__,!__CLNOTA_TEST__&&/^https?:$/.test(location.protocol));
 if(__CLNOTA_TEST__)window.clnota=app;
-const loading=document.getElementById('ui');
-loading.innerHTML='<div id="loading"><strong>Člnota</strong><span class="minor">Načítavam Šaľu a koryto Váhu</span></div>';
+const startup=document.getElementById('startup'),label=document.getElementById('loadText');
+app.progress=async text=>{
+ if(label)label.textContent=text;
+ await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+};
 
 // The release server exposes just the verified HTML and its version. A disk copy works offline.
 function syncBuild(){
@@ -37,9 +40,16 @@ function syncBuild(){
  setInterval(()=>{if(pending)update()},1800);
  setInterval(update,30000);
 }
-app.start().then(syncBuild).catch(error=>{
+app.start().then(async()=>{
+ syncBuild();
+ await app.progress(app.online?'Pripájam k spoločnému člnu…':'Dokončujem scénu…');
+ await Promise.race([Promise.all([app.level.ready,app.net?.firstState]),new Promise(r=>setTimeout(r,6400))]);
+ app.world.force=true;
+ await app.progress('Pripravujem pohľad z paluby…');
+ startup?.remove();
+}).catch(error=>{
  console.error(error);
- const p=document.getElementById('loading')||document.getElementById('notice');
+ const p=label||document.getElementById('notice');
  p.innerText='Člnota sa nespustila. '+error.message+' · Použi prehliadač s podporou WebGL 2.';
  p.classList.add('active');
 });

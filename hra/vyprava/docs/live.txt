@@ -1,1 +1,1 @@
-Zjednocujem verziu pre oba počítače. Kontrolujem načítanie tej istej hry v prehliadači.
+Pripravujem obnovenie nastavení bez presunu, živé grafy a meranie síl na vode.

@@ -1,6 +1,12 @@
 import * as THREE from 'three'
-import { workshop } from './landmarks.js'
+import { workshop, weathering, skin } from './landmarks.js'
 
+// Reference proportions only, all textures and meshes are generated here.
+// I/75, bridge inspection 2024: https://sala.sk/data/component_file/100/10382/f5386.pdf
+// Šaľa and Veča, cycle survey pp. 140–143: https://visitnitra.eu/wp-content/uploads/2021/01/Strategia-rozvoja-cyklotras-v-NSK-na-roky-2021-2027.pdf
+// ŽSR, bearings and contrasting truss / plate girder sections, pictures
+// 022087, 022090, 022094: https://www.vlaky.net/zeleznice/spravy/001450-Trnovec-nad-Vahom-most-cez-Vah/
+//
 // Metres east and south in the town's UTM frame. Positive station follows
 // the crossing from Šaľa. The datum for water is -1.7 m and for land 0 m.
 const {hypot, abs, min, max, cos, sin, PI} = Math
@@ -9,9 +15,9 @@ const clamp=(x,lo=0,hi=1)=>max(lo,min(hi,x))
 const lerp=(a,b,t)=>a+(b-a)*t
 const smooth=x=>x*x*(3-2*x)
 const water=-1.7, eps=1e-6
-const asphalt=0x535659, shoulder=0x737576, zinc=0xb3b6b4
-const guard=0x2d66a7, iron=0x394147, rust=0x8e5734, steel=0x5d7979
-const concrete=0xa9a393, concreteDark=0x766f64, curb=0xd1c9b9, white=0xe6e1d3
+const asphalt=0x515256, shoulder=0x797977, zinc=0xc0c1bf
+const guard=0x1e6098, iron=0x363f42, rust=0x87523b, steel=0x6e8385
+const concrete=0xbab5a8, concreteDark=0x858074, curb=0xc4c1b6, white=0xe6e1d3
 const roadHalf=7.55, laneEdge=5.25, railHalf=5.07, railLevel=6.88
 
 // A station and a transverse offset uniquely identify a point on a deck.
@@ -153,19 +159,45 @@ function ranges(d,start,end,maxStep,fn,extra=[]) {
     for (let j=0;j<count;j++) fn(lerp(a,c,j/count),lerp(a,c,(j+1)/count))
   }
 }
-function foundation(b,d,s,r,half,y,top,col,n=6) {
-  const oval=h=>{
+// Carry cumulative arc length around the cutwater for the courses of stone
+// and vertical weathering. Duplicate one edge at the wrapped texture seam.
+function foundation(b,d,s,r,half,y,top,col,n=10,taper=0) {
+  function oval(h,rad,shade) {
     const pts=[]
-    for (const side of signs) {
-      for (let i=0;i<=n;i++) {
-        const a=i*PI/n
-        pts.push(d.point(s+side*r*cos(a),side*(half+r*sin(a)),h))
-      }
+    for (const side of signs) for (let i=0;i<=n;i++) {
+      const a=i*PI/n
+      const pt=d.point(s+side*rad*cos(a),side*(half+rad*sin(a)),h)
+      pt[3]=shade
+      pts.push(pt)
     }
     return pts.reverse()
   }
-  b.extrude(col,oval(y),oval(top))
+  const tall=top-y>1.3
+  const lo=oval(y,r,tall?.89:.73), hi=oval(top,r-taper,tall?.5:.84)
+  const shoulder=oval(top-.34,r-taper*.94,.9)
+  const waist=oval(y+.34,r-taper*.06,.97)
+  let distance=.001
+  for (let i=0;i<lo.length;i++) {
+    const j=(i+1)%lo.length
+    const width=hypot(lo[i][0]-lo[j][0],lo[i][2]-lo[j][2])
+    if (!j) for (const ring of [lo,hi,shoulder,waist]) ring.push(ring[0].slice())
+    for (const ring of [lo,hi,shoulder,waist]) {
+      ring[i][4]=distance
+      ring[i+1][4]=distance+width
+    }
+    const panel=(a,c)=>b.face(col,[a[i],a[i+1],c[i+1],c[i]])
+    if (tall) {
+      panel(lo,waist)
+      panel(waist,shoulder)
+      panel(shoulder,hi)
+    } else panel(lo,hi)
+    distance+=width
+    if (!j) break
+  }
+  b.face(col,hi.slice(0,-1))
+  b.face(col,lo.slice(0,-1).reverse(),.65)
 }
+
 function bent(b,d,s,w,depth,bottom,height,col) {
   const rect=y=>[
     d.point(s-w/2,depth/2,y),d.point(s+w/2,depth/2,y),
@@ -174,6 +206,7 @@ function bent(b,d,s,w,depth,bottom,height,col) {
   b.extrude(col,rect(bottom),rect(bottom+height))
 }
 function bankFill(b,d,a,c,width,soil) {
+  const prev=b.coat(skin.earth)
   const h=max(.04,d.profile(a)-.32),k=max(.04,d.profile(c)-.32)
   for (const side of signs) {
     const edge=side*width
@@ -182,6 +215,7 @@ function bankFill(b,d,a,c,width,soil) {
     b.face(soil,side<0 ? points : points.reverse(),side<0 ? .82 : .95)
   }
   strip(b,d,a,c,soil,width,h,-width,h,k,k)
+  b.coat(prev)
 }
 
 
@@ -192,7 +226,9 @@ function roadBody(b,a,c) {
   const flying=m>flyA && m<flyB,main=m>roadA && m<roadB
   // Asphalt, two narrow drains at the edges, raised sidewalks. The same
   // cross-section is used in bridgeHeight, including the 11 cm curb bevel.
+  b.coat(skin.asphalt)
   topBand(b,d,a,c,-laneEdge,laneEdge,0,asphalt)
+  b.coat(skin.concrete)
   strip(b,d,a,c,concreteDark,-roadHalf,h-.538,roadHalf,h-.538,k-.538,k-.538)
   for (const sign of signs) {
     const side=sign*roadHalf, gutter=sign*laneEdge, foot=gutter+sign*.11
@@ -203,16 +239,21 @@ function roadBody(b,a,c) {
     }
     edge(curb,foot,u,gutter,0,v,0)
     edge(curb,cap,u,foot,u,v,v)
+    b.coat(skin.asphalt)
     edge(shoulder,outer,u,cap,u,v,v)
+    b.coat(skin.concrete)
     edge(curb,side,u,outer,u,v,v)
     edge(concrete,side,-.491,side,u,-.491,v)
     edge(concreteDark,side,-.538,side,-.491,-.538,-.491)
+    b.coat(skin.paint)
     const line=4.36*sign
     topBand(b,d,a,c,line-.076,line+.076,.012,0xd3cfc5)
+    b.coat(skin.asphalt)
     topBand(b,d,a,c,sign*4.911-.19,sign*4.911+.19,.007,0x646360)
     for (const track of [1.32,3.126]) {
       topBand(b,d,a,c,sign*track-.161,sign*track+.161,.005,0x4e5154)
     }
+    b.coat(skin.concrete)
     if (!flying && !main) continue
     // Variable-depth prestressed concrete box girders. Both beam lines
     // deepen continuously towards the five piers.
@@ -223,15 +264,27 @@ function roadBody(b,a,c) {
     }
     const da=bottom(a),dc=bottom(c)
     const near=sign*1.094,far=sign*5.227
-    edge(0xa6a090,far-.197*sign,da,far,-.534,dc,-.534)
+    // Sloping webs have a dark fillet where they meet the cantilever.
+    edge(0xb1ac9e,far-.197*sign,da,far,-.808,dc,-.808)
+    edge(0x887f73,far,-.808,far,-.534,-.808,-.534)
     edge(0x7d786c,near,-.534,near+.19*sign,da,-.534,dc)
-    edge(0x716e67,near+.19*sign,da,far-.197*sign,da,dc,dc)
+    edge(0x827d72,near+.19*sign,da,far-.197*sign,da,dc,dc)
+    // Drip groove and narrow joint, visible from the river.
+    edge(0x4f4f4b,far-.214*sign,da-.009,far-.157*sign,da-.009,dc-.009,dc-.009)
+    edge(0x79776d,side-sign*.254,-.539,side-sign*.254,-.608,-.539,-.608)
+    edge(0x74736b,side-sign*.254,-.608,side-sign*.112,-.608,-.608,-.608)
+    edge(0xaca99f,side-sign*.112,-.608,side-sign*.112,-.539,-.608,-.539)
     edge(0x837d71,far,-.791,far+.357*sign,-.536,-.791,-.536)
-    // Discrete formwork joint and drain stains on the fascia.
+    // Formwork joints and worn sockets along the parapet edge.
     if (main) {
       const o=sign*(roadHalf+.008)
       const band=[p(a,o,h-.446),p(a+.043,o,h-.446),p(a+.043,o,h+.123),p(a,o,h+.123)]
       b.face(0x837e72,sign>0 ? band : band.reverse())
+      for (const y of [-.333,.023]) {
+        const recess=[p(a+.11,o,h+y-.022),p(a+.159,o,h+y-.022),
+                      p(a+.159,o,h+y+.022),p(a+.11,o,h+y+.022)]
+        b.face(0x5d5c56,sign>0 ? recess : recess.reverse())
+      }
     }
   }
   if (!flying && !main) bankFill(b,d,a,c,roadHalf-.186,b.pick([0x777e47,0x808452,0x737b4d]))
@@ -239,6 +292,7 @@ function roadBody(b,a,c) {
 
 function roadRailings(b) {
   const {face,beam}=b
+  b.coat(skin.steel)
   const {point:p,profile:y}=road
   const start=5,end=road.length-5
   for (const side of signs) {
@@ -247,8 +301,18 @@ function roadRailings(b) {
     const guardZ=5.544*side,blueZ=7.389*side
     ranges(road,start,end,4.35,(a,c)=>{
       const h=y(a)+sidewalkHeight(a),k=y(c)+sidewalkHeight(c)
-      beam(p(a,guardZ,h+.532),p(c,guardZ,k+.532),.29,zinc,.136)
-      beam(p(a,guardZ-.082*side,h+.546),p(c,guardZ-.082*side,k+.546),.061,concreteDark,.039)
+      // Two rolled waves in the galvanised crash barrier. An actual profile
+      // casts more convincing highlights in the driver's grazing view.
+      const w=[[-.009,.357],[.013,.405],[.104,.458],[.027,.525],[.105,.607],[.016,.674],[-.003,.703]]
+      for (let j=1;j<w.length;j++) {
+        const [u,r]=w[j-1],[v,t]=w[j]
+        const q=guardZ-u*side,z=guardZ-v*side
+        const part=[p(a,q,h+r),p(c,q,k+r),p(c,z,k+t),p(a,z,h+t)]
+        face(j%2?zinc:0x9ca5a6,side>0?part.reverse():part)
+      }
+      const back=[p(a,guardZ+side*.012,h+.363),p(c,guardZ+side*.012,k+.363),
+                  p(c,guardZ+side*.012,k+.697),p(a,guardZ+side*.012,h+.697)]
+      face(0x8f9696,side>0?back:back.reverse())
       beam(p(a,blueZ,h+1.062),p(c,blueZ,k+1.062),.088,guard)
       beam(p(a,blueZ,h+.152),p(c,blueZ,k+.152),.08,guard)
       beam(p(a,blueZ,h+.031),p(a,blueZ,h+1.078),.105,guard)
@@ -256,23 +320,32 @@ function roadRailings(b) {
         const s=lerp(a,c,j/2),base=y(s)+sidewalkHeight(s)
         beam(p(s,guardZ+.085*side,base),p(s,guardZ+.085*side,base+.568),.112,0x878988,.135)
       }
-      const n=Math.max(2,Math.round((c-a)/.284))
+      // Delineator studs on the traffic side of selected steel columns.
+      if (c-a>2.7 && Math.floor(a/4.28)%3===0) {
+        const marker=[p(a-.043,guardZ-.123*side,h+.544),p(a+.043,guardZ-.123*side,h+.544),
+                      p(a+.043,guardZ-.123*side,h+.651),p(a-.043,guardZ-.123*side,h+.651)]
+        face(side>0?0xe69449:0xebeada,side>0?marker.reverse():marker)
+      }
+      const n=Math.max(2,Math.round((c-a)/.184))
       for (let j=1;j<n;j++) {
         const t=j/n,s=lerp(a,c,t),u=lerp(h,k,t)
-        const bar=[p(s-.031,blueZ,u+.143),p(s+.031,blueZ,u+.143),
-                   p(s+.031,blueZ,u+1.059),p(s-.031,blueZ,u+1.059)]
-        face(0x306699,bar)
-        face(0x2a5c96,bar.reverse())
+        const bar=[p(s-.017,blueZ,u+.143),p(s+.017,blueZ,u+.143),
+                   p(s+.017,blueZ,u+1.059),p(s-.017,blueZ,u+1.059)]
+        face(0x206194,bar)
+        face(0x1c5488,bar.reverse())
       }
     })
   }
   // Patch repairs, lane markings and expansion joints.
   for (let s=.6; s<road.length; s+=8.8) {
+    b.coat(skin.paint)
     ranges(road,s,min(s+3.68,road.length),1.85,(a,c)=>topBand(b,road,a,c,-.072,.072,.016,white))
     if (b.rand()>.34 || s>road.length-3) continue
+    b.coat(skin.asphalt)
     const z=(b.rand()-.5)*8.4
     topBand(b,road,s+.34,s+1.03+b.rand()*1.34,z-.344,z+.344,.009,0x5c5b5b)
   }
+  b.coat(skin.steel)
   for (const s of [flyA,flyB,roadStart,roadEnd]) {
     topBand(b,road,s-.16,s+.16,-laneEdge,laneEdge,.021,iron)
     for (const t of signs) topBand(b,road,s+t*.13-.024,s+t*.13+.024,-laneEdge,laneEdge,.026,zinc)
@@ -285,14 +358,18 @@ function roadRailings(b) {
       const s=lerp(spans[i-1],spans[i],(j+.5)/count)
       const h=y(s),z=5.029*side
       topBand(b,road,s-.291,s+.291,z-.15,z+.15,.018,iron)
+      for (let n=-3;n<=3;n++) topBand(b,road,s+.075*n-.013,s+.075*n+.013,z-.144,z+.144,.023,0x818076)
       beam(p(s,z,h-.535),p(s,z+.46*side,h-1.016),.142,0x525451)
-      beam(p(s,z+.46*side,h-1.016),p(s,z+.46*side,h-1.41),.142,iron)
+      const [x,,w]=p(s,z+.46*side,h)
+      b.drum(x,h-1.48,w,.086,.491,.076,0x5a5a52,8)
+      for (const y of [-1.46,-1.16]) b.drum(x,h+y,w,.101,.048,.101,0x664c39,8)
     }
   }
 }
 
 function lamppost(b,s,sign) {
   const {drum,beam,light}=b
+  b.coat(skin.steel)
   const p=road.point, side=sign*6.949,h=road.profile(s)+sidewalkHeight(s)
   const [x,,z]=p(s,side,h)
   drum(x,h,z,.168,.246,.138,iron,8)
@@ -318,27 +395,29 @@ function roadSupports(b) {
   for (let i=0;i<roadPiers.length;i++) {
     const s=roadPiers[i], h=d.profile(s)-2.884
     const river=i===2||i===3, base=river ? water+.335 : .156
+    b.coat(skin.pier)
     foundation(b,d,s,roadFoot.r,roadFoot.half,water-.75,base,0x6f7267)
-    foundation(b,d,s,1.016,4.096,base,h-.861,concrete)
+    foundation(b,d,s,1.016,4.096,base,h-.861,0xaea99c,14,.061)
     foundation(b,d,s,1.087,4.132,base,base+.256,0x7b7869)
+    b.coat(skin.concrete)
     foundation(b,d,s,1.234,4.341,h-.9,h-.191,concreteDark)
     foundation(b,d,s,1.25,4.351,h-.293,h-.191,concrete)
+    b.coat(skin.steel)
     for (const side of signs) {
       for (const w of [1.844,4.441]) {
         const [x,,z]=d.point(s,w*side,h)
-        b.drum(x,h-.202,z,.358,.208,.344,iron,8)
+        b.drum(x,h-.202,z,.358,.208,.344,iron,10)
+        b.drum(x,h-.182,z,.453,.033,.448,0x594a41,10)
+        b.drum(x,h-.061,z,.419,.063,.425,0x5f5e56,10)
       }
       const p=d.point(s,side*5.154,base+.271)
       b.drum(...p,.136,1.79,.138,curb,6)
       for (let n=0;n<3;n++) b.drum(p[0],p[1]+.315+.51*n,p[2],.146,.212,.146,0xa83729,6)
-      // Dark runoff at the expansion bearings.
-      for (let n=-3;n<=3;n++) {
-        const u=4.132+Math.sqrt(1.05**2-(n*.29)**2)
-        const y=h-.911, len=.14+b.rand()*.69
-        b.beam(d.point(s+n*.29,side*u,y),d.point(s+n*.29,side*u,y-len),.071,0x8b877b)
-      }
+      // Steel caps on the red and white gauge posts.
+      b.drum(p[0],p[1]+1.78,p[2],.155,.054,.092,iron,8)
     }
   }
+  b.coat(skin.concrete)
   // SNP crosses the lower road before it reaches the main river bridge.
   for (const s of [flyA+14.2,flyB-14.2]) {
     const h=d.profile(s)-1.24

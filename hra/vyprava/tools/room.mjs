@@ -1,0 +1,182 @@
+// Authoritative fixed-step river simulation. Clients never send positions, time deltas or HTML.
+import {readFile} from 'node:fs/promises';
+import {Town} from '../src/town.js';
+import {Skipper} from '../src/skipper.js';
+import {expandVah} from '../src/vah.js';
+import {configuration,params,valid} from '../src/config.js';
+import '../../fyzika.js';
+
+const {abs,min,max}=Math;
+const names=['Zadák','Predák'];
+const stream=['x','z','y','yaw','roll','pitch','throttle','speed','steer','boom','power','lean','stroke',
+ 'strokePhase','bailing','splash','litres','waterLevel','freeboard','margin','draft','limit','current','depth','wind','windBearing',
+ 'convergence','reactions','wave','period','wavePhase','station','river','street','estimated','km','arrived','lock','ship','crewInput','hydro',
+ 'lights','beam','whiteLight','battery','lux','structure','damage'];
+let data;
+export async function makeRoom(saved){
+ if(!data){
+  const script=await readFile(new URL('../../data.js',import.meta.url),'utf8');
+  const i=script.indexOf('window.VAH=');
+  if(i<0)throw Error('Chýba profil Váhu.');
+  data=JSON.parse(script.slice(i+11).trim().replace(/;$/,''));
+ }
+ const v=await expandVah(data,globalThis.FYZ);
+ const town=new Town(v);
+ town.jump(105,-1225,'boat');town.manualSail=true;
+ const sim=new Skipper(town,configuration(saved?.config,true));
+ const room=new Room(town,sim);
+ if(saved)room.restore(saved);
+ return room;
+}
+const idle=()=>({boost:false,brake:false,steer:0,lean:0,hand:false,bailing:0});
+const pick=(obj,keys)=>Object.fromEntries(keys.map(k=>[k,obj[k]]));
+const warn=text=>({type:'warn',text});
+const inputKeys=['boost','brake','hand','steer','lean'];
+const powers=['paddle','sail','reef','motor'];
+
+class Room {
+ constructor(town,sim){
+   this.town=town;this.sim=sim;this.tick=0;this.revision=1;this.sequence=0;this.epoch=0;
+   this.presenceFlags=[false,false];this.actions=[idle(),idle()];
+   this.ages=[0,0];this.bailers=[0,0];this.cooldown=[0,0];this.time=0;this.debt=0;
+   this.changes=[];this.pending=new Map();
+   this.emit=(event,text)=>{if(['info','crash','stop','arrive','scrape'].includes(event))this.say(-1,String(text||'Kontakt s dnom'),event)};
+ }
+ say(seat,text,event='info',key){
+   this.changes.push({n:++this.sequence,seat,text,event,key,at:this.sim.elapsed});
+   if(this.changes.length>8)this.changes.shift();
+ }
+ release(i){
+   this.actions[i]=idle();this.ages[i]=0;
+ }
+ presence(i,on){
+   this.presenceFlags[i]=on;
+   this.release(i);
+   if(!on&&i===0)this.town.throttle=0;
+   if(!this.presenceFlags.some(Boolean))this.pause();
+   this.say(i,on?'na palube':'odpojenie','presence');
+ }
+ pause(){
+   this.sim.running=false;this.debt=0;
+   this.release(0);this.release(1);
+ }
+ applySettings(){
+   if(!this.pending.size)return;
+   const config={...this.town.config};
+   for(const [k,{value,seat}] of this.pending){
+     const row=params.get(k);
+     if(config[k]===value)continue;
+     config[k]=value;
+     const pretty=typeof value==='boolean'?value?'zapnuté':'vypnuté':value+' '+row[2];
+     this.say(seat,row[1]+' '+pretty,'set',k);
+   }
+   this.pending.clear();
+   if(config.canopy&&['sail','reef'].includes(this.town.power))this.sim.power('paddle');
+   this.sim.configure(config);this.revision++;
+ }
+ handle(i,m){
+   if((i!==0&&i!==1)||!this.presenceFlags[i]||!m||typeof m!=='object')return;
+   const s=this.town,n=this.sim;
+   if(m.type==='input'){
+     const a=idle();
+     for(const k of inputKeys){
+       const x=m[k];
+       if(x===undefined)continue;
+       if(typeof a[k]==='boolean'?typeof x!=='boolean':!Number.isFinite(x)||abs(x)>1)return;
+       a[k]=x;
+     }
+     this.actions[i]=a;this.ages[i]=0;return;
+   }
+   if(m.type==='set'){
+     if(m.key==='people'||!valid(m.key,m.value))return warn('Hodnota nie je v povolenom rozsahu.');
+     this.pending.set(m.key,{value:m.value,seat:i});return;
+   }
+   if(m.type!=='action'||typeof m.name!=='string')return;
+   const name=m.name;
+   if(name==='start'){
+    if(n.loss)return warn('Na novú skúšku stlač R.');
+    n.running=true;return;
+   }
+   if(name==='pause'){
+    if(n.running){this.pause();this.say(i,'pauza')}
+    return;
+   }
+   if(name==='bail'){
+    if(!this.bailers[i]&&s.litres>.01){
+      this.bailers[i]=.86;s.litres=max(0,s.litres-s.config.bailSize);s.bailing=.86;
+      this.say(i,'vylieva vodu','bail');
+    }else if(s.litres<=.01)return warn('V člne nie je voda.');
+    return;
+   }
+   if(name==='lock'){
+     if(s.passLock()){n.running=true;this.say(i,'žiadosť o preplavenie')}
+     else return warn('Priplávaj bližšie k voľným vrátam komory.');
+     return;
+   }
+   if(name==='defaults'){
+     // Drop uncommitted sliders as well. This command never rewinds the trip.
+     if(this.resetAfter>this.time)return warn('Nastavenia sa práve obnovili.');
+     this.resetAfter=this.time+.45;this.pending.clear();
+     n.configure(configuration(null,true));this.revision++;
+     this.say(i,'obnovené pôvodné nastavenia','set','defaults');return;
+   }
+   if(this.cooldown[i]>this.time)return;
+   this.cooldown[i]=this.time+.16;
+   if(powers.includes(name)){
+     if(name==='motor'&&!s.config.motor)return warn('Najprv pripoj závesný motor.');
+     if(i!==0&&(name==='motor'||s.power==='motor')&&this.presenceFlags[0])return warn('Pohon s motorom ovláda zadák.');
+     n.power(name);this.revision++;
+     this.say(i,({paddle:'pádla',motor:'motor',sail:'plná plachta',reef:'skrátená plachta'})[s.power],'mode');
+   }else if(name==='reset'||name==='jump'){
+     const x=name==='reset'?105:m.x,z=name==='reset'?-1225:m.z;
+     if(![x,z].every(v=>Number.isFinite(v)&&abs(v)<2000000))return;
+     if(!s.jump(x,z,'boat'))return warn('Zvoľ voľnú vodnú plochu na mape.');
+     this.pause();n.clearTrial();n.windAndWaves(0);n.readout();this.epoch++;this.bailers=[0,0];
+     this.say(i,name==='reset'?'nová skúška v Šali':'presun člna na mape','move');
+   }else if(name==='horn')this.say(i,'zvukový signál','horn');
+   else if(name==='lights'){s.lights=!s.lights;this.say(i,s.lights?'svetlá zapnuté':'svetlá vypnuté')}
+ }
+ advance(dt){
+   if(!Number.isFinite(dt)||dt<=0)return;
+   this.time+=dt;
+   // Expire inputs independently if either client stops refreshing its state.
+   for(let i=0;i<2;i++){
+    this.ages[i]+=dt;
+    if(this.ages[i]>.7){this.release(i);if(i===0&&this.town.power==='motor')this.town.throttle=0}
+   }
+   if(this.pending.size&&this.time>=(this.nextConfig||0)){
+     this.applySettings();this.nextConfig=this.time+.10;
+   }
+   const n=this.sim;
+   if(!n.running)return;
+   this.debt+=min(.2,dt)*this.town.config.speed;
+   const step=1/60;
+   while(this.debt+1e-10>=step&&n.running){
+     for(let i=0;i<2;i++){
+       this.bailers[i]=max(0,this.bailers[i]-step);this.actions[i].bailing=this.bailers[i];
+     }
+     n.step({...this.actions[0],crew:this.actions},step,this.emit);
+     this.debt-=step;this.tick++;
+   }
+ }
+ restore(last){
+   const q=last?.boat,n=this.sim,s=this.town;
+   if(!q||![q.x,q.z,q.yaw].every(Number.isFinite))return;
+   if(!s.jump(q.x,q.z,'boat')&&!s.restoreLock(q.x,q.z,q.yaw,q.lock))return;
+   s.yaw=q.yaw;s.litres=max(0,min(1500,q.litres||0));
+   if(powers.includes(q.power))n.power(q.power);
+   for(const k of ['u','s','r','w','rw'])if(Number.isFinite(q.ship?.[k]))s.ship[k]=q.ship[k];
+   s.roll=s.ship.r;s.wavePhase=q.wavePhase||0;if(q.hydro)s.hydro=q.hydro;
+   s.restoreLock(q.x,q.z,q.yaw,q.lock);
+   n.elapsed=n.time=last.elapsed||0;n.length=last.length||0;
+   if(last.stats)n.stats=last.stats;
+   n.loss=last.loss||'';s.throttle=0;
+   n.windAndWaves(0);n.readout();this.pause();
+ }
+ snapshot(){
+   const n=this.sim,s=this.town,boat=pick(s,stream);
+   return {type:'state',tick:this.tick,revision:this.revision,epoch:this.epoch,
+    present:[...this.presenceFlags],running:n.running,elapsed:n.elapsed,length:n.length,
+    loss:n.loss,stats:n.stats,boat,config:s.config,mass:n.boat.m,changes:this.changes};
+ }
+}

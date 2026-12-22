@@ -2,6 +2,7 @@ import * as T from 'three';
 import shell from '../../../model/cln-padla.obj';
 import rig from '../../../model/cln-plachta.obj';
 import canopy from '../../../model/cln-strecha.obj';
+import mosquitoNet from '../assets/nature/sietka.obj';
 import plan from '../../../model/cln-data.json' with {type:'json'};
 import { buildCrew } from './crew.js';
 import { Parts, selectParts, wood, cloth } from './parts.js';
@@ -195,6 +196,42 @@ function floatTanks(g,faces){
     g.rod([x-.283*side,y-.057,tie],[x+.026*side,y-.095,tie],.012,strap,5);
     g.block([x+side*(w+.016),y+.033,tie],[.012,.025,.039],0x95836b);
   }
+}
+
+// Move the moulded shells, lids and their webbing together. The original
+// tank vertices are immutable references so repeated slider changes never
+// accumulate roundoff. Crossbars grow only in the span between boat and can.
+function slidingFloats(hull,mat){
+  const {tankStart,tankEnd}=hull.userData.fittings;
+  const pos=hull.geometry.attributes.position;
+  const x=new Float32Array(tankEnd-tankStart);
+  for(let i=0;i<x.length;i++)x[i]=pos.getX(tankStart+i);
+  const arms=new Parts();
+  for(const s of [-1,1])for(const z of [-.535,-.24,.845,1.14]){
+    const c=z+.064;
+    arms.block([s*.64,.252,c],[.166,.032,.031],0x384548);
+    arms.block([s*.64,.128,c],[.18,.023,.024],0x626e70);
+    arms.block([s*.598,.206,c],[.03,.171,.042],0x4c5756);
+    arms.rod([s*.598,.291,c],[s*.598,.299,c],.012,0xc0ad83,6);
+  }
+  const mesh=arms.mesh(mat,'Priečne nosníky kanistrov');
+  const geo=mesh.geometry,bar=geo.attributes.position;
+  const span=bar.array.slice();
+  let shifted=0;
+  function update(fitted,offset){
+    const value=Math.min(.4,Math.max(0,offset));
+    mesh.visible=fitted&&value>0;
+    if(!fitted||value===shifted)return;
+    shifted=value;
+    for(let i=0;i<x.length;i++)pos.setX(tankStart+i,x[i]+sign(x[i])*value);
+    pos.clearUpdateRanges();pos.addUpdateRange(tankStart*3,x.length*3);pos.needsUpdate=true;
+    hull.geometry.computeBoundingSphere();
+    for(let i=0;i<span.length;i+=3)
+      if(abs(span[i])>.69)bar.array[i]=span[i]+sign(span[i])*value;
+    bar.needsUpdate=true;
+    geo.computeBoundingSphere();
+  }
+  return {mesh,update};
 }
 
 function luggage(g,x,y,z,w,d,col){
@@ -454,7 +491,8 @@ function fitRig(parts,roof,mat) {
   }
   mesh.boundingSphere=new T.Sphere(new T.Vector3(0,2.34,mastZ),3.7);
   let bend=-1,fold=1;
-  function update(t,wind,reef,dt,boom){
+  function update(t,wind,reef,dt,boom,mast){
+    const lift=Math.max(-.5,Math.min(.5,mast));
     const simulated=Number.isFinite(boom);
     const target=simulated?Math.max(-1,Math.min(1,boom*7.5)):wind>0?1:-1;
     bend+=simulated?target-bend:(target-bend)*(1-Math.exp(-dt*5));
@@ -474,13 +512,19 @@ function fitRig(parts,roof,mat) {
         continue;
       }
       const l=spar[i+2];
-      if(abs(x)<.053&&abs(z-mastZ)<.053)continue;
+      // FYZ raises the centre of pressure by the mast adjustment without
+      // changing sail area. The foot stays in its socket and the spars,
+      // battens and sail are translated together above the mast step.
+      if(abs(x)<.053&&abs(z-mastZ)<.053){
+        attr.array[i+1]=y+lift;
+        continue;
+      }
       // Reverse the fabric camber on the other tack. A slack sail lies
       // along the boom, with the thickness of the spars left intact.
       const gust=flex*Math.min(1,abs(l))*sin(t*3.1+z*2.82+y*1.16);
       const cross=spar[i]+(bend+1)*spar[i+1]-.0454*(1-abs(bend))+gust;
       attr.array[i]=sn*l+cs*cross;
-      attr.array[i+1]=y>y0?y0+(y-y0)*fold:y;
+      attr.array[i+1]=(y>y0?y0+(y-y0)*fold:y)+lift;
       attr.array[i+2]=mastZ+cs*l-sn*cross;
     }
     attr.needsUpdate=true;
@@ -538,19 +582,23 @@ function bilge(width) {
   mesh.renderOrder=.5;
   const up=new T.Vector3(),inverse=new T.Quaternion();
   const {position,normal}=mesh.geometry.attributes;
-  function update(t,water,rotation){
-    mesh.visible=water>1;
+  function update(t,water,rotation,litres,slosh){
+    const physical=Number.isFinite(litres);
+    mesh.visible=physical?litres>.1:water>1;
     if(!mesh.visible)return;
     // The free surface is horizontal in world space. Work in the boat's
     // frame to intersect the plane with the sloped sides at each station.
     up.set(0,1,0).applyQuaternion(inverse.copy(rotation).invert());
     if(up.y<.15){mesh.visible=false;return;}
-    const slopeX=-up.x/up.y,slopeZ=-up.z/up.y;
-    const depth=.003+Math.min(100,water)*.00142;
-    const slope=.555*abs(slopeX)+.79*abs(slopeZ);
-    // In a shallow heel only a wedge of the floor remains wet.
+    const slopeX=Number.isFinite(slosh)?slosh:-up.x/up.y,slopeZ=-up.z/up.y;
+    // The hydro model uses a 2.8 × 1 m sole. Use the same volume and
+    // triangular wet wedge but measure depth above the rendered floorboards.
+    // Pitch and the narrowing hull sides are visual corrections only.
+    const depth=physical?litres/2800:.003+Math.min(100,water)*.00142;
+    const slope=physical?.5*abs(slopeX):.555*abs(slopeX)+.79*abs(slopeZ);
     const mean=slope>depth?2*Math.sqrt(slope*depth)-slope:depth;
-    let level=mean+.0019*sin(t*4);
+    let level=physical?mean:mean+.0019*sin(t*4);
+    up.set(-slopeX,1,-slopeZ).normalize();
     // Anything higher than the lowest gunwale is already spilling out.
     // Lower the whole plane together instead of bending it at that edge.
     for(const f of frames){
@@ -689,6 +737,184 @@ function fittedGear(mat,width){
   return {mesh,update};
 }
 
+// The 48 panels are the original "sietka" object from cln-strecha.obj,
+// revision 47c719c, with just its independent vertex numbering compacted.
+function canopyNet(mat){
+  const g=new Parts(),seams=new Parts();
+  const panels=readParts(mosquitoNet).sietka;
+  const border=new Map();
+  for(const panel of panels){
+    const points=panel.map(local);
+    g.face(points,0xe3e9e3,panel.map(([x,y,z])=>[(x+z)*14*1024,y*14*512]));
+    for(let i=0;i<points.length;i++){
+      const a=points[i],b=points[(i+1)%points.length];
+      const key=[a.join(','),b.join(',')].sort().join('|');
+      if(border.has(key))border.delete(key);else border.set(key,[a,b]);
+    }
+  }
+  const bundle=new Parts();
+  for(const [a,b] of border.values()){
+    seams.rod(a,b,.006,0x535e50,5);
+    if(Math.min(a[1],b[1])<.8)continue;
+    bundle.rod(a,b,.020,0xa9aea0,7);
+    bundle.rod(blend(a,b,.46),blend(a,b,.54),.022,0x49584c,7);
+  }
+  const rolled=bundle.mesh(mat,'Vyhrnutá sieťka');
+  // A filtered woven alpha mask keeps individual threads visible near the
+  // eye and blends into a light neutral screen at cruising distance.
+  const bytes=new Uint8Array(32*32*4);
+  for(let y=0;y<32;y++)for(let x=0;x<32;x++){
+    const i=4*(x+y*32);
+    const vertical=x%8===0,horizontal=y%8===0;
+    bytes[i]=bytes[i+1]=bytes[i+2]=vertical?218:240;
+    bytes[i+3]=vertical&&horizontal?179:vertical||horizontal?125:18;
+  }
+  const cloth=new T.DataTexture(bytes,32,32);
+  cloth.wrapS=cloth.wrapT=T.RepeatWrapping;
+  cloth.generateMipmaps=true;
+  cloth.minFilter=T.LinearMipmapLinearFilter;cloth.magFilter=T.LinearFilter;
+  cloth.colorSpace=T.SRGBColorSpace;cloth.needsUpdate=true;
+  const material=new T.MeshBasicMaterial({map:cloth,transparent:true,side:T.DoubleSide,
+    vertexColors:true,depthWrite:false,forceSinglePass:true});
+  const mesh=g.mesh(material,'Sieť proti komárom');
+  mesh.castShadow=mesh.receiveShadow=false;
+  mesh.renderOrder=4;
+  mesh.add(seams.mesh(mat,'Obšitie sieťky'));
+  function dispose(){cloth.dispose();material.dispose();}
+  return {mesh,rolled,dispose};
+}
+
+// Nominal 11 500 lm at the lens. Three's spotlight intensity is in cd.
+// Integrate the smoothstep falloff over solid angle (uniform in cos θ)
+// so the two mounting heights use the same total modelled light output.
+function navigationLights(mat){
+  const mesh=new T.Group();
+  mesh.name='Nočná výstroj';
+  const beamOrigin=new T.Group(),beamTarget=new T.Object3D();
+  beamOrigin.name='Stred šošoviek LED';beamTarget.name='Os svetlometu';
+  const cone=18*PI/180,edge=.32;
+  const solidAngle=PI*(2-cos(cone)-cos(cone*(1-edge)));
+  const spot=new T.SpotLight(0xfff4e3,11500/solidAngle,180,cone,edge,2);
+  spot.name='LED 11 500 lm';spot.position.set(0,0,0);spot.target=beamTarget;
+  const dark=0x1d2529,steel=0x9ca5a5,rubber=0x13181b;
+  const body=new Parts(),diodes=new Parts();
+  // Finned aluminium housing and two rows of individual reflector cups.
+  // Local -Z is the optical axis. The lens face is the photometric origin.
+  body.block([0,0,.043],[.448,.080,.067],dark);
+  body.block([0,0,.009],[.431,.068,.009],rubber);
+  for(let i=-3;i<=3;i++)
+    body.block([0,i*.011,.086],[.396,.004,.023],0x293337);
+  for(const s of [-1,1]){
+    body.block([s*.22,0,.044],[.016,.085,.077],0x2d3539);
+    body.rod([s*.219,0,.046],[s*.243,0,.046],.013,steel,8);
+    body.rod([s*.24,0,.046],[s*.247,0,.046],.009,dark,6);
+    for(const y of [-.027,.027])
+      body.rod([s*.22,y,.002],[s*.22,y,.007],.0035,steel,6);
+    for(let i=0;i<12;i++){
+      const x=(i-5.5)*.0348,y=s*.016;
+      body.rod([x,y,.0015],[x,y,.006],.0145,i<2||i>9?0x9dacab:0xc2cbca,8,.011);
+      body.rod([x,y,.001],[x,y,.002],.008,0xffdb89,8);
+      const points=Array.from({length:8},(_,j)=>[x+.0134*sin(j*PI/4),y+.0134*cos(j*PI/4),0]);
+      diodes.face(points,0xfff4e3);
+    }
+  }
+  const lampMaterial=new T.MeshBasicMaterial({color:0xffffff,vertexColors:true,toneMapped:false});
+  const light=diodes.mesh(lampMaterial,'Rozsvietené LED');
+  light.castShadow=light.receiveShadow=false;
+  beamOrigin.add(body.mesh(mat,'Dvojradová LED rampa'),light);
+
+  const support=new Parts(),runs=[];
+  const cable=(path,r=.005,col=rubber)=>{
+    for(let i=1;i<path.length;i++)support.rod(path[i-1],path[i],r,col,6);
+  };
+  // Compact 12.8 V box on a rubber mat, strapped just ahead of the
+  // aft thwart, with covered terminals and an inline fuse.
+  const x=-.355,z=1.51;
+  support.block([x,.071,z],[.2,.012,.242],rubber);
+  support.block([x,.148,z],[.175,.148,.218],0x293e47);
+  support.block([x,.222,z],[.182,.025,.225],dark);
+  support.block([x,.162,z+.110],[.133,.075,.002],0xe4e4ca);
+  support.block([x,.182,z+.112],[.132,.022,.002],0x287777);
+  for(const s of [-1,1]){
+    const post=z+s*.075;
+    support.rod([x-.051,.232,post],[x-.051,.25,post],.014,steel,8);
+    support.block([x-.051,.251,post],[.034,.021,.036],s>0?0xc63822:rubber);
+    support.block([x+.093*s,.159,z],[.008,.175,.038],rubber);
+  }
+  support.block([x,.243,z],[.194,.01,.038],rubber);
+  support.block([x+.039,.251,z],[.032,.009,.043],steel);
+  cable([[x-.065,.249,z+.075],[x-.122,.232,z+.075],[-.508,.19,1.475]],.005,0xa63321);
+  cable([[x-.065,.249,z-.075],[-.492,.201,1.382],[-.512,.175,1.382]]);
+  support.block([-.51,.183,1.433],[.024,.033,.086],0x333837);
+  support.block([-.51,.2,1.433],[.018,.006,.053],0xb5522c);
+  cable([[-.51,.18,1.41],[-.521,.167,.63],[-.519,.171,-.33],[-.475,.197,-.98],[-.39,.366,-1.45]],.006);
+  runs.push([support.pos.length/3,3]);
+  // Low foot on the foredeck. In the OBJ the local half-width here is
+  // 171 mm, with a deck height of 409 mm and a centreline mooring cleat.
+  for(const s of [-1,1]){
+    support.block([s*.117,.414,-2.07],[.049,.017,.087],steel);
+    support.block([s*.117,.459,-2.07],[.019,.083,.045],dark);
+    support.block([s*.231,.531,-2.07],[.009,.061,.039],dark);
+  }
+  support.block([0,.498,-2.07],[.471,.012,.045],dark);
+  cable([[-.39,.366,-1.45],[-.341,.392,-1.653],[-.187,.415,-1.944],
+    [-.117,.431,-2.046],[-.116,.494,-2.03],[-.164,.544,-2.019]]);
+  runs.push([support.pos.length/3,1]);
+  // A freestanding arch forward of the canopy also works with no fabric.
+  for(const s of [-1,1]){
+    const foot=s*.357;
+    support.block([foot,.371,-1.46],[.085,.019,.082],steel);
+    support.rod([foot,.373,-1.46],[s*.32,1.419,-1.46],.014,steel,9);
+    support.rod([s*.318,.394,-1.751],[s*.344,.771,-1.46],.009,steel,7);
+    support.rod([foot,.373,-1.46],[s*.354,.45,-1.46],.02,dark,8);
+    support.rod([s*.321,1.38,-1.46],[s*.32,1.43,-1.46],.021,dark,8);
+    support.block([s*.231,1.449,-1.46],[.009,.076,.039],dark);
+  }
+  support.rod([-.326,1.417,-1.46],[.326,1.417,-1.46],.014,steel,9);
+  cable([[-.39,.366,-1.45],[-.36,.43,-1.445],[-.321,1.409,-1.445],
+    [-.225,1.422,-1.43],[-.172,1.467,-1.41]]);
+  runs.push([support.pos.length/3,2]);
+  const frame=support.mesh(mat,'Akumulátor a držiak svetlometu');
+  const select=selectParts(frame,runs);
+
+  // Independent all-round white light, behind the trailing edge of the
+  // canvas. It can remain on with the searchlight switched off or removed.
+  const post=new Parts(),diffuser=new Parts();
+  post.block([.52,.279,2.21],[.059,.063,.071],dark);
+  post.rod([.52,.18,2.19],[.52,1.625,2.399],.012,steel,9,.009);
+  post.rod([.52,1.582,2.392],[.52,1.634,2.399],.02,dark,10,.034);
+  const lens=(y,r)=>[y,r,r,.52,2.399];
+  diffuser.loft([lens(1.633,.031),lens(1.638,.034),lens(1.684,.034),
+    lens(1.688,.031)],0xfffbec,12);
+  post.rod([.52,1.687,2.399],[.52,1.703,2.399],.035,dark,12,.028);
+  const mast=post.mesh(mat,'Žrď bieleho svetla');
+  const white=diffuser.mesh(lampMaterial,'Biele svetlo 360°');
+  white.castShadow=white.receiveShadow=false;
+  mast.add(white);
+  mesh.add(frame,beamOrigin,beamTarget,mast);
+  let last;
+  function update(mount,beam,whiteLight){
+    const type=mount==='bow'?1:mount==='roof'?2:0;
+    if(type!==last){
+      const high=type===2,angle=(high?3:2)*PI/180;
+      beamOrigin.position.set(0,high?1.48:.554,high?-1.506:-2.116);
+      beamOrigin.rotation.x=-angle;
+      beamTarget.position.set(0,-65*sin(angle),-65*cos(angle)).add(beamOrigin.position);
+      select(type);last=type;
+    }
+    mesh.visible=!!(type||whiteLight);
+    mast.visible=!!whiteLight;
+    beamOrigin.visible=type!==0;
+    light.visible=!!(type&&beam);
+    if(light.visible&&!spot.parent)beamOrigin.add(spot);
+    else if(!light.visible&&spot.parent)spot.removeFromParent();
+  }
+  function dispose(){
+    spot.removeFromParent();spot.dispose();lampMaterial.dispose();
+  }
+  return {mesh,update,dispose,beamOrigin,beamTarget};
+}
+
 const NO_GEAR=[];
 export function makeBoat(){
   const root=new T.Group();
@@ -705,12 +931,20 @@ export function makeBoat(){
   const tiller=new T.Vector3(),pivot=new T.Vector3(0,0,2.433);
   const sail=fitRig(cloth,false,solid),roof=fitRig(cover,true,solid);
   const upgrades=fittedGear(solid,width),mask=waterMask(width);
-  root.add(body,outboard,flag.mesh,crew.mesh,sail.mesh,roof.mesh,flood.mesh,upgrades.mesh,mask);
+  const navigation=navigationLights(solid),floats=slidingFloats(body,solid),screen=canopyNet(solid);
+  roof.mesh.add(screen.mesh,screen.rolled);
+  const surface={normal:new T.Vector3(),offset:0};
+  const inverse=new T.Quaternion();
+  root.add(body,outboard,flag.mesh,crew.mesh,sail.mesh,roof.mesh,flood.mesh,upgrades.mesh,navigation.mesh,floats.mesh,mask);
   let prev='';
   function update({time=0,dt=0,mode='paddle',speed=0,steer=0,lean=0,wind=0,
     showCrew=true,people=3,firstPerson=false,resting=false,reverse=false,
+    seat=0,crewInput=null,trimA=0,trimB=0,canopy=false,net=false,
+    lightbar=null,beam=false,whiteLight=false,
+    draft:loadedDraft,litres,slope,mast=0,tankOffset=0,leftWave=0,rightWave=0,
     tanks=true,motorFitted=true,boom,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
     hullSelect(tanks?3:1);
+    floats.update(tanks,tankOffset);
     outboard.visible=!!motorFitted;
     const running=mode==='motor'&&motorFitted;
     // Rotate around the clamp, then solve the helmsman's elbow to the grip.
@@ -719,21 +953,40 @@ export function makeBoat(){
     outboard.position.y=running&&!resting?.0017*sin(time*72):0;
     tiller.set(.289,.344,2.101).applyQuaternion(outboard.quaternion).add(outboard.position);
     sail.mesh.visible=mode==='sail'||mode==='reef';
-    roof.mesh.visible=mode==='roof';
-    flood.update(time,water,root.quaternion);
+    roof.mesh.visible=mode==='roof'||(canopy&&!sail.mesh.visible);
+    // Keep the side panels tied up while arms or a bailer cross the rail.
+    // In neutral the blades are parked inside before the screen is lowered.
+    let open=showCrew&&people>0&&(bailing>0||(!crewInput&&mode==='paddle'&&!resting));
+    if(showCrew&&crewInput)for(let i=0;i<people;i++){
+      const p=crewInput[i];
+      if(p?.bailing>0||(mode==='paddle'&&p?.stroke>.014))open=true;
+    }
+    screen.mesh.visible=!!(roof.mesh.visible&&net&&!open);
+    screen.rolled.visible=!!(roof.mesh.visible&&net&&open);
+    navigation.update(lightbar,beam,whiteLight);
+    flood.update(time,water,root.quaternion,litres,slope);
     upgrades.update(gear,sail.mesh.visible,motorFitted);
-    crew.update(time,dt,mode==='motor'&&!motorFitted?'neutral':mode,speed,steer,lean,stroke,bailing,
-      gear.includes('paddle'),showCrew?people:0,firstPerson,resting,reverse,tiller);
+    // A calm, level water surface in world axes is a tilted plane in the
+    // boat's coordinates. The reference OBJ origin sits at full-load draft.
+    // The caller can supply instantaneous draft including local wave heave.
+    surface.normal.set(0,1,0).applyQuaternion(inverse.copy(root.quaternion).invert());
+    surface.offset=Number.isFinite(loadedDraft)?loadedDraft-draft:0;
+    surface.leftWave=leftWave;surface.rightWave=rightWave;
+    const stowed=(mode==='motor'&&!motorFitted)||(mode==='paddle'&&screen.mesh.visible);
+    crew.update(time,dt,stowed?'neutral':mode,speed,steer,lean,stroke,bailing,
+      gear.includes('paddle'),showCrew?people:0,firstPerson,resting,reverse,tiller,
+      seat,crewInput,trimA,trimB,surface);
     flag.update(time,abs(speed),wind);
-    if(sail.mesh.visible)sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1,boom);
+    if(sail.mesh.visible)sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1,boom,mast);
     prev=mode;
   }
   update();
   function dispose(){
     root.removeFromParent();
     root.traverse(m=>{m.geometry?.dispose();m.skeleton?.dispose();});
-    texture?.dispose();solid.dispose();flood.mesh.material.dispose();mask.material.dispose();
+    screen.dispose();navigation.dispose();texture?.dispose();solid.dispose();flood.mesh.material.dispose();mask.material.dispose();
     root.clear();
   }
-  return {root,update,dispose,eye:crew.eye,paddleTips:crew.tips};
+  return {root,update,dispose,eye:crew.eye,paddleTips:crew.tips,paddleDepths:crew.depths,
+    beamOrigin:navigation.beamOrigin,beamTarget:navigation.beamTarget};
 }

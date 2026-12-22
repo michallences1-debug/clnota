@@ -1,0 +1,235 @@
+// tools/crew-server.mjs: dvojmiestna posádka Člnoty cez WebSocket (Node 22+, npm ws).
+//
+// Klient → server: {type:'join',seat:0|1|-1,key?}, {type:'leave'} a od posádky input / set / action.
+// Server → klient: hello, seat, busy, crew, state a prípadná odpoveď z room.handle().
+//
+// Kľúč platí na jedno obnovenie, potom server vydá nový. Platný kľúč prevezme sedadlo aj vtedy,
+// keď server výpadok ešte nezistil. Pozorovateľ má seat -1 a prázdny kľúč.
+// Room musí pri presence(index, false) pustiť všetky držané ovládače toho hráča.
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { WebSocket, WebSocketServer } from 'ws';
+
+const MAX_PEERS = 6;
+const GRACE_MS = 10_000;
+const TICK_MS = 16;
+const STATE_EVERY = 4; // každý 4. tik, približne 15 Hz
+const MAX_DT = 0.25; // po uspaní Macu nedobiehame celý výpadok
+const HEARTBEAT_MS = 1_500; // mŕtve spojenie skončí do 4,5 s
+const RATE = 90; // správ za sekundu
+const BURST = 180;
+const JOIN_COST = 15;
+const MAX_OVER = 500; // správ nad limit za jeden heartbeat
+const JOIN_SLACK = 16 * 1024;
+const MAX_BUFFER = 256 * 1024;
+
+const sameKey = (key, given) => {
+  if (typeof given !== 'string') return false;
+  const a = Buffer.from(key);
+  const b = Buffer.from(given);
+  return a.length === b.length && timingSafeEqual(a, b);
+};
+
+export function attachCrew(server, { room, prefix = '', publicHost = '', version }) {
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
+  const paths = new Set(['/posadka', `${prefix}/posadka`]);
+  const peers = new Set();
+  const seats = [null, null]; // { peer | null, key, timer }
+  let last = performance.now();
+  let ticks = 0;
+
+  const occupied = () => seats.map(Boolean);
+
+  function push(peer, text) {
+    if (peer.ws.readyState !== WebSocket.OPEN) return;
+    if (peer.ws.bufferedAmount > MAX_BUFFER) peer.ws.terminate();
+    else peer.ws.send(text);
+  }
+  const send = (peer, msg) => push(peer, JSON.stringify(msg));
+
+  function sendCrew() {
+    const text = JSON.stringify({ type: 'crew', occupied: occupied() });
+    for (const peer of peers) push(peer, text);
+  }
+
+  // Komu ešte neodišli staršie dáta, ten tento stav vynechá a dostane až niektorý novší.
+  function sendState(maxBuffered) {
+    if (!peers.size) return;
+    const text = JSON.stringify(room.snapshot());
+    for (const peer of peers) {
+      if (peer.ws.bufferedAmount > MAX_BUFFER) peer.ws.terminate();
+      else if (peer.ws.bufferedAmount <= maxBuffered) push(peer,text);
+    }
+  }
+
+  function allow(peer, cost) {
+    const now = performance.now();
+    peer.tokens = Math.min(BURST, peer.tokens + ((now - peer.at) * RATE) / 1000);
+    peer.at = now;
+    if (peer.tokens < cost) return false;
+    peer.tokens -= cost;
+    return true;
+  }
+
+  function vacate(peer) {
+    const index = peer.seat;
+    if (index < 0) return false;
+    seats[index] = null;
+    peer.seat = -1;
+    peer.late = null;
+    room.presence(index, false);
+    return true;
+  }
+
+  function observe(peer) {
+    const changed = vacate(peer);
+    send(peer, { type: 'seat', seat: -1, key: '' });
+    if (changed) sendCrew();
+  }
+
+  function takeSeat(peer, index) {
+    vacate(peer);
+    const held = seats[index];
+    if (held) clearTimeout(held.timer);
+    if (held?.peer) {
+      held.peer.seat = -1;
+      held.peer.ws.terminate();
+      room.presence(index, false); // pustí klávesy zo starého spojenia
+    }
+    seats[index] = { peer, key: randomBytes(24).toString('base64url'), timer: null };
+    peer.seat = index;
+    room.presence(index, true);
+  }
+
+  function join(peer, { seat: index, key }) {
+    if (index === -1) {
+      observe(peer);
+    } else if (index === 0 || index === 1) {
+      const held = seats[index];
+      if (held && held.peer !== peer && !sameKey(held.key, key)) {
+        return send(peer, { type: 'busy', seat: index });
+      }
+      if (peer.seat !== index) takeSeat(peer, index);
+      send(peer, { type: 'seat', seat: index, key: seats[index].key });
+      sendCrew();
+    } else return;
+    sendState(JOIN_SLACK);
+  }
+
+  function deliver(peer, msg) {
+    let reply;
+    try {
+      reply = room.handle(peer.seat, msg);
+    } catch (err) {
+      console.error('posadka: room.handle zlyhalo:', err?.stack);
+      return peer.ws.close(1011);
+    }
+    if (reply && typeof reply === 'object') send(peer, reply);
+  }
+
+  function onMessage(peer, data, isBinary) {
+    if (peer.ws.readyState !== WebSocket.OPEN) return;
+    if (isBinary) return peer.ws.close(1003);
+    peer.missed = 0;
+    let msg;
+    try {
+      msg = JSON.parse(data.toString());
+    } catch {
+      return peer.ws.close(1007);
+    }
+    if (!msg || typeof msg !== 'object' || Array.isArray(msg)) return peer.ws.close(1008);
+
+    const allowed = allow(peer, msg.type === 'join' ? JOIN_COST : 1);
+    if (!allowed && ++peer.over > MAX_OVER) return peer.ws.close(1008);
+    if (msg.type === 'leave') {
+      if (peer.seat >= 0) observe(peer);
+    } else if (msg.type === 'join') {
+      if (allowed) join(peer, msg);
+    } else if (peer.seat >= 0 && ['input', 'set', 'action'].includes(msg.type)) {
+      if (msg.type === 'input') peer.late = allowed ? null : msg; // posledný vstup (pustenie šípky) sa nestratí
+      if (allowed) deliver(peer, msg);
+    }
+  }
+
+  function onClose(peer) {
+    peers.delete(peer);
+    const index = peer.seat;
+    if (index < 0) return;
+    peer.seat = -1;
+    seats[index].peer = null;
+    seats[index].timer = setTimeout(() => {
+      seats[index] = null;
+      sendCrew();
+    }, GRACE_MS);
+    room.presence(index, false);
+  }
+
+  function onConnection(ws) {
+    const peer = { ws, seat: -1, tokens: BURST, at: performance.now(), over: 0, missed: 0, late: null };
+    peers.add(peer);
+    ws.on('error', () => {}); // po chybe vždy nasleduje close
+    ws.on('pong', () => { peer.missed = 0; });
+    ws.on('message', (data, isBinary) => onMessage(peer, data, isBinary));
+    ws.on('close', () => onClose(peer));
+    send(peer, { type: 'hello', version, occupied: occupied() });
+  }
+
+  function originAllowed(origin) {
+    if (publicHost && origin === `https://${publicHost}`) return true;
+    const port = server.address()?.port;
+    return origin === `http://127.0.0.1:${port}` || origin === `http://localhost:${port}`;
+  }
+
+  function refuse(socket, status) {
+    socket.on('error', () => {});
+    socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
+  }
+
+  function onUpgrade(req, socket, head) {
+    if (req.method !== 'GET' || !paths.has(req.url)) return refuse(socket, '404 Not Found');
+    if (!originAllowed(req.headers.origin)) return refuse(socket, '403 Forbidden');
+    if (peers.size >= MAX_PEERS) return refuse(socket, '503 Service Unavailable');
+    wss.handleUpgrade(req, socket, head, onConnection);
+  }
+  server.on('upgrade', onUpgrade);
+
+  const loop = setInterval(() => {
+    const now = performance.now();
+    const dt = Math.min((now - last) / 1000, MAX_DT);
+    last = now;
+    for (const seat of seats) {
+      const peer = seat?.peer;
+      if (!peer?.late || !allow(peer, 1)) continue;
+      const msg = peer.late;
+      peer.late = null;
+      deliver(peer, msg);
+    }
+    if (seats.some(s=>s?.peer)) room.advance(dt);
+    if (++ticks % STATE_EVERY === 0) sendState(0);
+  }, TICK_MS);
+
+  const heartbeat = setInterval(() => {
+    for (const peer of peers) {
+      peer.over = 0;
+      if (peer.missed >= 2) peer.ws.terminate();
+      else {
+        peer.missed++;
+        peer.ws.ping();
+      }
+    }
+  }, HEARTBEAT_MS);
+
+  return {
+    close() {
+      server.off('upgrade', onUpgrade);
+      clearInterval(loop);
+      clearInterval(heartbeat);
+      for (const seat of seats) if (seat) clearTimeout(seat.timer);
+      for (const peer of peers) {
+        vacate(peer);
+        peer.ws.terminate();
+      }
+      seats.fill(null);
+      wss.close();
+    },
+  };
+}

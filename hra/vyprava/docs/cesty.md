@@ -26,4 +26,6 @@ Ostatné mapy povrchov, okná, zvetranie, pruhy a dopravné značky vytvára pro
 
 Mapa v `src/chart.js` používa rovnakú projekciu, riečne polygóny, ostrovy, mosty a plavebné komory ako `src/channel.js`. Pri zobrazení celej trasy sleduje modrá čiara os vodného toku. Po priblížení sa zobrazí skutočný tvar brehov z mapových podkladov. Biela prerušovaná čiara označuje modelovú trasu simulácie. Mapa je určená výhradne pre hru.
 
+Pri brehoch Dunaja vidno triedy povrchov v sieti s krokom približne 70 m a zjednodušené obálky vybraných budov. [Opis zdrojov a spracovania Dunaja](dunaj.md) je spoločný pre mapu a 3D prostredie.
+
 Súbor `assets/dunaj/regions.json` obsahuje zjednodušený európsky výrez [Natural Earth, Admin 0 – Countries, 1 : 50 miliónom, verzia 5.1.1](https://www.naturalearthdata.com/downloads/50m-cultural-vectors/50m-admin-0-countries-2/). Pôvodný súbor má [voľné použitie ako public domain](https://www.naturalearthdata.com/about/terms-of-use/). Hranice a pobrežie zobrazujú iba orientáciu na prehľadovej mape. Pri spracovaní sa zachovali spoločné hranice polygónov, súradnice WGS84 sa zaokrúhlili na 0,001° a uložili sa ako rozdiely po sebe idúcich bodov.

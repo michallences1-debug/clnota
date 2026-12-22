@@ -1,5 +1,6 @@
 import * as T from 'three';
 import dataset from '../assets/sala/trees.json' with {type:'json'};
+import waterfront from '../assets/dunaj/nabrezie.json' with {type:'json'};
 import crown from '../assets/nature/koruny.webp';
 import undergrowth from '../assets/nature/podrast.webp';
 import willow from '../assets/nature/bark_willow_Diffuse.webp';
@@ -59,7 +60,10 @@ export function trees(data=dataset.trees,src=1){
  const barkM=new T.MeshLambertMaterial({map:tex,color:0x9a8b7b});
  const leaf=canopy(crown),shrub=canopy(undergrowth,true);
  const buckets=new Map(),rand=rng(74398);
+ // Canopy classification occasionally picks up the green playing surface.
+ const pitches=new Set(waterfront.treeless.map(([x,z])=>x*262144+z));
  for(let i=0;i<data.length;i+=3){
+   if(data===dataset.trees&&pitches.has(data[i]*262144+data[i+1]))continue;
    const x=data[i]*.1,z=data[i+1]*.1,h=data[i+2]*.1;
    const ix=floor(x/stride),iz=floor(z/stride),key=ix+16384*iz;
    if(!buckets.has(key))buckets.set(key,{parts:[[],[],[],[]],x:(ix+.5)*stride,z:(iz+.5)*stride});

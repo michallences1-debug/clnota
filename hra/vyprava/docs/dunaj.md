@@ -47,3 +47,11 @@ python tools/geo/dunaj_land.py "$WORK"
 ```
 
 Posledné dva kroky vyžadujú aj hotové súbory `assets/vah/map.json` a `assets/vah/water.json`. Len posledný krok sťahuje chýbajúce zdrojové výškové dlaždice. Vstupy, dočasné výrezy OSM a súbory HGT ostávajú v pracovnom priečinku.
+
+## Napojenie ortofotomapy Šale
+
+[Orez pôvodných vrstiev](../assets/dunaj/join.json) rozširuje masku vody až po okraj ortofotomozaiky. Spája miestne jazerá so zákresom Váhu vrátane nádrže Kráľová a južného okraja pri Seliciach. V priestore dvoch vrát komory Kráľová pokračuje modelovaná voda aj pod zatvorenými vrátami. Pohyb obmedzuje samostatná kolízia brány. Textúry ortofotomozaiky SR zostávajú pôvodné, © GKÚ Bratislava, NLC pod CC BY 4.0. Orez obnoví príkaz `python tools/geo/dunaj_join.py`.
+
+## Rozpoznateľné stavby
+
+Rozmery nahrubo zodpovedajú obálkam budov a areálov. Detaily fasád a veží sú modelované. Podkladom je [budapeštiansky parlament](https://www.openstreetmap.org/relation/3199085) s [96-metrovou kupolou](https://www.parlament.hu/documents/10181/41184/eloszo.pdf/1cf0e7cd-d083-4979-b096-b3693cb34392#page=5), [Belehradská pevnosť](https://www.openstreetmap.org/way/450824126), [hrad Golubac](https://www.openstreetmap.org/way/877802551) a [maják pri Suline](https://www.openstreetmap.org/way/32537305) s [výškou približne 48 m](https://www.cjc.ro/dyn_doc/turism/1.9-Ruta_farurilor_de_la_Marea_Neagra.pdf#page=18).

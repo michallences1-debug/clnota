@@ -2,7 +2,7 @@
 
 [Mapa pre hru](../assets/vah/map.json) pokrýva 64 093,1 m od nádrže nad haťou Kráľová po sútok v Komárne. Hra aj mapa Šale používajú rovnaké svetové metre. Poloha brehov zodpovedá zákresu v OSM. Údaje neobsahujú živú hladinu, hĺbku, prejazdnú výšku mostov ani prevádzkový stav komôr. Mapa je určená výhradne pre hru.
 
-**Zdroj geometrie** tvorí [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), výrez [Slovenska od Geofabriku](https://download.geofabrik.de/europe/slovakia.html) z 21. decembra 2026. Odvodená databáza v `assets/vah/map.json` je dostupná pod ODbL 1.0. Os vychádza z [relácie Váhu](https://www.openstreetmap.org/relation/3509398). Plavebné komory na oboch stupňoch opisuje aj [Slovenský plavebný kongres, strany 7–9](https://www.plavebnykongres.sk/jweb/attachments/article/21/plavba_SPK_27092012_Brozura.pdf#page=7).
+**Zdroj geometrie** tvorí [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), výrez [Slovenska od Geofabriku](https://download.geofabrik.de/europe/slovakia.html) z 21. decembra 2026. Odvodené databázy v `assets/vah/map.json` a `assets/vah/water.json` sú dostupné pod ODbL 1.0. Os vychádza z [relácie Váhu](https://www.openstreetmap.org/relation/3509398). Plavebné komory na oboch stupňoch opisuje aj [Slovenský plavebný kongres, strany 7–9](https://www.plavebnykongres.sk/jweb/attachments/article/21/plavba_SPK_27092012_Brozura.pdf#page=7).
 
 ## Súradnice a vzdialenosti
 
@@ -40,9 +40,19 @@ Položky `crossings` obsahujú `id, kind, name, way, x, z, s, line`. Pole `way` 
 | 60 849,9 | komarno-rail | rail | Železničný most Komárno |
 | 62 081,8 | komarno | road | Komárno, Novozámocká cesta |
 
-Hlavná os pretína obe hate. Pri Kráľovej je medzi okrajmi vody 14,83 m konštrukcie. Pri Seliciach je v zákrese voda súvislá aj pod haťou. V oboch prípadoch musí hra riešiť prechod cez komoru alebo prenesenie člna.
+Hlavná os pretína obe hate. Pri Kráľovej je medzi okrajmi vody 14,83 m konštrukcie. Pri Seliciach je v zákrese voda súvislá aj pod haťou. V hre ich treba oboplávať cez plavebné komory.
 
 `locks` spája s príslušnou haťou rovnaké `id`. Obsahuje názov, bod stredu `x, z, s`, os prívodného kanála, komory a výjazdu v `line` a dvojicu horných a dolných vrát `gates` v poradí po prúde. Pri Kráľovej má každá brána aj čiaru. Medzery vo vodnej ploche v oboch bránach majú spolu 12,13 m. Pri Seliciach OSM uvádza pre každú bránu bod. Samostatné polia čiar `levees`, `groynes` a `piers` zachytávajú 128 úsekov hrádzí a násypov, 7 výhonov a 4 móla.
+
+## Spojenie s Dunajom v hre
+
+[Vodná maska](../assets/vah/water.json) delí polygóny na dlaždice 0,06° × 0,04°. Súradnice majú poradie zemepisná dĺžka, šírka a mierku `scale = 0.000001`. Kľúč `i,j` vzniká zaokrúhlením uložených hodnôt delených `dx,dy` nadol. Každá dlaždica je pole polygónov `[obvod,...otvory]`. Na rovnobežke 47,76° N sa obe hrany rieky napoja na [dunajské dlaždice](../assets/dunaj/water.json) s mierkou 0,00001. Spoločná hrana dlaždíc uprostred vody nemá kolíziu.
+
+[Modul channel](../src/channel.js) poskytuje `world(lon,lat)` v desatinných stupňoch a opačný prevod `geo(x,z)`. V okolí Šale a Komárna používa sústavu UTM 33N. Od 18,17° po 18,57° východnej dĺžky plynule prechádza na Lambertovo konformné kužeľové zobrazenie so štandardnými rovnobežkami 44° a 47°. Svetové súradnice ostávajú v metroch. Vzdialenosti po Dunaji od sútoku sú prevzaté zo vstupnej trasy. `channel.at(s)` vracia bod na osi, `nearest(x,z)` jeho najbližší náprotivok a `wet(x,z,r)` kontroluje brehy aj ostrovy v okolí člna. Odhadnuté polohy pilierov nesú značku `estimated`.
+
+V hre možno 55 m pred vstupom požiadať o otvorenie komory z oboch strán. Príprava vrát trvá 20 sekúnd simulácie. Hráč vpláva dnu a pri vyviazaní zostane na svojom mieste. Čas na vyrovnanie hladiny je v Seliciach 35 s, v Kráľovej aj pri Železných vrátach II 60 s a na každom z dvoch stupňov Železných vrát I 75 s. Posádka ovláda čln pri každom presune. Časy, šírka priechodu a zjednodušený pohyb vody v komore sú herné odhady.
+
+Lokálna hĺbka a prúd okolo Šale pochádzajú z dodanej mriežky dna a výpočtu `FYZ.rieka`. Mimo jej použiteľného pásu [model prúdu](../src/vah.js) odhaduje profil podľa šírky a vzdialenosti od osi. V nádržiach a pri vyústení do mora prúd spomaľuje. Tieto vzorky majú `estimated = true` a `km = null`. Zmeny smeru a sily prúdu aj korekcia hĺbky z nastavení hráča sa aplikujú až na výslednú vzorku.
 
 ## Pobrežie
 
@@ -60,4 +70,4 @@ Generátor potrebuje Python 3.11 alebo novší, balíky `osmium`, `numpy`, `pypr
 python3 tools/geo/vah.py /data/slovakia.osm.pbf --cache /tmp/clnota-vah.jsonl
 ```
 
-Parameter `--cache` je voliteľný. Výsledok sa uloží do `assets/vah/map.json`. Cieľ možno zmeniť cez `--out`. Pri novšom výreze sa môžu zmeniť identifikátory ciest a polohy objektov. Generátor preveruje spojitosť osi, napojenie na Dunaj, obe strany každého priečneho rezu, priebeh cez vodu aj priesečníky s prekážkami.
+Parameter `--cache` je voliteľný. Výsledok sa uloží do `assets/vah/map.json` a vedľa neho do `water.json`. Cieľový súbor mapy možno zmeniť cez `--out`. Pri novšom výreze sa môžu zmeniť identifikátory ciest a polohy objektov. Generátor preveruje spojitosť osi, napojenie na Dunaj, obe strany každého priečneho rezu, priebeh cez vodu aj priesečníky s prekážkami. Po zmene vodnej masky treba obnoviť aj trianguláciu na vykresľovanie.

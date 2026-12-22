@@ -12,10 +12,12 @@
     "dev": "node tools/live.mjs",
     "serve": "node tools/server.mjs",
     "publish:local": "node tools/publish.mjs",
+    "test:coop": "node tools/two.mjs",
     "smoke": "node tools/smoke.mjs"
   },
   "dependencies": {
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@fontsource/anton": "5.3.1",

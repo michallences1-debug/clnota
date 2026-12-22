@@ -1,5 +1,5 @@
 import * as T from 'three';
-import ground from '../assets/sala/ground.json' with {type:'json'};
+import ground from '../assets/dunaj/join.json' with {type:'json'};
 import base00 from '../assets/sala/base00.webp';
 import base01 from '../assets/sala/base01.webp';
 import base10 from '../assets/sala/base10.webp';
@@ -14,6 +14,7 @@ import gravel from '../assets/nature/dry_river_pebbles_Diffuse.webp';
 import relief from '../assets/nature/dry_river_pebbles_nor_gl.webp';
 import grass from '../assets/nature/grass_ground_Diffuse.webp';
 import {rng,clamp} from './route.js';
+import {channel} from './channel.js';
 import {Batch,opaque,shade} from './geometry.js';
 const photos={base00,base01,base10,base11,base20,base21,town00,town01,town10,town11};
 const {cos,sin,abs,min,max,hypot}=Math;
@@ -127,6 +128,8 @@ export function bankStones(map){
     for(let d=0;d<L;d+=2+r()*4.6){
      const u=x+d*dx,v=z+d*dz;
      if(r()>.12+.64*max(0,sin(u*.07+v*.03)))continue;
+     // Old photo edges and lock sills are not real banks.
+     if(channel.chamber(u,v)||channel.wet(u,v,1.85))continue;
      const key=Math.floor(u/240)+Math.floor(v/240)*1000;
      if(!grid.has(key))grid.set(key,{b:new Batch(),x:u,z:v});
      const {b}=grid.get(key);

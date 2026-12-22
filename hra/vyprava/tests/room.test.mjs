@@ -1,0 +1,62 @@
+import {test} from 'node:test';
+import {strict as assert} from 'node:assert';
+import {makeRoom} from '../tools/room.mjs';
+import {configuration,params,valid} from '../src/config.js';
+import {structural,sailingRule} from '../src/loads.js';
+
+test('Obnovenie parametrov v oboch sedadlách je jediná zmena, bez skoku po trase',async()=>{
+ const room=await makeRoom(),s=room.town;
+ room.presence(0,true);room.presence(1,true);
+ room.handle(0,{type:'action',name:'start'});
+ room.handle(0,{type:'input',boost:true});room.advance(.2);
+ room.handle(0,{type:'set',key:'wind',value:45});room.advance(.13);
+ assert.equal(s.config.wind,45);
+ s.litres=7;
+ room.handle(1,{type:'set',key:'massA',value:135});
+ const before=room.snapshot();
+ room.handle(-1,{type:'action',name:'defaults'});assert.equal(s.config.wind,45);
+ room.handle(1,{type:'action',name:'defaults'});
+ const after=room.snapshot();
+ assert.equal(after.revision,before.revision+1);assert.equal(after.running,true);
+ assert.deepEqual(after.config,configuration(null,true));
+ for(const k of ['x','z','yaw','litres'])assert.equal(after.boat[k],before.boat[k],k);
+ for(const k of ['elapsed','length','epoch','tick'])assert.equal(after[k],before[k],k);
+ room.advance(.2);assert.equal(s.config.massA,90);
+ assert.equal(room.changes.find(e=>e.key==='defaults').seat,1);
+});
+test('Každá nominálna hodnota je dostupná, do konfigurácie neprenikne NaN ani cudzí kľúč',()=>{
+ const defaults=configuration();
+ for(const [k] of params)assert.ok(valid(k,defaults[k]),k);
+ assert.deepEqual(configuration({wind:NaN,notHere:9,people:3,speed:57},true),defaults);
+});
+test('Prierezové napätia rešpektujú závislosť od rozmerov a záťaže',()=>{
+ const p=configuration(),f=(fields={})=>structural({...p,...fields},.15,0,180,2.96);
+ assert.ok(Math.abs(f().bottom.ratio/f({skin:18}).bottom.ratio-4)<1e-10);
+ assert.ok(Math.abs(f().rib.stress/f({ribHeight:40}).rib.stress-4)<1e-10);
+ assert.equal(f().mast.moment,180*2.96);
+ assert.equal(f().slam,0);
+ assert.ok(f({fixed:false}).bottom.ratio>f().bottom.ratio);
+ assert.ok(f({mastWall:5}).mast.ratio<f().mast.ratio);
+});
+test('Presne bočný a zadný vietor sa odlíšia aj pri spoločnej plnej plachte',async()=>{
+ for(const a of [90,180]){
+  const room=await makeRoom(),s=room.town;
+  const bearing=(Math.round((s.yaw+s.convergence)*180/Math.PI)+a+360)%360;
+  room.sim.configure({wind:94,windBearing:bearing,gust:0,currentScale:0,manualSea:true,height:0});
+  room.sim.power('sail');room.sim.running=true;
+  for(let i=0;i<50;i++)room.advance(.2);
+  assert.ok(room.sim.stats.peakMast>1);
+  if(a===90){assert.ok(room.sim.loss);assert.ok(room.sim.stats.maxRoll>=40)}
+  else{assert.equal(room.sim.loss,'');assert.ok(room.sim.stats.maxRoll<4)}
+ }
+});
+test('Voliteľné skrátenie plachty rešpektuje oba prahy projektu',async()=>{
+ assert.deepEqual([15,16,22,23].map(sailingRule),['sail','reef','reef','paddle']);
+ const room=await makeRoom();
+ room.sim.configure({wind:18,gust:0,autoReef:true});
+ room.sim.power('sail');room.sim.running=true;room.advance(.1);
+ assert.equal(room.town.power,'reef');
+ room.sim.configure({wind:24,gust:0,autoReef:true});room.advance(.1);
+ assert.equal(room.town.power,'paddle');
+});
+

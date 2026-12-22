@@ -1,6 +1,8 @@
 // Read-only release server. Bind only to loopback, let the HTTPS proxy do TLS.
+import { attachCrew } from './crew-server.mjs';
+import { makeRoom } from './room.mjs';
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile,writeFile,rename } from 'node:fs/promises';
 import { resolve,join } from 'node:path';
 import { homedir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -25,7 +27,7 @@ const server=createServer(async(req,res)=>{
  res.setHeader('Referrer-Policy','no-referrer');
  res.setHeader('X-Frame-Options','DENY');
  res.setHeader('Permissions-Policy','geolocation=(), microphone=(), camera=(), payment=(), usb=()');
- res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'");
+ res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'self' wss: ws:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'");
  res.setHeader('Cache-Control','no-store');
  const finish=(code=404)=>{res.writeHead(code);res.end()};
  if(!['GET','HEAD'].includes(req.method)){res.setHeader('Allow','GET, HEAD');return finish(405)}
@@ -58,4 +60,24 @@ const server=createServer(async(req,res)=>{
 });
 server.requestTimeout=15000;
 server.headersTimeout=12000;
+const checkpoint=join(dir,'plavba.json');
+const previous=await readFile(checkpoint,'utf8').then(JSON.parse).catch(()=>null);
+const room=await makeRoom(previous);
+const net=attachCrew(server,{room,prefix,publicHost:process.env.CLNOTA_HOST||'',version:cache.version});
+let lastSaved='',writing=false;
+async function save(){
+ if(writing)return;
+ const data=JSON.stringify(room.snapshot());
+ if(data===lastSaved)return;
+ writing=true;
+ try{
+  await writeFile(checkpoint+'.tmp',data,{mode:0o600});
+  await rename(checkpoint+'.tmp',checkpoint);lastSaved=data;
+ }finally{writing=false}
+}
+const task=setInterval(()=>save().catch(()=>console.warn('Uloženie plavby zlyhalo.')),4000);
+async function exit(){
+ clearInterval(task);net.close();server.close();await save().catch(()=>{});
+}
+process.once('SIGTERM',exit);process.once('SIGINT',exit);
 server.listen(port,'127.0.0.1',()=>console.log('Člnota · 127.0.0.1:'+port+' · '+cache.version));
