@@ -1,6 +1,6 @@
 import {serveDetail} from './tiles.mjs';
 // Read-only release server. Bind only to loopback, let the HTTPS proxy do TLS.
-import { attachCrew } from './crew-server.mjs';
+import { attachCrew, markBrowser } from './crew-server.mjs';
 import { makeRoom } from './room.mjs';
 import { createServer } from 'node:http';
 import { readFile,writeFile,rename } from 'node:fs/promises';
@@ -57,6 +57,7 @@ const server=createServer(async(req,res)=>{
    else{
     type='text/html; charset=utf-8';
     if(path==='/Clnota.html')res.setHeader('Content-Disposition','attachment; filename="Clnota.html"');
+    else markBrowser(req,res,prefix,!!host);
     const useGzip=/(?:^|,\s*)gzip(?:$|,|;)/i.test(req.headers['accept-encoding']||'')&&!/gzip\s*;\s*q=0(?:\.0*)?\s*(?:$|,)/i.test(req.headers['accept-encoding']||'');
     res.setHeader('Vary','Accept-Encoding');
     if(useGzip)res.setHeader('Content-Encoding','gzip');

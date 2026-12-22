@@ -1,0 +1,75 @@
+// Real browser session on the isolated QA server. Do not point at live players.
+import assert from 'node:assert/strict';
+import {chromium} from 'playwright-core';
+import {existsSync,mkdirSync} from 'node:fs';
+const executablePath=[process.env.BROWSER_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+ '/usr/bin/chromium','/usr/bin/google-chrome','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(p=>p&&existsSync(p));
+const url='http://127.0.0.1:8827/?vyvoj=1';
+mkdirSync('test-results',{recursive:true});
+const b=await chromium.launch({executablePath,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
+const errors=[];
+const ready=async(p,i)=>p.waitForSelector('#peers[data-seat="'+i+'"] [data-act="seat0"]:visible');
+const act=(p,key)=>p.locator('[data-act="'+key+'"]:visible').first().click();
+const snap=(p,k)=>p.screenshot({path:'test-results/seats-'+k+'.jpg',quality:92,timeout:40000});
+try {
+ const ctx=await b.newContext({viewport:{width:980,height:642}});
+ ctx.setDefaultTimeout(75000);
+ await ctx.addInitScript(()=>localStorage.setItem('clnota.local.v1',JSON.stringify({prefs:{quality:'low',muted:true}})));
+ const open=async(hash)=>{
+  const p=await ctx.newPage();
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
+  p.sent=[];
+  p.on('websocket',w=>{
+    w.on('framereceived',d=>{const m=JSON.parse(d.payload);if(m.type==='state')p.state=m});
+    w.on('framesent',d=>p.sent.push(JSON.parse(d.payload)));
+  });
+  await p.goto(url+hash,{waitUntil:'domcontentloaded'});
+  await p.waitForSelector('#startup',{state:'detached'});
+  console.log('Otvorená karta',hash||'ďalšia');return p;
+ };
+ const a=await open('#zadak');await ready(a,0);
+ if(a.state.running)await act(a,'pause');
+ const cookie=(await ctx.cookies(url)).find(c=>c.name==='clnota_tabs_v1');
+ assert.ok(cookie?.httpOnly&&cookie?.sameSite==='Strict');
+ assert.equal(await a.evaluate(()=>document.cookie.includes('clnota_tabs_v1')),false);
+ const p=await open('');await ready(p,-1);
+ const take='[data-act="seat0"][data-transfer=true]';
+ await p.waitForSelector(take);
+ assert.deepEqual(p.state.present,[true,false]);
+ await snap(p,'offer');await act(p,'seat0');await ready(p,0);await ready(a,-1);
+ await a.waitForSelector(take);
+ assert.match(a.url(),/#pozorovatel$/);
+ console.log('Po prevzatí riadi len druhá karta. Prvá sleduje.');
+ await p.reload({waitUntil:'domcontentloaded'});
+ await p.waitForSelector('#startup',{state:'detached'});await ready(p,0);
+ await p.keyboard.press('t');await act(p,'localRide');
+ await p.waitForSelector('[data-act="returnCrew"]:visible');
+ await a.waitForFunction(()=>document.querySelector('[data-act="seat0"]')?.textContent.includes('+'));
+ assert.match(p.url(),/#sam$/);assert.deepEqual(a.state.present,[false,false]);
+ const serverMass=a.state.config.massA,index=p.sent.length;
+ const localMass=serverMass===123?139:123;
+ await p.keyboard.press('t');
+ const mass=p.locator('input[type="number"][data-option="massA"]');
+ if(!await mass.isVisible())await p.locator('#fields details').first().locator('summary').click();
+ await mass.fill(String(localMass));await mass.press('Tab');await p.keyboard.press('Escape');
+ await snap(p,'solo');
+ assert.equal(a.state.config.massA,serverMass);
+ assert.ok(p.sent.slice(index).every(q=>q.type==='join'&&q.seat===-1));
+ await p.reload({waitUntil:'domcontentloaded'});await p.waitForSelector('#startup',{state:'detached'});
+ await p.waitForFunction(()=>document.querySelector('#count')?.textContent.includes('server dostupný'));
+ await p.keyboard.press('t');assert.equal(await mass.inputValue(),String(localMass));
+ await p.keyboard.press('Escape');await act(p,'returnCrew');await ready(p,0);
+ assert.match(p.url(),/#zadak$/);assert.equal(p.state.config.massA,serverMass);
+ console.log('Sólová jazda zo spoločného člna, obnova karty a návrat bez prepisu OK.');
+ await a.close();
+ const local=await open('#sam');
+ await local.waitForFunction(()=>document.querySelector('#count')?.textContent.includes('server dostupný'));
+ assert.ok(local.sent.every(q=>q.type==='join'&&q.seat===-1));
+ assert.deepEqual(p.state.present,[true,false]);
+ await act(local,'returnCrew');await ready(local,-1);await local.waitForSelector(take);
+ await local.setViewportSize({width:360,height:720});await snap(local,'phone');
+ const overlap=await local.locator('#peers').evaluate(el=>el.scrollWidth>el.clientWidth+1);
+ assert.equal(overlap,false);
+ await act(p,'observe');await ready(p,-1);assert.deepEqual(errors,[]);
+ console.log('Odkaz #sam, odovzdanie, uvoľnenie a mobilné rozloženie OK.');
+} finally {await b.close()}

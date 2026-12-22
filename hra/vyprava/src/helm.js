@@ -15,7 +15,7 @@ const $=q=>document.querySelector(q);
 const {abs,min,max,round,PI}=Math;
 const DRIVES={...modes,car:'Auto',walk:'Pešo',fly:'Dron',boat:'Čln'};
 const VIEWS={boat:['Zadák','Za člnom','Nadhľad'],car:['Za autom','Zboku','Nadhľad'],walk:['Z očí','Za chrbtom','Nadhľad'],fly:['Šikmo','Zhora','Horizont']};
-const saveKey='clnota.local.v1',devKey='clnota.dev.preview';
+const saveKey='clnota.local.v1',soloKey='clnota.solo.v1',devKey='clnota.dev.preview';
 const get=(k,s='localStorage')=>{try{return JSON.parse(window[s].getItem(k))}catch{return null}};
 const put=(k,v,s="localStorage")=>{try{window[s].setItem(k,JSON.stringify(v));return true}catch{return false}};
 const measure=(id,label,cls='')=>`<section class="${cls}"><small>${label}</small><b id="${id}"></b></section>`;
@@ -62,7 +62,8 @@ export class Helm {
  }
  async start(){
   const initial=this.dev&&get(devKey,'sessionStorage'),remember=get(saveKey);
-  const old=this.online?{prefs:remember?.prefs}:initial||remember;
+  const solo=this.online&&location.hash==='#sam'?get(soloKey,'sessionStorage'):null;
+  const old=this.online?{...solo,prefs:remember?.prefs}:initial||remember;
   const {quality,volume,muted,motion,pins,folded,mini,showGroup,deckSpan,deckName}=old?.prefs||{};
   Object.assign(this.settings,{pins,folded,mini,showGroup,deckSpan,deckName});
   if(['high','medium','low'].includes(quality)&&(!this.dev||quality!=='high'))this.settings.quality=quality;
@@ -83,7 +84,12 @@ export class Helm {
   this.sound.set(this.settings);
   await this.progress?.('Načítavam oblohu a vodnú hladinu…');
   this.world.draw(this.sim.time,1/60);
-  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.pilot=new Pilot(this);this.instruments=new Instruments(this);this.workshop=new Workshop(this);this.touch=new Touch(this);this.connect();if(this.online)this.link=this.net=new CrewLink(this);this.updateUI();
+  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.pilot=new Pilot(this);this.instruments=new Instruments(this);this.workshop=new Workshop(this);this.touch=new Touch(this);this.connect();
+  if(this.online){
+    this.link=new CrewLink(this);
+    if(!this.link.solo)this.net=this.link;
+  }
+  this.updateUI();
   requestAnimationFrame(this.frame);
   setTimeout(()=>this.world.force=true,400);
   return this;
@@ -113,7 +119,10 @@ export class Helm {
  }
  save(){
   if(!this.sim)return;
-  if(this.online)return put(saveKey,{prefs:this.settings});
+  if(this.online){
+   if(this.link?.solo)put(soloKey,this.snapshot(),'sessionStorage');
+   return put(saveKey,{prefs:this.settings});
+  }
   const v=this.snapshot();
   if(this.dev)put(devKey,v,'sessionStorage');
   return put(saveKey,v);
@@ -203,7 +212,7 @@ export class Helm {
  }
  action(c){
   const w=this.world,s=this.town,l=this.level,n=this.sim;
-  if(c==='trial'){this.link?.trial();return}
+  if(c==='trial'||c==='localRide'){this.link?.trial();return}
   if(c==='returnCrew'){this.link?.returnToCrew();return}
   if(this.pilot.handle(c)||this.instruments.handle(c)||this.workshop.command(c))return;
   if(this.excursion){

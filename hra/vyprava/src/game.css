@@ -422,3 +422,15 @@ button svg,svg{flex-shrink:0;display:block}button span{pointer-events:none}butto
  #traces.expanded .scope{grid-template-columns:minmax(0,1fr)}
  #traces.expanded #sparks{max-height:calc(100% - 50px)}
 }
+
+.crewSet{display:flex;align-items:center;gap:12px}
+.crewSet p{flex:1}
+.crewSet button{font-size:14px;min-height:37px;gap:5px;padding:7px 10px;background:#d8e6e315;border:1px solid #d8e6e331}
+.crewSet button svg{width:18px}
+#peers [data-transfer="true"]{font-weight:700;color:var(--gold);background:#ffd29317}
+@media(max-width:780px){
+ #peers[data-seat="-1"] button{padding:5px 6px}
+ #peers[data-own=true] #count{font-size:0}
+ #peers[data-own=true] #count:before{content:'Moje';font-size:11px}
+}
+@media(max-width:390px){#peers[data-seat="-1"]:has([data-act=seat0]:not([hidden])) #count{display:none}.crewSet button svg{display:none}}

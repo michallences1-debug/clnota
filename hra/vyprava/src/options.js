@@ -35,7 +35,7 @@ export function controls(app){
  const s=app.town,p=s.config;
  const online=!!app.net;
  const changed=Object.keys(defaults).filter(k=>(k!=='people'||!online)&&p[k]!==defaults[k]).length;
- const title=online?'Nastavenia platia pre oboch. Každý z vás môže upravovať fyziku.':'Model člna má dĺžku 4,70 m a šírku 1,35 m.';
+ const title=online?(app.net.seat<0?'Sleduješ plavbu. Na úpravy si vyber miesto alebo vlastnú skúšku.':'Zmeny platia pre oboch. Každý môže upravovať fyziku.'):app.link?.solo?'Samostatná skúška zostáva len v tejto karte.':'Model člna má dĺžku 4,70 m a šírku 1,35 m.';
  return `<div class="summary"><div><small>Celkom</small><span><b id="weight">${fmt(s.hydro?.mass??app.sim.boat.m,1)}</b> kg</span></div>
   <div><small>Ponor</small><span><b id="depthNow"></b> cm</span></div><div><small>Voda dnu</small><span><b id="floodNow"></b> l</span></div></div>
   <div class="resetBar">
@@ -44,7 +44,9 @@ export function controls(app){
   </div><div id="confirmDefaults" hidden><p>Obnoviť všetky parametre člna a počasia${online?' obom hráčom':''}? Poloha, prejdená trasa a voda v člne zostanú zachované.</p>
   ${button('applyDefaults','Obnoviť pôvodné hodnoty','reset','Obnoviť','primary')} ${button('cancelDefaults','Ponechať nastavenia','','Zrušiť')}</div>
   ${button('work','Porovnať dva člny · O','boat','Dielňa · porovnať dva člny','openWork')}
-  <p id="changeBy" role="status">${title}</p><div class="filterParams"><input type="search" id="physFilter" aria-label="Hľadať parameter" placeholder="Parameter alebo jednotka…" autocomplete="off"><button type="button" data-act="modified" aria-pressed="false" ${changed?'':'disabled'}>Zmenené · ${changed}</button></div>
+  <div class="crewSet"><p id="changeBy" role="status">${title}</p>
+   ${online?button('localRide','Uvoľníš miesto a spustíš samostatnú skúšku na tomto zariadení','boat','Hrať sám'):''}
+  </div><div class="filterParams"><input type="search" id="physFilter" aria-label="Hľadať parameter" placeholder="Parameter alebo jednotka…" autocomplete="off"><button type="button" data-act="modified" aria-pressed="false" ${changed?'':'disabled'}>Zmenené · ${changed}</button></div>
   <div id="noField" hidden>Nenašiel som taký parameter.</div>
   <fieldset id="fields">${groups.map(([name,rows],i)=>`<details class="params" ${i===(online?0:2)?'open':''}><summary>${name}</summary>
     ${rows.map(a=>parameter(a,p,online)).join('')}</details>`).join('')}</fieldset>

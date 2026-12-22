@@ -43,7 +43,7 @@ function syncBuild(){
 }
 app.start().then(async()=>{
  syncBuild();livePanel(app);
- await app.progress(app.online?'Pripájam k spoločnému člnu…':'Dokončujem scénu…');
+ await app.progress(app.net?'Pripájam k spoločnému člnu…':'Dokončujem scénu…');
  await Promise.race([Promise.all([app.level.ready,app.net?.firstState]),new Promise(r=>setTimeout(r,6400))]);
  app.world.force=true;
  await app.progress('Pripravujem pohľad z paluby…');

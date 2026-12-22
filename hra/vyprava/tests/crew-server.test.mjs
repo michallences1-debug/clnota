@@ -5,7 +5,7 @@ import http from 'node:http';
 import test from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { WebSocket } from 'ws';
-import { attachCrew } from '../tools/crew-server.mjs';
+import { attachCrew, markBrowser } from '../tools/crew-server.mjs';
 
 const options = { timeout: 8_000 };
 const until = async (check) => { while (!check()) await new Promise(setImmediate); };
@@ -32,8 +32,8 @@ async function start(t) {
   t.after(() => { crew.close(); server.close(); });
   const host = `127.0.0.1:${server.address().port}`;
 
-  async function connect(path = '/posadka', origin = `http://${host}`) {
-    const ws = new WebSocket(`ws://${host}${path}`, { origin });
+  async function connect(path = '/posadka', origin = `http://${host}`, cookie) {
+    const ws = new WebSocket(`ws://${host}${path}`, { origin, headers:cookie?{Cookie:cookie}:{} });
     const inbox = [];
     ws.on('error', () => {});
     ws.on('message', (data) => { inbox.push(JSON.parse(data.toString())); ws.emit('inbox'); });
@@ -176,4 +176,55 @@ test('Stratená odpoveď pri obnove miesta, pôvodný kľúč po potvrdení zani
  c.ws.terminate();await until(()=>calls.presence.length===6);
  const d=await connect();d.send({type:'join',seat:0,key});
  assert.equal((await d.next('busy')).seat,0);
+});
+
+test('Miesto možno vedome prevziať len vo vlastnej relácii, stará karta sleduje',options,async t=>{
+ const {connect,calls}=await start(t);
+ const marker='clnota_tabs_v1='+'a'.repeat(32);
+ const arrive=cookie=>connect(undefined,undefined,cookie);
+ const first=await arrive('other=test; '+marker);
+ first.send({type:'join',seat:1});
+ const prior=(await first.next('seat')).key;
+ const second=await arrive(marker);
+ const info=await second.next('hello');
+ assert.deepEqual(info.own,[false,true]);
+ assert.ok(!JSON.stringify(info).includes(prior));
+ assert.ok(!JSON.stringify(info).includes(marker.slice(-32)));
+ const other=await arrive('clnota_tabs_v1='+'b'.repeat(32));
+ for(const client of [other,await arrive(),await arrive('clnota_tabs_v1=bad')]){
+  assert.equal((await client.next('hello')).own,undefined);
+  client.send({type:'join',seat:1,take:true});
+  assert.equal((await client.next('busy')).seat,1);
+ }
+ second.send({type:'join',seat:1});
+ await second.next('busy');
+ second.send({type:'join',seat:1,take:true});
+ const moved=await second.next('seat');
+ assert.equal(moved.seat,1);assert.notEqual(moved.key,prior);
+ assert.deepEqual(await first.next('seat'),{type:'seat',seat:-1,key:'',moved:true});
+ assert.deepEqual((await first.next('crew')).own,[false,true]);
+ assert.equal((await second.next('crew')).own,undefined);
+ first.send({type:'set',flow:98});
+ first.send({type:'join',seat:1,key:prior});await first.next('busy');
+ second.send({type:'set',flow:3});await second.next('ok');
+ await first.next('state',m=>m.flow===3);
+ assert.deepEqual(calls.handle,[[1,{type:'set',flow:3}]]);
+ second.send({type:'leave'});await second.next('seat');
+ other.send({type:'join',seat:1});await other.next('seat');
+ first.send({type:'join',seat:1,take:true});
+ assert.equal((await first.next('busy')).seat,1);
+});
+
+test('Dočasná značka prehliadača iba v ceste hry, bez prepisu existujúcej',()=>{
+ const make=(method,cookie,secure=true)=>{
+  const changes={};
+  markBrowser({method,headers:{cookie}},{setHeader:(k,v)=>changes[k]=v},'/hra',secure);
+  return changes['Set-Cookie'];
+ };
+ const value=make('GET');
+ assert.match(value,/^clnota_tabs_v1=[a-zA-Z0-9_-]{32}; Path=\/hra\/; HttpOnly; SameSite=Strict; Secure$/);
+ assert.equal(make('GET',value.split(';')[0]),undefined);
+ assert.equal(make('HEAD'),undefined);
+ assert.notEqual(make('GET'),value);
+ assert.ok(!make('GET',null,false).includes('Secure'));
 });

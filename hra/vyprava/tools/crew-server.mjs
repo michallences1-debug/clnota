@@ -1,6 +1,6 @@
 // tools/crew-server.mjs: dvojmiestna posádka Člnoty cez WebSocket (Node 22+, npm ws).
 //
-// Klient → server: {type:'join',seat:0|1|-1,key?}, {type:'leave'} a od posádky input / set / action.
+// Klient → server: {type:'join',seat:0|1|-1,key?,take?}, {type:'leave'} a od posádky input / set / action.
 // Server → klient: hello, seat, busy, crew, state a prípadná odpoveď z room.handle().
 //
 // Kľúč platí na jedno obnovenie, potom server vydá nový. Platný kľúč prevezme sedadlo aj vtedy,
@@ -29,6 +29,18 @@ const sameKey = (key, given) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
+// A browser session may have several tabs. The opaque marker is never put
+// in the page, telemetry, stored voyage or a message to another browser.
+const marker = 'clnota_tabs_v1';
+const browserId = req => req.headers.cookie?.split(';').map(v=>v.trim())
+  .find(v=>v.startsWith(marker+'=') && /^[A-Za-z0-9_-]{32}$/.test(v.slice(marker.length+1)))
+  ?.slice(marker.length+1);
+export function markBrowser(req, res, prefix='', secure=false) {
+  if(req.method!=='GET'||browserId(req))return;
+  res.setHeader('Set-Cookie',marker+'='+randomBytes(24).toString('base64url')+
+    '; Path='+prefix+'/; HttpOnly; SameSite=Strict'+(secure?'; Secure':''));
+}
+
 export function attachCrew(server, { room, prefix = '', publicHost = '', version }) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false });
   const paths = new Set(['/posadka', `${prefix}/posadka`]);
@@ -37,7 +49,12 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
   let last = performance.now();
   let ticks = 0;
 
-  const occupied = () => seats.map(Boolean);
+  const own = (held,peer) => !!(held?.device && held.peer!==peer && sameKey(held.device,peer.device));
+  function availability(peer) {
+    const occupied=seats.map(Boolean);
+    const mine=seats.map(s=>own(s,peer));
+    return mine.some(Boolean)?{occupied,own:mine}:{occupied};
+  }
 
   function push(peer, text) {
     if (peer.ws.readyState !== WebSocket.OPEN) return;
@@ -47,8 +64,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
   const send = (peer, msg) => push(peer, JSON.stringify(msg));
 
   function sendCrew() {
-    const text = JSON.stringify({ type: 'crew', occupied: occupied() });
-    for (const peer of peers) push(peer, text);
+    for (const peer of peers) send(peer, { type: 'crew', ...availability(peer) });
   }
 
   // Komu ešte neodišli staršie dáta, ten tento stav vynechá a dostane až niektorý novší.
@@ -92,21 +108,27 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     if (changed) sendCrew();
   }
 
-  function takeSeat(peer, index, recoveryKey) {
+  function takeSeat(peer, index, recoveryKey, transfer) {
     vacate(peer);
     const held = seats[index];
     if (held) clearTimeout(held.timer);
     if (held?.peer) {
       held.peer.seat = -1;
-      held.peer.ws.terminate();
-      room.presence(index, false); // pustí klávesy zo starého spojenia
+      held.peer.late = null;
+      if (transfer) send(held.peer,{type:'seat', seat:-1, key:'', moved:true});
+      else held.peer.ws.terminate();
+      // A voluntary handoff keeps the same crew member in the simulation.
+      // Let go of their controls without pausing if they were the only player.
+      if (transfer && room.release) room.release(index);
+      else room.presence(index, false);
     }
-    seats[index] = { peer, key: randomBytes(24).toString('base64url'), recoveryKey, timer: null };
+    const continuing=transfer && held?.peer && room.release;
+    seats[index] = { peer, device:peer.device, key: randomBytes(24).toString('base64url'), recoveryKey, timer: null };
     peer.seat = index;
-    room.presence(index, true);
+    if (!continuing) room.presence(index, true);
   }
 
-  function join(peer, { seat: index, key }) {
+  function join(peer, { seat: index, key, take }) {
     if (index === -1) {
       observe(peer);
     } else if (index === 0 || index === 1) {
@@ -115,10 +137,11 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
       // previous key may reattach to that otherwise empty reservation only.
       // It never replaces a live peer or survives the first confirmed input.
       const recover=held&&!held.peer&&held.recoveryKey&&sameKey(held.recoveryKey,key);
-      if (held && held.peer !== peer && !sameKey(held.key, key) && !recover) {
+      const transfer = take === true && own(held,peer);
+      if (held && held.peer !== peer && !sameKey(held.key, key) && !recover && !transfer) {
         return send(peer, { type: 'busy', seat: index });
       }
-      if (peer.seat !== index) takeSeat(peer, index, held?key:undefined);
+      if (peer.seat !== index) takeSeat(peer, index, held&&!transfer?key:undefined, transfer);
       send(peer, { type: 'seat', seat: index, key: seats[index].key });
       sendCrew();
     } else return;
@@ -178,14 +201,14 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     room.presence(index, false);
   }
 
-  function onConnection(ws) {
-    const peer = { ws, seat: -1, tokens: BURST, at: performance.now(), over: 0, missed: 0, late: null };
+  function onConnection(ws,req) {
+    const peer = { ws, device:browserId(req), seat: -1, tokens: BURST, at: performance.now(), over: 0, missed: 0, late: null };
     peers.add(peer);
     ws.on('error', () => {}); // po chybe vždy nasleduje close
     ws.on('pong', () => { peer.missed = 0; });
     ws.on('message', (data, isBinary) => onMessage(peer, data, isBinary));
     ws.on('close', () => onClose(peer));
-    send(peer, { type: 'hello', version: typeof version==='function'?version():version, occupied: occupied() });
+    send(peer, { type: 'hello', version: typeof version==='function'?version():version, ...availability(peer) });
   }
 
   function originAllowed(origin) {

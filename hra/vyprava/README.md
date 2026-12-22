@@ -31,7 +31,9 @@ Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kód
 
 Pri **T → Obnoviť nastavenia** sa vrátia pôvodné parametre obom. Čln sa nepremiestni, čas a voda v člne zostanú. **R** vráti čln na začiatok a zachová parametre. Dve osoby sú na spoločnej plavbe aj pri jednom pripojení. Voľný člen nepádluje. Pri motore obsluhuje zadák kormidlo a predák môže pokračovať v pádlovaní. Pri otvorenej mape si presun spoločného člna vyžiada potvrdenie.
 
-Po strate spojenia sa miesto na chvíľu rezervuje. Ak spoločná plavba zostane nedostupná približne 10 sekúnd, po načítaní hry sa objaví **Hrať sám**. Skúšaš vtedy lokálnu kópiu. **Späť k posádke** ukončí skúšku a načíta aktuálnu polohu aj nastavenia zo servera. Samostatnou jazdou sa spoločný stav neprepíše.
+Samostatnú skúšku otvoríš cez **T → Hrať sám** alebo odkazom s `#sam`. Pri prechode z posádky sa uvoľní sedadlo a vyskúšaš si vlastnú kópiu. Pri otvorení prázdnej karty cez `#sam` začínaš pri Šali. V tej istej karte sa po obnovení načíta uložená samostatná jazda. Ak vypadne internet, pri načítanej hre dostaneš túto možnosť približne po desiatich sekundách. **Späť k posádke** načíta aktuálnu polohu aj nastavenia zo servera. Samostatnou jazdou sa spoločný stav neprepíše.
+
+Nová karta v tom istom profile prehliadača rozozná tvoje miesto. Tlačidlom **Prevziať** presunieš ovládanie a stará karta ostane pozorovateľom. Server použije dočasnú značku platnú pre cestu hry počas relácie prehliadača. Neobsahuje meno ani adresu hráča. Ak máš zakázané cookies, naďalej funguje kľúč na obnovenie vlastného sedadla pri výpadku siete, pokiaľ je dostupné úložisko karty.
 
 V **Dielni (O)** si môžeš vybrať plavbu 20 s s aktuálnym počasím alebo búrku 3 × 90 s podľa podmienok plánu. V druhej skúške prepínaš smery 45°, 90° a 135° priamo nad grafom. Výsledky 144 variantov sa dajú stiahnuť ako CSV. Voľba návrhu najprv zmení náhľad. Potvrdením sa prenesú len rozmery a vybrané vlastnosti konštrukcie. Počasie a ľudia na spoločnom člne zostanú rovnakí.
 
@@ -43,7 +45,7 @@ V prehliadači si zvoľ miesto hore vpravo alebo pridaj do odkazu `#zadak`, `#pr
 
 - `npm run test:passage` preplaví model zo Šale do ústia Dunaja bez grafiky. Trvá dlhšie než jednotkové testy a beží samostatne.
 - Pre kontroly rozhrania na porte 8827 treba oddelenú skúšobnú miestnosť. Po `npm run build` spusti v shelli `CLNOTA_PUBLIC="$HOME/.clnota/qa" node tools/publish.mjs` a `CLNOTA_PUBLIC="$HOME/.clnota/qa" PORT=8827 node tools/server.mjs`. Na kontrolu panela v mobilnom teste vlož do tejto kópie aspoň jeden oznam rovnakým nastavením priečinka.
-- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:gauges`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
+- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:gauges`, `npm run test:seats`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
 
 ## Rozsah a dáta
 

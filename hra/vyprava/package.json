@@ -13,6 +13,7 @@
     "serve": "node tools/server.mjs",
     "publish:local": "node tools/publish.mjs",
     "test:reconnect": "node tools/reconnect.mjs",
+    "test:seats": "node tools/seats.mjs",
     "test:gauges": "node tools/gauges.mjs",
     "test:coop": "node tools/two.mjs",
     "test:workshop": "node tools/workbench.mjs",
