@@ -1,0 +1,25 @@
+{
+  "name": "clnota",
+  "description": "Člnota · Zo Šale do Čierneho mora",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run test && npm run build && node tools/smoke.mjs",
+    "mac": "npm run build && bash mac/build.sh",
+    "glb": "node tools/export-boat.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@fontsource/anton": "5.3.1",
+    "@fontsource/barlow": "5.3.1",
+    "@fontsource/barlow-condensed": "5.3.1",
+    "@fontsource/ibm-plex-mono": "5.3.2",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
+  }
+}
