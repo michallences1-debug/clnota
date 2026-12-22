@@ -6,6 +6,7 @@ import undergrowth from '../assets/nature/podrast.webp';
 import willow from '../assets/nature/bark_willow_Diffuse.webp';
 import {rng,clamp} from './route.js';
 import {texture} from './scenery.js';
+import {foliageMaterial,foliageNormals} from './foliage-light.js';
 const {floor,sin,cos,min,max,abs,hypot,PI}=Math;
 const stride=245;
 const v=new T.Vector3(),q=new T.Quaternion(),scale=new T.Vector3(),rot=new T.Euler(),mx=new T.Matrix4(),tint=new T.Color();
@@ -31,13 +32,13 @@ function cross(wide,shrubs=false){
  }
  const g=new T.BufferGeometry();
  for(const [name,arr,size] of [['position',pos,3],['uv',uv,2],['color',shades,3]])g.setAttribute(name,new T.Float32BufferAttribute(arr,size));
- g.setIndex(index);g.computeVertexNormals();
- return g;
+ g.setIndex(index);
+ return foliageNormals(g);
 }
 function canopy(src,shrub=false){
  const map=texture(src,false);
  map.anisotropy=2;
- return new T.MeshBasicMaterial({map,vertexColors:true,side:T.DoubleSide,alphaTest:shrub?.34:.32,alphaToCoverage:true});
+ return foliageMaterial(map,shrub?.34:.32);
 }
 function createCell(list,geo,material,x,z,type){
  const mesh=new T.InstancedMesh(geo,material,list.length);

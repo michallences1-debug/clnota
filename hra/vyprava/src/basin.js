@@ -7,6 +7,7 @@ import crowns from '../assets/nature/koruny.webp';
 import shrubs from '../assets/nature/podrast.webp';
 import {channel} from './channel.js';
 import {texture,bankMaterial} from './scenery.js';
+import {foliageMaterial,foliageNormals} from './foliage-light.js';
 import {Batch,opaque,shade} from './geometry.js';
 import {clamp,rng} from './route.js';
 import {landmark} from './landmarks.js';
@@ -206,7 +207,7 @@ function canopy(brush=false){
     const k=4*i;
     faces.push(k,k+1,k+3,k+3,k+1,k+2);
   }
-  return indexedGeometry(p,uv,faces,color);
+  return foliageNormals(indexedGeometry(p,uv,faces,color));
 }
 function facadeMaterial(){
   const m=new T.MeshLambertMaterial();
@@ -237,8 +238,7 @@ function roofs(){
   return b.mesh().geometry;
 }
 function resources(){
-  const foliage=(url)=>new T.MeshBasicMaterial({map:texture(url,false),vertexColors:true,
-    side:T.DoubleSide,alphaTest:.36,alphaToCoverage:true});
+  const foliage=url=>foliageMaterial(texture(url,false),.36);
   const basic=opaque(),tree=foliage(crowns),brush=foliage(shrubs);
   const materials={
     basic,bank:bankMaterial(),herbs:texture(grass),
