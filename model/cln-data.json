@@ -1,0 +1,204 @@
+{
+ "jednotky": "metre, kilogramy, stupne",
+ "poznamka": "Vypočítané, nie odskúšané.",
+ "rozmery": {
+  "dlzka": 4.7,
+  "sirka": 1.35,
+  "sirka_s_kanistrami": 2.15,
+  "ponor_plny": 0.1533133380511608,
+  "volny_bok": 0.274
+ },
+ "hmotnost": {
+  "spolu": 504,
+  "prazdny_trup": 110,
+  "polozky": {
+   "trup": 110,
+   "zadak": 90,
+   "stred": 90,
+   "hacik": 90,
+   "motor a palivo": 27,
+   "kotva a laná": 22,
+   "výbava": 35,
+   "strieška a kanistre": 20,
+   "plachty": 20
+  }
+ },
+ "sedadla_x_od_zrkadla": {
+  "zadak": 0.32,
+  "stred": 1.75,
+  "hacik": 3
+ },
+ "objem_l": {
+  "zadna_komora": 169,
+  "predna_komora": 135,
+  "pena": 141
+ },
+ "zaplavenie_pri_naklone": {
+  "bez_kanistrov": 25,
+  "s_kanistrami": 28
+ },
+ "plachta": {
+  "plocha_m2": 6.1,
+  "zmensena_m2": 3.7,
+  "max_vietor_kmh": 22,
+  "zmensit_od_kmh": 16
+ },
+ "stabilita": [
+  {
+   "naklon": 0,
+   "bez_kanistrov": 0,
+   "s_kanistrami": 0
+  },
+  {
+   "naklon": 1,
+   "bez_kanistrov": 26,
+   "s_kanistrami": 26
+  },
+  {
+   "naklon": 2,
+   "bez_kanistrov": 51,
+   "s_kanistrami": 51
+  },
+  {
+   "naklon": 3,
+   "bez_kanistrov": 77,
+   "s_kanistrami": 79
+  },
+  {
+   "naklon": 4,
+   "bez_kanistrov": 103,
+   "s_kanistrami": 134
+  },
+  {
+   "naklon": 5,
+   "bez_kanistrov": 129,
+   "s_kanistrami": 198
+  },
+  {
+   "naklon": 6,
+   "bez_kanistrov": 155,
+   "s_kanistrami": 263
+  },
+  {
+   "naklon": 7,
+   "bez_kanistrov": 182,
+   "s_kanistrami": 329
+  },
+  {
+   "naklon": 8,
+   "bez_kanistrov": 209,
+   "s_kanistrami": 394
+  },
+  {
+   "naklon": 9,
+   "bez_kanistrov": 236,
+   "s_kanistrami": 459
+  },
+  {
+   "naklon": 10,
+   "bez_kanistrov": 264,
+   "s_kanistrami": 525
+  },
+  {
+   "naklon": 11,
+   "bez_kanistrov": 293,
+   "s_kanistrami": 591
+  },
+  {
+   "naklon": 12,
+   "bez_kanistrov": 322,
+   "s_kanistrami": 657
+  },
+  {
+   "naklon": 13,
+   "bez_kanistrov": 352,
+   "s_kanistrami": 724
+  },
+  {
+   "naklon": 14,
+   "bez_kanistrov": 383,
+   "s_kanistrami": 792
+  },
+  {
+   "naklon": 15,
+   "bez_kanistrov": 415,
+   "s_kanistrami": 858
+  },
+  {
+   "naklon": 16,
+   "bez_kanistrov": 447,
+   "s_kanistrami": 921
+  },
+  {
+   "naklon": 17,
+   "bez_kanistrov": 477,
+   "s_kanistrami": 977
+  },
+  {
+   "naklon": 18,
+   "bez_kanistrov": 505,
+   "s_kanistrami": 1023
+  },
+  {
+   "naklon": 19,
+   "bez_kanistrov": 529,
+   "s_kanistrami": 1058
+  },
+  {
+   "naklon": 20,
+   "bez_kanistrov": 550,
+   "s_kanistrami": 1086
+  },
+  {
+   "naklon": 21,
+   "bez_kanistrov": 569,
+   "s_kanistrami": 1106
+  },
+  {
+   "naklon": 22,
+   "bez_kanistrov": 585,
+   "s_kanistrami": 1121
+  },
+  {
+   "naklon": 23,
+   "bez_kanistrov": 600,
+   "s_kanistrami": 1132
+  },
+  {
+   "naklon": 24,
+   "bez_kanistrov": 613,
+   "s_kanistrami": 1138
+  },
+  {
+   "naklon": 25,
+   "bez_kanistrov": 624,
+   "s_kanistrami": 1141
+  },
+  {
+   "naklon": 26,
+   "bez_kanistrov": 633,
+   "s_kanistrami": 1142
+  },
+  {
+   "naklon": 27,
+   "bez_kanistrov": 639,
+   "s_kanistrami": 1140
+  },
+  {
+   "naklon": 28,
+   "bez_kanistrov": 641,
+   "s_kanistrami": 1136
+  },
+  {
+   "naklon": 29,
+   "bez_kanistrov": 641,
+   "s_kanistrami": 1130
+  },
+  {
+   "naklon": 30,
+   "bez_kanistrov": 638,
+   "s_kanistrami": 1121
+  }
+ ],
+ "stabilita_jednotka": "N·m"
+}

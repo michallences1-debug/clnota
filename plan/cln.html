@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Čln na Váh</title>
+<meta name="claude:search" content="Stavebný plán domáceho preglejkového člna pre troch v štýle blueprintu. Obsahuje otočný 3D model, výkresy v mierke, rezací plán šiestich tabúľ preglejky s tabuľkami bodov, výpočet ponoru a stability, plachtu, ktorá slúži aj ako strecha so sieťou, kotvu, postup stavby, materiál a prvú testovaciu plavbu.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>:root{color-scheme:light dark;--bg:light-dark(#1d4f9e,#0e2a57);--grid:light-dark(rgba(255,255,255,.08),rgba(255,255,255,.05));--ink:#f4f8ff;--dim:light-dark(#d3e2fa,#b3c8ea);--acc:light-dark(#ffb3a3,#ff8a77);--panel:light-dark(#17438a,#0a2148);--ply:#e2bd85;--line:rgba(255,255,255,.28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:linear-gradient(var(--grid) 1px,transparent 1px) 0 0/24px 24px,linear-gradient(90deg,var(--grid) 1px,transparent 1px) 0 0/24px 24px,var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,6vw,54px);font-weight:700}h2{font-size:clamp(27px,3.8vw,36px);font-weight:600;margin-bottom:12px}h3{font-size:22px;font-weight:600;margin-bottom:8px}
+main{max-width:1240px;margin:0 auto;padding:0 16px 60px}section{margin-top:52px}
+p,li{color:var(--dim);max-width:68ch}p{margin:10px 0}ul{padding-left:20px}li b,p b{color:var(--ink)}a{color:var(--acc)}
+svg{display:block;width:100%;height:auto}svg text{fill:var(--ink);font:500 17px "Barlow Condensed","Arial Narrow",sans-serif}
+.l{stroke:var(--ink);fill:none;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.f{fill:rgba(255,255,255,.1)}.h{stroke:var(--dim);fill:none;stroke-width:1.3;stroke-dasharray:6 5}.w{stroke:#8fd0ff;stroke-width:2;fill:none}.p{fill:var(--ply);stroke:#5b3d14;stroke-width:1.4}.d{stroke:var(--acc);stroke-width:1.3;fill:none}svg .dt{fill:var(--acc)}svg .pt{fill:#3a260a}svg .m{text-anchor:middle}svg .e{text-anchor:end}
+.wide{overflow-x:auto}.wide svg{min-width:760px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr);padding-top:26px;gap:16px}
+.sub{font-size:17px;margin:8px 0 0}
+.stage{position:relative;margin-inline:-16px;background:#0f3f86}canvas{display:block;width:100%;height:clamp(300px,52vw,560px);touch-action:pan-y;cursor:grab}
+.btns{display:flex;flex-wrap:wrap;gap:8px}.stage .btns{padding:12px 16px 14px}.stage small{position:absolute;right:16px;top:12px;font-size:13px;color:#cfe0fb}
+button{font:600 17px "Barlow Condensed","Arial Narrow",sans-serif;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:rgba(10,33,72,.6);color:var(--ink);cursor:pointer}button[aria-pressed=true]{background:var(--ink);color:#12336b}button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.specs{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:14px 24px}.specs b{display:block;font:700 34px/1 "Barlow Condensed","Arial Narrow",sans-serif}.specs span{font-size:14px;color:var(--dim)}
+.warn{background:var(--panel);padding:12px 16px;font-size:15px;max-width:none}.warn b{color:var(--acc)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:28px 36px}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:28px 36px}#cuts svg text{font-size:25px}.box{background:var(--panel);padding:18px}
+.steps{display:grid;gap:14px;counter-reset:s;padding:0;list-style:none;margin:0}.steps li{counter-increment:s;display:grid;grid-template-columns:36px minmax(0,1fr);gap:10px}.steps li::before{content:counter(s);font:700 26px/1.1 "Barlow Condensed",sans-serif;color:var(--acc)}
+.c2{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));column-gap:36px}table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}th,td{text-align:start;padding:7px 10px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}th{font:600 17px "Barlow Condensed",sans-serif}td{color:var(--dim)}td:first-child{color:var(--ink)}.num td,.num th{text-align:end}.num td:first-child,.num th:first-child{text-align:start}
+.out{font:600 24px/1.15 "Barlow Condensed",sans-serif;margin:12px 0 0;color:var(--ink)}
+@media(max-width:600px){.two svg text{font-size:22px}.stage .btns button{padding:0 12px}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--ink)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body><main>
+<header class="hero">
+<div><h1>Čln na Váh</h1><p class="sub">Jeden pevný preglejkový trup pre troch. Hlavný pohon sú pádla, pomáha plachta a v núdzi dvojtaktný motor do 5 koní.</p></div>
+<div class="stage"><canvas id="c3" role="img" aria-label="Otočný 3D model člna"></canvas><small>Potiahni a otoč</small>
+<div class="btns"><button data-m="veslo" aria-pressed="true">Pádlujeme</button><button data-m="plachty" aria-pressed="false">Plachtíme</button><button data-m="tabor" aria-pressed="false">Strecha</button><button id="up">Sklopiť pohľad</button></div></div>
+<div class="specs"><div><b>4,70 m</b><span>dĺžka</span></div><div><b>1,35 m</b><span>šírka, s kanistrami 2,15 m</span></div><div><b>15 cm</b><span>ponor s plným nákladom</span></div><div><b>27 cm</b><span>bok nad vodou v najnižšom bode</span></div><div><b>~110 kg</b><span>prázdny trup</span></div><div><b>504 kg</b><span>všetko spolu, limit 1 000 kg</span></div></div>
+<p class="warn"><b>Vypočítané, nie odskúšané.</b> Rozmery, ponor a stabilita vychádzajú z výpočtu tvaru trupu. Pevnosť spojov som neoveroval. Pred stavbou plán ukáž niekomu, kto už čln staval, a najprv si z kartónu zlož model 1 : 10. Prvý test rob pri brehu a vo vestách.</p>
+</header>
+
+<section><h2>Bočný pohľad</h2><div class="wide" id="side"></div>
+<p>Rozmery sú v milimetroch, vzdialenosti sa merajú od spodnej hrany zrkadla. Čln je o 40 cm kratší než prvý návrh. Vďaka tomu vyjde každý bok aj dno z dvoch tabúľ na dĺžku namiesto troch, takže má polovicu priečnych spojov.</p></section>
+
+<section><h2>Pohľad zhora</h2><div class="wide" id="top"></div>
+<p>Každý pádluje na inej strane než ten pred ním. Kanistre sú presne v medzerách medzi zábermi, takže do nich pádlom nebuchneš. Zadák sedí na zadnej komore, stred a háčik na laviciach plných peny.</p></section>
+
+<section class="two"><div><h2>Rez stredom</h2><div id="mid"></div></div>
+<div><h2>Dno potrebuje výstuhy</h2><p>Toto v prvom pláne chýbalo. Metrové pole z 9 mm preglejky by sa bez výstuh pod tlakom vody prehlo rádovo o 4 cm. S tromi latami v rozostupe 250 mm je to pod milimeter.</p><p>Zvonku idú pod krajné laty dve ližiny. Držia čln v priamom smere a chránia dno, keď ho ťaháš na breh.</p><p>Lavice sú krabice prilepené k dnu aj k bokom, takže zároveň držia tvar trupu. V rohoch pri dne im nechaj 20 mm výrez, aby voda stiekla na jedno miesto.</p></div></section>
+
+<section><h2>Koľko znesie, kým sa prevráti</h2>
+<div class="two"><div class="box" id="heel"></div><div>
+<div class="btns"><button data-k="0" aria-pressed="true">Všetci v strede</button><button data-k="441" aria-pressed="false">Jeden na okraji</button><button data-k="795" aria-pressed="false">Dvaja na jednej strane</button></div>
+<div class="btns" style="margin-top:8px"><button id="kan" aria-pressed="true">Kanistre nasadené</button></div>
+<p class="out" id="hout" aria-live="polite"></p>
+<p>Počítané s plným nákladom 504 kg a s človekom s hmotnosťou 90 kg. Kanistre sú 5 cm nad hladinou, takže pri jazde rovno nebrzdia a zaberú až pri náklone. <b>S celou posádkou bez nich nechoď.</b></p>
+<p>Výpočet platí pre pokojnú vodu. Vlna, prúd a prudký pohyb rezervu zmenšia.</p></div></div></section>
+
+<section class="two"><div><h2>Komory a zaplavenie</h2><p>Vzadu je uzavretá komora asi 170 l, vpredu 135 l a pod lavicami je 140 l peny. Aj keď sa kokpit zaplaví po okraj, čln má ešte rezervu zhruba 450 kg vztlaku. Zostane plávať a máte sa čoho držať.</p><p>Uzavreté komory nechaj prázdne alebo do nich daj len suché ľahké veci. <b>Benzín do nich nepatrí</b>, výpary by sa tam hromadili. Nádrž stojí v otvorenom kokpite vo vaničke, priviazaná popruhom.</p></div>
+<div><h2>Hmotnosť</h2><table><tbody id="mass"></tbody></table></div></section>
+
+<section><h2>Rezací plán</h2><p>Všetky diely sa zmestia na šesť tabúľ 2 500 × 1 250 mm. Kresby sú v mierke. Medzi dielmi rátaj s 3 až 5 mm na rez a boky narež radšej o 2 mm väčšie, potom ich zbrús podľa seba.</p><div class="two" id="cuts" data-c></div></section>
+
+<section><h2>Body na vyznačenie</h2><p>Na tabuľu nakresli základnú čiaru, každých 250 mm urob kolmicu a nanes výšky. Body spoj ohybnou latou. Obidva boky sú rovnaké, druhý je len zrkadlový.</p>
+<ul id="cor"></ul>
+<div class="three">
+<div><h3>Bok, zadná polovica (6 mm)</h3><table class="num"><thead><tr><th>Od kraja</th><th>Spodná hrana</th><th>Horná hrana</th></tr></thead><tbody id="t0"></tbody></table></div>
+<div><h3>Bok, predná polovica (6 mm)</h3><table class="num"><thead><tr><th>Od kraja</th><th>Spodná hrana</th><th>Horná hrana</th></tr></thead><tbody id="t1"></tbody></table></div>
+<div><h3>Dno (9 mm)</h3><table class="num"><thead><tr><th>Od zrkadla</th><th>Od stredu</th><th>Celá šírka</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div><h3>Čo si pri tom ustrážiť</h3><ul><li>Dno rozrež na 2 100 mm od zrkadla. Spoj tak vyjde inde než spoj bokov.</li><li>Pomlčka znamená, že hrana v tom mieste ešte nezačína alebo už skončila. Vtedy použi rohové body.</li><li>Spoje zlep na tupo a zvnútra prelep spojkou z 9 mm preglejky.</li><li>Priečky narež podľa plánu, ale pred lepením ich skús vložiť. Zošitý trup máva pár milimetrov odchýlku.</li><li>Čelá lavíc majú na výkrese hornú šírku. Boky im zrež do sklonu trupu, dole sú asi o 20 cm užšie.</li><li>Dno sa smerom k prove zdvihne o 14 cm samo, keď k nemu pritiahneš boky.</li></ul></div>
+</div></section>
+
+<section><h2>Plachta</h2><div class="wide" id="sails"></div>
+<div class="two" style="margin-top:16px"><div><p>Jedna vysoká úzka plachta, <b>6,1 m²</b>, so štyrmi ohybnými latami. Laty jej držia tvar krídla. Pri vetre zboku ťahá podľa hrubého výpočtu asi o 60 % silnejšie než obdĺžnik z predošlej verzie.</p><p>Stožiar stojí tesne za háčikom v priečnom tráme. Stred ťahu je tak skoro nad bočnou doskou a čln drží smer aj bez zadnej plachty, preto odpadla. Kormidluje zadák pádlom vo vidlici na zrkadle.</p><p>Pod dolnou tyčou sedí len stred, pri obrate sa skloní.</p></div>
+<div><table class="stack"><thead><tr><th>Vietor</th><th>Čo robiť</th></tr></thead><tbody><tr><td>do 16 km/h</td><td>Celá plachta. Hýbu sa lístie a tenké konáriky.</td></tr><tr><td>16 až 22 km/h</td><td>Spusti dva spodné diely na seba, ostane 3,7 m².</td></tr><tr><td>nad 22 km/h</td><td>Plachta dole, stožiar zasunúť, pádla alebo breh.</td></tr></tbody></table><p>Platí s kanistrami a s rezervou na nárazy. Bez kanistrov plachtu nedávaj. Ako plachta ťahá a detaily stožiara, lát a dosky sú na stránke <a href="plachty.html">Plachty pre čln na Váh</a>.</p></div></div></section>
+
+<section><h2>Plachta je zároveň strecha</h2><div class="wide" id="roof"></div>
+<div class="two" style="margin-top:20px"><div class="box" id="roofx"></div><div><ol class="steps">
+<li><span><b>Spusti plachtu.</b> Zloží sa po latách na seba ako žalúzia.</span></li>
+<li><span><b>Odopni hornú a dolnú tyč</b> a polož ich na dno.</span></li>
+<li><span><b>Zasuň stožiar</b> o jeden diel na 3,2 m a polož ho vodorovne na dve áčka.</span></li>
+<li><span><b>Rozvin plachtu na dĺžku</b> od zrkadla dopredu, laty idú naprieč člnom.</span></li>
+<li><span><b>Napni lano v PVC bočniciach</b> asi na 60 kg. Rúrky sa zoprú o seba a z ohybného okraja je tuhá lišta.</span></li>
+<li><span><b>Pritiahni bočnice k člnu</b> šnúrou pri každej late. Laty sa ohnú do oblúka, na jeden koniec treba asi 7 kg. Potom zaves sieť.</span></li></ol></div></div>
+<p>Strecha kryje všetky tri miesta a voda z oblúka stečie na boky. Pred háčikom ostáva asi 40 cm otvoreného kokpitu, ten zakryje len sieť. Ako bočnica funguje, vidno na stránke <a href="plachty.html">Plachty pre čln na Váh</a>.</p>
+<p>Naraz môže byť hore len jedno: plachta alebo strecha. Prestavbu robte pri brehu alebo na kotve. Pod strechou sa dá pádlovať kratším záberom. Nad 25 km/h ju zložte.</p></section>
+
+<section class="two"><div><h2>Motor</h2><p>Dvojtakt do 5 koní s krátkou nohou. Na štítku musí byť menej než 4 kW, 5 koní je asi 3,7 kW. Zrkadlo je 385 mm vysoké a sklonené o 10°, svorky sedia na dvoch vrstvách 12 mm preglejky a 25 mm doske z tvrdého dreva.</p><p>Pri štarte a jazde maj na zápästí šnúrku, ktorá motor vypne. Ak ju motor nemá, dorob ju.</p></div>
+<div><h2>Kotva</h2><p>Vedro betónu, asi 15 kg, s ohnutými prútmi roxoru, ktoré trčia ako hroty. Za ňou 2 m reťaze a 30 m lana. V prúde vypusti päť- až sedemnásobok hĺbky.</p><p><b>Kotvi vždy z provy, nikdy zo zrkadla.</b> Prúd by nízku zadnú časť zalial. Pri lane maj nôž. Počas plavby nech kotva leží pod strednou lavicou, vpredu by čln zbytočne zaťažila.</p></div></section>
+
+<section><h2>Postup stavby</h2><ol class="steps c2">
+<li><span><b>Model z kartónu 1 : 10.</b> Prenes body, zlep ho páskou a skontroluj, či sa boky stretnú s dnom. Chyba tu stojí kartón, nie preglejku.</span></li>
+<li><span><b>Vyrež diely a spoj ich na dĺžku.</b> Boky a dno zlep na tupo so spojkou, na rovnej zemi a pod závažím. Nechaj to vytvrdnúť do ďalšieho dňa.</span></li>
+<li><span><b>Zošívanie.</b> Pri hranách navŕtaj 2 mm diery každých 15 cm a zošij drôtom dno, boky, zrkadlo a prednú priečku.</span></li>
+<li><span><b>Vyrovnaj trup.</b> Zmeraj obe uhlopriečky zo zrkadla k prove. Kým nesedia na 5 mm, nelep.</span></li>
+<li><span><b>Vnútorné rohy.</b> Medzi drôty daj epoxid s plnivom, potom drôty vytiahni, urob oblý roh a prelep ho sklenou páskou.</span></li>
+<li><span><b>Výstuhy a krabice.</b> Vlep tri laty na dno, zadnú priečku, lavice s penou a zdvojenie zrkadla.</span></li>
+<li><span><b>Zatvor komory.</b> Zvnútra ich najprv natri epoxidom. Potom prilep sedadlo zadáka a prednú palubu, do priečok osaď skrutkovacie veká.</span></li>
+<li><span><b>Spodok.</b> Trup otoč, zaobli hrany, daj pásku a sklotextil na dno a nakoniec ližiny.</span></li>
+<li><span><b>Povrch.</b> Epoxidový základ, na dno a boky po hladinu dve vrstvy Raptora, hore 2K autolak. V lakovni s maskou a odsávaním, izokyanáty v 2K farbách poškodzujú pľúca.</span></li>
+<li><span><b>Okraje a kovanie.</b> Laty po obvode, držadlá, oká na kanistre, priečny trám a pätka stožiara. Diery po skrutkách zalej epoxidom.</span></li>
+</ol></section>
+
+<section class="two"><div><h2>Testy pred prvou plavbou</h2><ol class="steps">
+<li><span><b>Komory.</b> Do každej nalej vedro vody a nechaj ju hodinu. Nič nesmie vytiecť.</span></li>
+<li><span><b>Prázdny na vode.</b> V plytčine má sedieť asi 4 cm hlboko. Ak je hlbšie, je ťažší, než rátame.</span></li>
+<li><span><b>Plný.</b> S vami troma a výbavou má ponor okolo 15 cm. Čiaru si označ na bok.</span></li>
+<li><span><b>Náklon.</b> V hĺbke po pás si dvaja sadnite na jeden bok, s kanistrami a s celým nákladom. Porovnaj to s výpočtom.</span></li>
+<li><span><b>Zaplavenie.</b> Naplňte kokpit po okraj a držte sa ho všetci traja. Bez motora a pri brehu.</span></li></ol></div>
+<div><h2>Zákon</h2><table class="stack"><thead><tr><th>Krajina</th><th>Tento čln</th></tr></thead><tbody><tr><td>Slovensko</td><td>Bez preukazu, kým je motor pod 4 kW, čln s nákladom do 1 000 kg a plachty do 12 m².</td></tr><tr><td>Maďarsko</td><td>Pre motor je limit až 14,7 kW. Limit pre plachty som jednoznačne nenašiel, preto sú pod 10 m². Pred cestou si to over.</td></tr><tr><td>Ostatné</td><td>Rakúsko chce pri spaľovacom motore registráciu, Chorvátsko a Slovinsko preukaz alebo skúšku. Tam s týmto člnom nejdeme.</td></tr></tbody></table><p>Na bok napíš meno člna a dovnútra meno a adresu majiteľa. V noci maj na člne biele svetlo viditeľné dokola. Na niektorých vodách sú spaľovacie motory zakázané, aj keď inak preukaz netreba.</p></div></section>
+
+<section><h2>Prvá plavba: Šaľa, Kráľová, Varov Šúr</h2><ol class="steps c2">
+<li><span><b>Hlavná pláž v Šali.</b> Zloženie, test náklonu a krátke kolečko pri brehu.</span></li>
+<li><span><b>Proti prúdu k VD Kráľová.</b> Drž sa pri brehu, kde je prúd slabší. Pod elektrárňou vystúp s veľkou rezervou, pri spustení turbín sa voda zdvihne rýchlo a bez varovania.</span></li>
+<li><span><b>Prenáška okolo hrádze.</b> Traja, vozík a najprv dole kanistre, motor a výbava. Prázdny trup má 110 kg. Miesto prenášky si vopred over u správcu diela.</span></li>
+<li><span><b>Nádrž bez prúdu.</b> Tu skúšajte plachtu. Motor nechajte hore, kým si neoveríte, či tam je povolený. Mne sa to potvrdiť nepodarilo.</span></li>
+<li><span><b>Ostrovy pri Varovom Šúre.</b> Cieľ, asi 25 až 30 km od štartu. Cestou späť máte prúd za chrbtom.</span></li></ol></section>
+
+<section><h2>Materiál</h2><table class="stack"><thead><tr><th>Položka</th><th>Koľko</th><th>Na čo</th></tr></thead><tbody id="mat"></tbody></table>
+<p><b>Úsporná verzia trupu: 440 až 825 €.</b> Namiesto Raptora UV odolná 1K polyuretánová farba, bežný laminovací epoxid, pásky nastrihané zo sklotextilu a veká komôr z preglejky. Motor sa dá dokúpiť neskôr. Na preglejke, epoxide v spojoch, sklotextile na dne a vestách nešetri.</p>
+<p>Pôvodná verzia trupu vychádza podľa nákupného zoznamu na 610 až 1 105 €. Výbava (pádla, vesty, kanistre, áčka, sieť, kotva) je odhadom ďalších 150 až 350 € a plachty 150 až 300 €. Spodná hranica ráta s farbami z lakovne. Jazdený motor do 5 koní zvykne byť za 300 až 600 €. Ceny si over, sú to odhady. Priebežný nákup sleduj v tabuľke <a href="nakupny-zoznam.csv">Nákupný zoznam</a>.</p></section>
+
+<section><h2>Čo natáčať</h2><div class="two"><p><b>Stavba, 6 až 8 dielov.</b> Kartónový model, zošívanie trupu, otočenie, Raptor v lakovni a test zaplavením. Každý končí otázkou: drží to?</p><p><b>Plavba.</b> Jeden dlhý diel a z neho krátke klipy na Shorts, TikTok a Reels. Najsilnejšie zábery budú test náklonu, prenáška a prvé vytiahnutie plachty.</p></div></section>
+</main>
+<script>const G={"C":[[0.0,430.0,35.0],[108.5,437.8,31.1],[217.0,445.5,27.2],[325.5,453.1,23.5],[434.0,460.3,19.8],[542.5,467.2,16.4],[651.0,473.7,13.3],[759.5,479.7,10.5],[868.0,485.0,8.0],[976.5,489.6,5.9],[1085.0,493.6,4.2],[1193.5,496.7,2.9],[1302.0,499.2,1.9],[1410.5,500.8,1.1],[1519.0,501.7,0.6],[1627.5,501.8,0.2],[1736.0,501.1,0.0],[1844.5,499.6,-0.0],[1953.0,497.2,0.1],[2061.5,493.8,0.3],[2170.0,489.2,0.8],[2278.5,483.1,1.5],[2387.0,475.5,2.6],[2495.5,466.2,4.1],[2604.0,455.0,6.0],[2712.5,441.7,8.4],[2821.0,426.4,11.4],[2929.5,409.1,15.0],[3038.0,389.7,19.3],[3146.5,368.3,24.3],[3255.0,345.0,30.0],[3363.5,319.7,36.6],[3472.0,292.3,44.0],[3580.5,262.8,52.5],[3689.0,231.1,62.0],[3797.5,197.1,72.7],[3906.0,160.7,84.6],[4014.5,122.3,97.5],[4123.0,82.4,111.3],[4231.5,41.4,125.5],[4340.0,0.0,140.0]],"S":[[-70.0,600.0,420.0],[47.5,607.7,420.4],[165.0,615.3,420.9],[282.5,622.7,421.4],[400.0,629.9,421.9],[517.5,636.8,422.6],[635.0,643.4,423.3],[752.5,649.4,424.1],[870.0,655.0,425.0],[987.5,660.0,426.1],[1105.0,664.3,427.3],[1222.5,668.0,428.7],[1340.0,670.9,430.2],[1457.5,673.2,431.9],[1575.0,674.8,433.8],[1692.5,675.6,435.8],[1810.0,675.6,438.1],[1927.5,674.8,440.5],[2045.0,673.1,443.1],[2162.5,670.4,446.0],[2280.0,666.4,449.2],[2397.5,661.1,452.6],[2515.0,654.2,456.4],[2632.5,645.6,460.5],[2750.0,635.0,465.0],[2867.5,622.4,469.9],[2985.0,607.4,475.2],[3102.5,589.9,480.9],[3220.0,569.7,487.0],[3337.5,546.4,493.3],[3455.0,520.0,500.0],[3572.5,490.1,507.0],[3690.0,456.2,514.3],[3807.5,417.9,521.9],[3925.0,374.5,529.9],[4042.5,325.5,538.3],[4160.0,270.6,547.1],[4277.5,210.5,556.2],[4395.0,146.5,565.7],[4512.5,79.9,575.3],[4630.0,12.0,585.0]],"half":[{"a":[[64.1,37.6],[136.6,36.4],[209.2,35.1],[281.7,33.8],[354.3,32.6],[426.8,31.3],[499.3,30.1],[571.8,28.9],[644.3,27.7],[716.8,26.5],[789.3,25.4],[861.7,24.3],[934.1,23.3],[1006.6,22.3],[1079.0,21.3],[1151.3,20.4],[1223.7,19.5],[1296.1,18.6],[1368.4,17.7],[1440.7,16.8],[1513.1,15.9],[1585.4,14.9],[1657.7,13.9],[1730.1,12.9],[1802.4,11.7],[1874.7,10.5],[1947.0,9.2],[2019.4,7.7],[2091.7,6.2],[2164.1,4.6],[2236.5,2.8],[2308.9,1.0],[2345.1,0.0]],"b":[[0.0,459.4],[78.5,460.7],[157.0,461.9],[235.5,463.2],[313.9,464.4],[392.4,465.7],[470.9,466.9],[549.4,468.0],[627.8,469.2],[706.3,470.3],[784.7,471.4],[863.1,472.5],[941.5,473.5],[1019.9,474.5],[1098.3,475.5],[1176.7,476.3],[1255.1,477.2],[1333.5,478.0],[1411.8,478.8],[1490.2,479.5],[1568.5,480.1],[1646.9,480.8],[1725.2,481.3],[1803.6,481.8],[1881.9,482.3],[1960.3,482.7],[2038.6,483.0],[2117.0,483.3],[2195.3,483.5],[2273.7,483.6],[2352.1,483.7],[2430.6,483.6],[2469.8,483.5]]},{"a":[[0.0,0.8],[72.5,1.9],[145.0,3.0],[217.7,3.9],[290.4,4.7],[363.2,5.3],[436.1,5.8],[509.1,6.1],[582.3,6.3],[655.6,6.4],[729.1,6.4],[802.8,6.3],[876.6,6.2],[950.7,6.0],[1024.9,5.7],[1099.4,5.4],[1174.1,5.1],[1249.0,4.8],[1324.3,4.4],[1399.8,4.0],[1475.7,3.7],[1551.9,3.3],[1628.5,3.0],[1705.5,2.6],[1782.8,2.3],[1860.4,1.9],[1938.1,1.5],[2016.1,1.0],[2094.1,0.4],[2133.1,0.0]],"b":[[103.1,489.3],[181.5,492.5],[260.0,495.6],[338.5,498.5],[417.2,501.3],[495.9,503.8],[574.8,506.2],[653.7,508.3],[732.9,510.1],[812.2,511.6],[891.7,512.7],[971.5,513.5],[1051.5,513.8],[1131.8,513.6],[1212.5,512.9],[1293.6,511.7],[1375.1,509.8],[1457.1,507.2],[1539.8,503.8],[1623.2,499.6],[1707.3,494.6],[1792.4,488.5],[1878.5,481.5],[1965.7,473.6],[2053.7,464.9],[2142.4,455.6],[2231.8,446.0],[2321.7,436.1],[2411.8,426.2],[2456.9,421.2]]}],"tabs":[[[0,null,459],[250,34,463],[500,30,467],[750,26,471],[1000,22,474],[1250,19,477],[1500,16,480],[1750,13,481],[2000,8,483],[2250,2,484],[2470,null,483]],[[0,1,null],[250,4,495],[500,6,504],[750,6,510],[1000,6,514],[1250,5,512],[1500,4,506],[1750,2,492],[2000,1,470],[2250,null,444],[2457,null,421]]],"corners":[[[64.0,38.0],[0.0,459.0],[2470.0,483.0],[2345.0,0.0]],[[0.0,1.0],[103.0,489.0],[2457.0,421.0],[2133.0,0.0]]],"bot":[[0.0,430.0],[72.4,435.2],[144.8,440.4],[217.1,445.5],[289.5,450.6],[361.9,455.5],[434.3,460.3],[506.6,465.0],[579.0,469.5],[651.4,473.7],[723.7,477.8],[796.1,481.5],[868.4,485.0],[940.8,488.2],[1013.1,491.0],[1085.5,493.6],[1157.8,495.8],[1230.1,497.6],[1302.5,499.2],[1374.8,500.4],[1447.1,501.2],[1519.5,501.7],[1591.8,501.9],[1664.1,501.7],[1736.5,501.1],[1808.8,500.2],[1881.1,498.9],[1953.5,497.2],[2025.8,495.1],[2098.1,492.4],[2170.5,489.2],[2242.8,485.3],[2315.2,480.8],[2387.5,475.5],[2459.8,469.5],[2532.2,462.7],[2604.5,455.0],[2676.9,446.4],[2749.2,436.9],[2821.6,426.4],[2894.0,415.1],[2966.3,402.8],[3038.7,389.7],[3111.1,375.7],[3183.6,360.8],[3256.0,345.0],[3328.5,328.3],[3400.9,310.8],[3473.5,292.3],[3546.0,272.9],[3618.6,252.5],[3691.2,231.1],[3763.9,208.7],[3836.6,185.2],[3909.4,160.7],[3982.2,135.3],[4055.1,109.1],[4128.0,82.4],[4201.0,55.2],[4273.9,27.7],[4346.9,0.0]],"bt":[[0,430],[250,448],[500,465],[750,479],[1000,491],[1250,498],[1500,502],[1750,501],[2000,496],[2100,492],[2250,485],[2500,466],[2750,437],[3000,397],[3250,346],[3500,285],[3750,213],[4000,129],[4250,37],[4347,0]],"JB":2100.0,"heel":[[0,152.3,0,152.3,0],[1,152.2,26,152.2,26],[2,152.1,51,152.1,51],[3,151.8,77,151.7,79],[4,151.4,103,150.5,134],[5,150.9,129,148.9,198],[6,150.3,155,147.1,263],[7,149.6,182,145.3,329],[8,148.7,209,143.3,394],[9,147.8,236,141.2,459],[10,146.7,264,139.0,525],[11,145.6,293,136.7,591],[12,144.3,322,134.4,657],[13,142.9,352,131.9,724],[14,141.4,383,129.2,792],[15,139.8,415,126.5,858],[16,138.0,447,123.4,921],[17,136.0,477,120.0,977],[18,133.7,505,116.3,1023],[19,131.1,529,112.5,1058],[20,128.1,550,108.4,1086],[21,124.8,569,104.2,1106],[22,121.3,585,99.9,1121],[23,117.4,600,95.3,1132],[24,113.3,613,90.6,1138],[25,108.9,624,85.7,1141],[26,104.3,633,80.7,1142],[27,99.5,639,75.5,1140],[28,94.7,641,70.1,1136],[29,89.7,641,64.6,1130],[30,84.7,638,59.0,1121]],"B1":{"x":3700.0,"cy":227.8,"cz":63.1,"sy":453.1,"sz":514.9},"B2":{"x":600.0,"w":590,"cy":470.7,"cz":14.7,"sy":641.5,"sz":423.0},"mid":{"cy":501.0,"cz":0.0,"sy":675.7,"sz":436.9},"box":[[1600,1900,602,599],[2850,3150,527,473]],"boxb":[1004,997,844,735],"cans":[[1000.0,1580.0,1,695],[1000.0,1580.0,-1,695],[2380.0,2960.0,1,682],[2380.0,2960.0,-1,682]],"wl":152,"trim":0.0030406490898068224,"dd":153.3133380511608,"fb":274,"m":504,"W":{"preglejka":67.4,"li\u0161ty":15.3,"epoxid_sklo":17.0,"raptor_lak":6.0,"drobnosti":4.0},"M":[["trup",110],["z",90],["s",90],["h",90],["motor a palivo",27],["kotva a lan\u00e1",22],["v\u00fdbava",35],["strie\u0161ka a kanistre",20],["plachty",20]],"hull":110,"flood":{"bez":25.0,"s":28.0},"seat":{"zadak":0.32,"stred":1.75,"hacik":3.0},"vol":[169,135,141],"res":[448,608],"LOA":4700,"deck":453};
+const $=i=>document.getElementById(i),R=Math.round,nf=(v,d=0)=>v.toFixed(d).replace('.',',');
+const tx=(x,y,s,c='')=>`<text x="${R(x)}" y="${R(y)}" class="${c}">${s}</text>`;
+const pg=(p,c='l',z=1)=>`<path class="${c}" d="M${p.map(q=>q.map(v=>v.toFixed(1)).join(' ')).join('L')}${z?'Z':''}"/>`;
+const ln=(a,b,c='l')=>pg([a,b],c,0);
+const dimH=(x1,x2,y,s)=>ln([x1,y],[x2,y],'d')+ln([x1,y-6],[x1,y+6],'d')+ln([x2,y-6],[x2,y+6],'d')+tx((x1+x2)/2,y-7,s,'dt m');
+const dimV=(x,y1,y2,s,side=1)=>ln([x,y1],[x,y2],'d')+ln([x-6,y1],[x+6,y1],'d')+ln([x-6,y2],[x+6,y2],'d')+tx(x+side*9,(y1+y2)/2+5,s,'dt'+(side<0?' e':''));
+const svg=(w,h,l,b)=>`<svg viewBox="0 0 ${w} ${h}" role="img" aria-label="${l}">${b}</svg>`;
+const at=(P,x,i)=>{for(let k=1;k<P.length;k++)if(x<=P[k][0]){const a=P[k-1],b=P[k],f=(x-a[0])/(b[0]-a[0]);return a[i]+(b[i]-a[i])*f}return P[P.length-1][i]};
+const cy=x=>at(G.C,x,1),cz=x=>at(G.C,x,2),sy=x=>at(G.S,x,1),sz=x=>at(G.S,x,2);
+const inw=(x,h)=>cy(x)+(sy(x)-cy(x))*(h-cz(x))/(sz(x)-cz(x));
+function person(X,Y,x,z,s){ // bočná silueta, prova vpravo
+  const q=(a,b)=>[X(x+a),Y(z+b)],w=v=>v*s;
+  return `<g style="stroke:var(--dim);fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.55"><path style="stroke-width:${w(170)}" d="M${q(0,90)}L${q(30,480)}"/><path style="stroke-width:${w(120)}" d="M${q(20,80)}L${q(400,110)}L${q(620,-180)}"/><circle style="fill:var(--dim);stroke:none" cx="${q(45,0)[0]}" cy="${q(0,760)[1]}" r="${w(110)}"/></g>`}
+function motor(X,Y){return pg([[-70,400],[-250,430],[-270,640],[-190,720],[-40,700],[-20,560],[-20,400]].map(p=>[X(p[0]),Y(p[1])]),'l f')+pg([[-190,430],[-215,-40],[-270,-110],[-190,-150],[-110,-60],[-110,430]].map(p=>[X(p[0]),Y(p[1])]),'l f')+ln([X(-285),Y(20)],[X(-285),Y(-130)])}
+function hullSide(X,Y){return pg([...G.C.map(p=>[X(p[0]),Y(p[2])]),...[...G.S].reverse().map(p=>[X(p[0]),Y(p[2])])],'l f')}
+const water=(X,Y,a,b)=>ln([X(a),Y(G.wl)],[X(b),Y(G.wl)],'w');
+addEventListener('load',()=>{const w=$('sails');w.scrollLeft=(w.scrollWidth-w.clientWidth)*.55});
+// plachta: predná hrana 3150, zadná 1290, spodok 1300, laty vejárovito
+const VV=[0,.19,.38,.57,.77,1],LT=VV.map(v=>[[3150,1300+3100*v],[1290,1300+3500*v]]);
+function sailPlan(){const s=.165,X=x=>230+x*s,Y=z=>845-z*s,P=p=>[X(p[0]),Y(p[1])];let o='';
+ o+=water(X,Y,-1100,5300)+hullSide(X,Y)+motor(X,Y)+[.32,1.75,3].map(x=>person(X,Y,x*1000,x<1?309:259,s)).join('');
+ o+=pg([...LT.map(l=>P(l[0])),...[...LT].reverse().map(l=>P(l[1]))],'l" style="fill:rgba(255,179,163,.5)');
+ for(const e of[0,1])for(let k=0;k<5;k++){const a=LT[k][e],b=LT[k+1][e];o+=`<path style="stroke:#8fd0ff;stroke-width:7;fill:none" d="M${P([a[0],a[1]+28])}L${P([b[0],b[1]-28])}"/>`}
+ LT.forEach((l,i)=>{const e=i==0||i==5;o+=`<path class="l" style="stroke-width:${e?7:3};stroke:${e?'var(--ply)':'#fff'}" d="M${P([l[0][0]+45,l[0][1]-(i?8:0)])}L${P([l[1][0]-45,l[1][1]])}"/>`});
+ o+=[[25,1775,10],[1425,3175,8.5],[2825,4575,7]].map(([a,b,w])=>`<path class="l" style="stroke-width:${w}" d="M${X(2800)} ${Y(a)}V${Y(b)}"/>`).join('');
+ o+=pg([[1810,520],[2150,520],[2130,-480],[1830,-480]].map(P),'l" style="fill:rgba(226,189,133,.55)');
+ o+=`<path class="d" d="M${P([1245,1300])}L${P([420,480])}M${P([1245,1965])}L${P([700,755])}"/>`+tx(X(880),Y(1420),'lano na plachtu','e');
+ o+=`<circle cx="${X(2220)}" cy="${Y(2960)}" r="7" style="fill:#fff"/>`+tx(X(2170),Y(2960)+6,'stred ťahu','e')+tx(X(2130),Y(4160),'6,1 m²','m');
+ const lab=(z,t,p)=>ln([X(3330),Y(z)],[X(p[0]),Y(p[1])],'d')+tx(X(3370),Y(z)+6,t);
+ o+=lab(4750,'horná tyč 1,95 m',[2960,4480])+lab(3950,'PVC bočnica s lanom',[3170,3800])+lab(3000,'4 ohybné laty',[3160,3070])+lab(1300,'dolná tyč 1,95 m',[3200,1300]);
+ o+=tx(X(2250),Y(-400),'bočná doska')+dimV(X(5250),Y(0),Y(4575),'4,55 m',-1)+dimV(X(2480),Y(445),Y(1290),'85 cm',-1);
+ return svg(1130,950,'Čln s vysokou úzkou plachtou na stožiari medzi stredným a predným miestom, v mierke',o)}
+
+// ---------- 3D
+{const cv=$('c3'),c=cv.getContext('2d');let mode='veslo',yaw=-2.25,pit=.42,W,H;
+const mix=(h,k)=>{const n=parseInt(h.slice(1),16);return `rgb(${[n>>16,n>>8&255,n&255].map(v=>R(Math.max(0,Math.min(255,v*k)))).join()})`};
+const L=[.35,-.55,.76];
+function scene(){const I=[],q=(p,f,o={})=>I.push({p,f,...o}),li=(p,w,f)=>I.push({p,w,f});const C=G.C,S=G.S,w=G.wl;
+ for(const s of[1,-1]){for(let i=0;i<C.length-1;i++){const a=C[i],b=C[i+1],t=S[i+1],u=S[i],cut=(l,h)=>{const f=Math.max(0,Math.min(1,(w-l[2])/(h[2]-l[2])));return l.map((v,k)=>v+(h[k]-v)*f)};const wa=cut(a,u),wb=cut(b,t),m=p=>[p[0],p[1]*s,p[2]];
+   q([wa,wb,t,u].map(m),'#f3f1ea',{in:'#d9ae72',n:s});if(a[2]<w)q([a,b,wb,wa].map(m),'WATER',{in:'#c79b5f',n:s});
+   I.push({p:[m(u),m(t)],w:46,f:'#a8713a',b:-110});}}
+ for(let i=0;i<C.length-1;i++){const a=C[i],b=C[i+1];q([[a[0],-a[1]*.95,a[2]],[b[0],-b[1]*.95,b[2]],[b[0],b[1]*.95,b[2]],[a[0],a[1]*.95,a[2]]],'#c4975a',{b:200,ns:1})}
+ const T1=S[0],tf=(w-C[0][2])/(S[0][2]-C[0][2]),T0=C[0].map((v,i)=>v+(S[0][i]-v)*tf);q([[T0[0],-T0[1],T0[2]],[T0[0],T0[1],T0[2]],[T1[0],T1[1],T1[2]],[T1[0],-T1[1],T1[2]]],'#c99c60',{b:-20});
+ const bx=(x0,x1,w0,w1,h,f)=>{const z=20;for(const[x,v]of[[x0,w0],[x1,w1]])q([[x,-v*.88,z],[x,v*.88,z],[x,v,h],[x,-v,h]],f);q([[x0,-w0,h],[x1,-w1,h],[x1,w1,h],[x0,w0,h]],f,{b:-60})};
+ bx(20,600,inw(20,309),inw(600,309),309,'#e2bd85');for(const b of G.box)bx(b[0],b[1],b[2],b[3],259,'#e2bd85');
+ const k=S.filter(p=>p[0]>=3700);const dk=[[3700,G.B1.sy,G.B1.sz],...k];q([[3700,-G.B1.cy,G.B1.cz],[3700,G.B1.cy,G.B1.cz],[3700,G.B1.sy,G.B1.sz],[3700,-G.B1.sy,G.B1.sz]],'#d9ae72');
+ for(let i=0;i<dk.length-1;i++){const a=dk[i],b=dk[i+1];q([[a[0],-a[1],a[2]],[b[0],-b[1],b[2]],[b[0],b[1],b[2]],[a[0],a[1],a[2]]],'#f3f1ea',{b:-40})}
+ for(const[x0,x1,s,y]of G.cans)for(const o of[0,295]){const a=x0+o,b=a+280,z0=w+50,z1=z0+245,A=s*y,B=s*(y+380),f='#3f8fd6';q([[a,A,z1],[b,A,z1],[b,B,z1],[a,B,z1]],f);q([[a,B,z0],[b,B,z0],[b,B,z1],[a,B,z1]],f);q([[a,A,z0],[a,B,z0],[a,B,z1],[a,A,z1]],f);q([[b,A,z0],[b,B,z0],[b,B,z1],[b,A,z1]],f)}
+ const M='#59616e';{const mb=(x0,x1,y,z0,z1,f)=>{q([[x0,-y,z0],[x0,y,z0],[x0,y,z1],[x0,-y,z1]],f);q([[x1,-y,z0],[x1,y,z0],[x1,y,z1],[x1,-y,z1]],f);for(const s of[1,-1])q([[x0,s*y,z0],[x1,s*y,z0],[x1,s*y,z1],[x0,s*y,z1]],f);q([[x0,-y,z1],[x1,-y,z1],[x1,y,z1],[x0,y,z1]],f)};mb(-270,-60,95,430,690,'#d8453a');mb(-215,-130,40,w,430,M)}
+ if(mode!='tabor'){const P=[[320,309,1],[1750,259,-1],[3000,259,1]];for(const[x,z,s]of P){li([[x,0,z+90],[x+30,0,z+470]],250,'#e8604c');for(const e of[1,-1])li([[x+20,e*100,z+90],[x+400,e*110,z+110],[x+610,e*110,60]],125,'#31415f');I.push({p:[[x+45,0,z+740]],r:112,f:'#e9b892',b:-40});
+   if(mode=='veslo'){const g=[x+260,s*520,z+440],t=[x+420,s*(sy(x+420)+130),w-60];li([[x+190,s*330,z+720],t],34,'#e8d3a8');li([[x+40,s*200,z+420],[x+190,s*330,z+700]],80,'#e9b892');li([[x+40,-s*190,z+420],[x+230,s*300,z+480],g],80,'#e9b892');}
+   else for(const e of[1,-1])li([[x+30,e*190,z+430],[x+230,e*200,z+170]],80,'#e9b892')}}
+ const pvc='#7cc4f5';if(mode=='plachty'){for(const[a,e,t]of[[30,1775,68],[1775,3175,56],[3175,4575,46]])li([[2800,0,a],[2800,0,e]],t,'#c9d2de');li([[2800,-sy(2800),455],[2800,sy(2800),455]],90,'#a8713a');
+  const an=-.6,n=8,pt=(u,v)=>{const zu=1300+(3100+400*u)*v,d=-350+1860*u,bel=190*Math.sin(Math.PI*Math.pow(u,.75))*(v>0&&v<1?1:.25);return[2800-d*Math.cos(an)-bel*Math.sin(an),55-d*Math.sin(an)+bel*Math.cos(an),zu]};
+  for(let k=0;k<5;k++)for(let i=0;i<n;i++)q([pt(i/n,VV[k]),pt((i+1)/n,VV[k]),pt((i+1)/n,VV[k+1]),pt(i/n,VV[k+1])],k%2?'#ff9a85':'#ffa894',{ns:.88+.17*Math.sin(i/n*3)});
+  VV.forEach((v,k)=>{for(let i=0;i<n;i++)I.push({p:[pt(i/n,v),pt((i+1)/n,v)],w:k==0||k==5?54:22,f:k==0||k==5?'#a8713a':'#fff',b:-25})});for(const u of[0,1])for(let k=0;k<5;k++)I.push({p:[pt(u,VV[k]+.012),pt(u,VV[k+1]-.012)],w:42,f:pvc,b:-30});for(const v of[0,.19,.38])li([pt(1,v),[330,-120,470]],10,'#fff');
+  q([[1810,715,520],[2150,715,520],[2140,715,w],[1820,715,w]],'#d9ae72')}
+ if(mode=='tabor'){const T='#dfe6ef',len=y=>3320-200*y/760,ar=(x,y)=>[x,y,1000+470*(1-(y/760)**2)],Ys=[...Array(11)].map((_,i)=>-760+152*i),at2=(v,y)=>ar(20+(len(y)-20)*v,y);
+  for(const x of[130,3180])for(const e of[1,-1])li([[x,e*(sy(x)-12),sz(x)],[x,0,1410]],32,T);I.push({p:[[60,0,1405],[3260,0,1405]],w:60,f:'#c9d2de',b:700});
+  for(let k=0;k<5;k++)for(let i=0;i<10;i++){const a=Ys[i],c=Ys[i+1];q([at2(VV[k],a),at2(VV[k+1],a),at2(VV[k+1],c),at2(VV[k],c)],k%2?'#ff9a85':'#ffa894',{b:-60})}
+  VV.forEach(v=>{for(let i=0;i<10;i++)I.push({p:[at2(v,Ys[i]),at2(v,Ys[i+1])],w:24,f:'#fff',b:-130})});
+  for(const e of[1,-1]){for(let k=0;k<5;k++){const a=at2(VV[k],e*760),z=at2(VV[k+1],e*760);I.push({p:[a,z],w:46,f:pvc,b:-150});q([a,z,[z[0],e*(sy(z[0])+8),sz(z[0])],[a[0],e*(sy(a[0])+8),sz(a[0])]],'rgba(215,232,255,.2)',{net:1})}for(const v of VV){const a=at2(v,e*760);li([a,[a[0],e*sy(a[0]),sz(a[0])]],8,'#fff')}}
+  li([[4560,0,560],[6400,120,w]],14,'#fff')}
+ return I}
+function draw(){const d=devicePixelRatio||1;W=cv.clientWidth;H=cv.clientHeight;cv.width=W*d;cv.height=H*d;c.setTransform(d,0,0,d,0,0);const wc='#0f3f86';c.fillStyle=wc;c.fillRect(0,0,W,H);
+ const ca=Math.cos(yaw),sa=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit),z0=mode=='plachty'?2250:mode=='tabor'?650:560,k=Math.min(W/(mode=='plachty'?6500:5000),H/(mode=='plachty'?6100:mode=='tabor'?3100:2750)),D=14000;
+ const pr=p=>{const x=p[0]-2150,y=p[1],z=p[2]-z0,a=x*ca-y*sa,b=x*sa+y*ca,de=b*cp-z*sp*1,v=z*cp+b*sp,f=D/(D+de);return[W/2+a*k*f,H/2-v*k*f,de,f]};
+ c.lineCap=c.lineJoin='round';c.strokeStyle='rgba(143,208,255,.28)';c.lineWidth=1.5;for(let i=0;i<46;i++){const x=-4200+(i*1777%12500),y=-6500+(i*2953%13000),l=260+(i*97%500);if(Math.abs(y)<1250&&x>-900&&x<4900)continue;const a=pr([x,y,G.wl]),b=pr([x+l,y,G.wl]);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()}
+ const I=scene();for(const o of I){o.q=o.p.map(pr);o.z=o.q.reduce((s,p)=>s+p[2],0)/o.q.length+(o.b||0)}I.sort((a,b)=>b.z-a.z);
+ for(const o of I){const q=o.q;c.beginPath();if(o.r){c.arc(q[0][0],q[0][1],o.r*k*q[0][3],0,7);c.fillStyle=o.f;c.fill();continue}
+  q.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));if(o.w){c.strokeStyle=o.f;c.lineWidth=Math.max(1,o.w*k*q[0][3]);c.stroke();continue}
+  c.closePath();const[a,b,e]=o.p,u=b.map((v,i)=>v-a[i]),v=e.map((t,i)=>t-a[i]);let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const m=Math.hypot(...n)||1;n=n.map(t=>t/m);let f=o.f;
+  if(o.n){if(n[1]*o.n<0)n=n.map(t=>-t);const vis=(n[0]*sa+n[1]*ca)*cp-n[2]*sp<0;if(!vis){f=o.in;n=n.map(t=>-t)}}
+  if(f=='WATER')f=wc;else if(!o.net){const sh=typeof o.ns=='number'&&o.ns!==1?o.ns:o.ns?.92:.66+.4*Math.abs(n[0]*L[0]+n[1]*L[1]+n[2]*L[2]);f=mix(f,sh)}
+  c.fillStyle=f;c.fill();c.strokeStyle=o.net?'rgba(255,255,255,.18)':f;c.lineWidth=.8;c.stroke()}}
+ let dr=null;cv.onpointerdown=e=>{dr=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(!dr)return;yaw-=(e.clientX-dr[0])*.008;if(e.pointerType=='mouse')pit=Math.max(.12,Math.min(1.45,pit+(e.clientY-dr[1])*.006));dr=[e.clientX,e.clientY];draw()};cv.onpointerup=cv.onpointercancel=()=>dr=null;
+ for(const b of document.querySelectorAll('[data-m]'))b.onclick=()=>{mode=b.dataset.m;for(const x of document.querySelectorAll('[data-m]'))x.setAttribute('aria-pressed',x==b);draw()};
+ $('up').onclick=()=>{pit=pit>1.2?.42:pit+.5;draw()};const ro=new ResizeObserver(draw);ro.observe(cv)}
+// ---------- výkresy
+{const s=.19,X=x=>130+x*s,Y=z=>300-z*s;let o=water(X,Y,-480,5250)+tx(X(5230),Y(G.wl)+20,'hladina, plný čln','e');
+ o+=hullSide(X,Y)+motor(X,Y)+[.32,1.75,3].map(x=>person(X,Y,x*1000,x<1?309:259,s)).join('');
+ o+=pg([[600,cz(600)],[600,309],[-60,309]].map(p=>[X(p[0]),Y(p[1])]),'h',0)+pg([[3700,cz(3700)],[3700,sz(3700)]].map(p=>[X(p[0]),Y(p[1])]),'h',0);
+ for(const b of G.box)o+=pg([[b[0],10],[b[0],259],[b[1],259],[b[1],10]].map(p=>[X(p[0]),Y(p[1])]),'h',0);
+ o+=dimH(X(-70),X(4630),Y(-330),'4 700')+dimH(X(0),X(600),Y(-190),'600')+dimH(X(600),X(3700),Y(-190),'kokpit 3 100')+dimH(X(3700),X(4630),Y(-190),'930')+dimV(X(4760),Y(sz(4630)),Y(0),'585')+dimV(X(1370),Y(439),Y(0),'439')+tx(X(-20),Y(1240),'zadák')+tx(X(1700),Y(1240),'stred')+tx(X(2960),Y(1240),'háčik')+tx(X(4180),Y(690),'predná komora','m');
+ $('side').innerHTML=svg(1080,385,'Bočný pohľad v mierke',o)}
+{const s=.19,X=x=>130+x*s,Y=y=>250-y*s;let o='';const mir=P=>[...P.map(p=>[X(p[0]),Y(p[1])]),...[...P].reverse().map(p=>[X(p[0]),Y(-p[1])])];
+ for(const[a,b,g,y]of G.cans)for(const e of[0,295])o+=pg([[a+e,y],[a+e+280,y],[a+e+280,y+380],[a+e,y+380]].map(p=>[X(p[0]),Y(p[1]*g)]),'l" style="fill:#3f8fd6');
+ o+=pg(mir(G.S),'l f')+pg(mir(G.C),'h')+pg([[0,inw(20,309)],[600,inw(600,309)],[600,-inw(600,309)],[0,-inw(20,309)]].map(p=>[X(p[0]),Y(p[1])]),'p');
+ for(const b of G.box)o+=pg([[b[0],b[2]],[b[1],b[3]],[b[1],-b[3]],[b[0],-b[2]]].map(p=>[X(p[0]),Y(p[1])]),'p');
+ o+=pg(mir([[3700,sy(3700)],...G.S.filter(p=>p[0]>3700)]),'p');for(const y of[-250,0,250])o+=ln([X(620),Y(y)],[X(1590),Y(y)],'h')+ln([X(1910),Y(y)],[X(2840),Y(y)],'h')+(Math.abs(y)<cy(3400)?ln([X(3160),Y(y)],[X(3690),Y(y*.8)],'h'):'');
+ const bl=(x,e)=>`<path d="M${X(x)} ${Y(e*720)}h95v${-e*46}h-95z" style="fill:rgba(255,179,163,.28);stroke:none"/>`+tx(X(x)+47,Y(e*835)+6,'záber','dt m');o+=bl(400,1)+bl(1830,-1)+bl(3080,1);
+ o+=`<circle cx="${X(2800)}" cy="${Y(0)}" r="7" style="fill:#fff;stroke:#222"/>`+tx(X(300),Y(-20),'zadák','pt m')+tx(X(1750),Y(-20),'stred','pt m')+tx(X(3000),Y(-20),'háčik','pt m')+tx(X(4060),Y(-20),'uzavretá','pt m')+tx(X(2380),Y(345),'výstuhy dna','m')+tx(X(2570),Y(-420),'stožiar','m')+ln([X(2790),Y(-40)],[X(2640),Y(-330)],'h')+ln([X(2790),Y(-655)],[X(2790),Y(655)],'l" style="stroke-width:9;stroke:#a8713a')+dimV(X(4800),Y(676),Y(-676),'1 350')+dimV(X(5160),Y(1075),Y(-1075),'2 150');
+ $('top').innerHTML=svg(1180,500,'Pohľad zhora v mierke',o)}
+// ---------- náklon
+{let mom=0,can=1;const fig=$('heel'),K=[[-501,0],[501,0],[676,437],[-676,437]];
+ function show(){const gi=can?4:2,di=can?3:1,T=G.heel,mx=Math.max(...T.map(r=>r[gi])),fl=can?28:25;let a=0,over=mom>mx;if(!over)for(let i=1;i<T.length;i++)if(T[i][gi]>=mom){const p=T[i-1],q=T[i];a=p[0]+(mom-p[gi])/((q[gi]-p[gi])||1);break}
+  if(over)a=30;const f=Math.min(29.999,a),i=Math.floor(f),d=T[i][di]+(T[i+1][di]-T[i][di])*(f-i),ph=a*Math.PI/180,S=.3,P=p=>[330+(p[0]*Math.cos(ph)+p[1]*Math.sin(ph))*S,322-(-p[0]*Math.sin(ph)+p[1]*Math.cos(ph))*S],yw=322-d*S;
+  let o=pg(K.map(P),'l f')+[-250,0,250].map(y=>pg([[y-22,9],[y+22,9],[y+22,29],[y-22,29]].map(P),'p')).join('')+pg([[-600,259],[600,259]].map(P),'l',0);if(can)for(const g of[1,-1])o+=pg([[695*g,202],[1075*g,202],[1075*g,447],[695*g,447]].map(P),'l" style="fill:#3f8fd6');
+  const men=mom<100?[0]:mom<600?[500]:[430,-20+430];const pe=y=>{const q=P([y,340]),r=P([y,700]),h=P([y,925]);return`<path style="stroke:var(--dim);stroke-width:62;stroke-linecap:round;opacity:.75" d="M${q}L${r}"/><circle cx="${h[0]}" cy="${h[1]}" r="31" style="fill:var(--dim);opacity:.85"/>`};o+=pe(men[0]);if(mom>600)o+=tx(P([640,900])[0],P([640,900])[1],'2×','m');
+  o+=`<path d="M0 ${yw}H660V400H0Z" style="fill:rgba(110,190,255,.3)"/>`+ln([0,yw],[660,yw],'w')+tx(12,yw+22,'hladina');fig.innerHTML=svg(660,400,'Priečny rez naklonený podľa záťaže',o);
+  $('hout').textContent=over?'Prevráti sa. Toto trup bez kanistrov neudrží.':a<.3?'Stojí rovno.':`Nakloní sa o ${nf(a)}° a zastaví. Voda sa cez bok preleje až pri ${fl}°.`}
+ for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{mom=+b.dataset.k;for(const x of document.querySelectorAll('[data-k]'))x.setAttribute('aria-pressed',x==b);show()};
+ $('kan').onclick=()=>{can=1-can;$('kan').setAttribute('aria-pressed',!!can);$('kan').textContent=can?'Kanistre nasadené':'Kanistre dole';show()};show()}
+// ---------- rezací plán
+{const s=.4,O=12,X=x=>O+x*s,Y=y=>O+y*s,sh=(l,b)=>svg(1024,524,l,`<rect x="${O}" y="${O}" width="1000" height="500" class="l f"/>`+b);
+ const half=(k,dy,fl)=>{const h=G.half[k],mh=Math.max(...h.a.map(p=>p[1]),...h.b.map(p=>p[1])),f=p=>[X(p[0]+12),Y(dy+(fl?p[1]:mh-p[1]))];return pg([...h.a.map(f),...[...h.b].reverse().map(f)],'p')};
+ const rc=(x,y,w,h,t,u)=>pg([[x,y],[x+w,y],[x+w,y+h],[x,y+h]].map(p=>[X(p[0]),Y(p[1])]),'p')+tx(X(x+w/2),Y(y+h/2)+(u?-5:9),t,'pt m')+(u?tx(X(x+w/2),Y(y+h/2)+24,u,'pt m'):'');
+ const A=sh('Tabuľa so zadnými polovicami bokov',half(0,20)+half(0,560)+tx(X(1200),Y(290),'ľavý bok, zadná polovica','pt m')+tx(X(1200),Y(830),'pravý bok, zadná polovica','pt m')+tx(X(1200),Y(1180),'zvyšok','m'));
+ const B=sh('Tabuľa s prednými polovicami bokov',half(1,20)+half(1,570)+tx(X(1200),Y(300),'ľavý bok, predná polovica','pt m')+tx(X(1200),Y(850),'pravý bok, predná polovica','pt m')+tx(X(1200),Y(1190),'zvyšok','m'));
+ const bp=(a,b)=>{const P=G.bot.filter(p=>p[0]>a&&p[0]<b),e=x=>[x,at(G.bot,x,1)],Q=[e(a),...P,e(b)];return pg([...Q.map(p=>[X(p[0]-a+10),Y(504-p[1])]),...[...Q].reverse().map(p=>[X(p[0]-a+10),Y(504+p[1])])],'p')};
+ const C=sh('Tabuľa so zadnou časťou dna',bp(0,2100)+tx(X(1050),Y(520),'dno, zadná časť 2 100','pt m')+rc(10,1010,1208,235,'čelo lavice 1 208 × 235')+rc(1235,1010,1204,235,'čelo lavice 1 204 × 235'));
+ const D=sh('Tabuľa s prednou časťou dna',bp(2100,4346.9)+tx(X(900),Y(520),'dno, predná časť 2 247','pt m')+rc(10,1010,1060,235,'čelo lavice 1 060 × 235')+rc(1085,1010,956,235,'čelo lavice 956 × 235'));
+ const w9=R(inw(600,309)*2),w0=R(inw(20,309)*2),dk=[[3700,sy(3700)],...G.S.filter(p=>p[0]>3700)];
+ const E=sh('Tabuľa s vekami a palubou',pg([[0,(w9-w0)/2],[w9,0].map((v,i)=>i?0:v)].length?[[10,10],[10+w9,10],[10+w9-(w9-w0)/2,620],[10+(w9-w0)/2,620]].map(p=>[X(p[0]),Y(p[1])]):[],'p')+tx(X(610),Y(320),`sedadlo zadáka ${w9} / ${w0} × 610`,'pt m')+rc(10,635,1210,310,'veko strednej lavice 1 210 × 310')+rc(10,955,1070,290,'veko prednej lavice 1 070 × 290')+pg([...dk.map(p=>[X(1250+470-p[1]),Y(960-(p[0]-3700))]),...[...dk].reverse().map(p=>[X(1250+470+p[1]),Y(960-(p[0]-3700))])],'p')+tx(X(1720),Y(720),'predná paluba','pt m')+rc(1240,985,1000,200,'spojka dna 1 000 × 200')+rc(2300,10,180,480,'spojka','boku')+rc(2300,505,180,480,'spojka','boku'));
+ const tz=(x,y,b,t,h,s1,s2)=>pg([[x+(t-b)/2,y+h],[x+(t+b)/2,y+h],[x+t,y],[x,y]].map(p=>[X(p[0]),Y(p[1])]),'p')+tx(X(x+t/2),Y(y+h/2)-6,s1,'pt m')+tx(X(x+t/2),Y(y+h/2)+22,s2,'pt m');
+ const F=sh('Tabuľa s priečkami, zrkadlom a bočnou doskou',tz(10,10,860,1200,391,'zrkadlo','hore 1 200, dole 860, výška 391')+tz(1230,10,941,1180,285,'zadná priečka','1 180 / 941 × 285')+tz(10,415,456,906,452,'predná priečka','906 / 456 × 452')+rc(930,415,620,391,'zdvojenie pod motor','620 × 391')+rc(1570,415,700,200,'výstuha trámu')+rc(1570,630,340,230,'pätka')+rc(10,885,1000,340,'bočná doska 1/2')+rc(1025,885,1000,340,'bočná doska 2/2'));
+ $('cuts').innerHTML=[[A,'Tabuľa 1, preglejka 6 mm'],[B,'Tabuľa 2, preglejka 6 mm'],[C,'Tabuľa 3, preglejka 9 mm'],[D,'Tabuľa 4, preglejka 9 mm'],[E,'Tabuľa 5, preglejka 9 mm'],[F,'Tabuľa 6, preglejka 12 mm']].map(([v,t])=>`<div><h3>${t}</h3><div class="wide">${v.replace('<svg','<svg style="min-width:540px"')}</div></div>`).join('');
+ const row=r=>'<tr>'+r.map(v=>`<td>${v==null?'–':v.toLocaleString('sk-SK')}</td>`).join('')+'</tr>';
+ G.tabs.forEach((t,i)=>$('t'+i).innerHTML=t.map(row).join(''));$('tb').innerHTML=G.bt.map(r=>row([r[0],r[1],2*r[1]])).join('');
+ $('cor').innerHTML=G.corners.map((k,i)=>`<li><b>${i?'Predná':'Zadná'} polovica, 4 rohy (vzdialenosť, výška):</b> ${k.map(p=>`${R(p[0])}, ${R(p[1])}`).join(' · ')}</li>`).join('')}
+// ---------- stavba rez, strieška, kotva
+{const s=.42,X=y=>330+y*s,Y=z=>275-z*s,P=p=>[X(p[0]),Y(p[1])];let o=pg([[-501,0],[501,0],[676,437],[-676,437]].map(P),'l f');for(const y of[-250,0,250])o+=pg([[y-22,9],[y+22,9],[y+22,29],[y-22,29]].map(P),'p');for(const y of[-250,250])o+=pg([[y-20,0],[y+20,0],[y+20,-40],[y-20,-40]].map(P),'p');
+ o+=pg([[-602,250],[602,250],[602,259],[-602,259]].map(P),'p');for(const g of[1,-1])o+=pg([[676*g,437],[(676+22)*g,437],[(661+22)*g,397],[661*g,397]].map(P),'p')+pg([[668*g,437],[646*g,437],[631*g,397],[653*g,397]].map(P),'p');
+ o+=`<rect x="${X(-485)}" y="${Y(240)}" width="${970*s}" height="${200*s}" style="fill:rgba(255,255,255,.16)"/>`+tx(X(0),Y(125),'pena XPS pod lavicou','m')+ln([0,Y(G.wl)],[X(-560),Y(G.wl)],'w')+ln([X(560),Y(G.wl)],[660,Y(G.wl)],'w')+dimH(X(-501),X(501),Y(-110),'dno 1 000')+dimH(X(-676),X(676),Y(490),'hore 1 350')+tx(X(300),Y(-85),'ližina 40 × 40')+tx(X(-640),Y(330),'')+tx(X(-150),Y(48),'výstuha 45 × 20')+tx(X(-5),Y(285),'lavica 9 mm','m');$('mid').innerHTML=svg(660,340,'Priečny rez stredom',o)}
+{const s=.2,X=x=>90+x*s,Y=z=>340-z*s,P=p=>[X(p[0]),Y(p[1])];let o=water(X,Y,-430,5150)+hullSide(X,Y)+motor(X,Y)+[.32,1.75,3].map(x=>person(X,Y,x*1000,x<1?309:259,s)).join('');
+ o+=pg([[20,1000],[3120,1000],[3120,sz(3120)],[1500,436],[20,425]].map(P),'l" style="stroke-width:1.2;fill:rgba(215,232,255,.13)')+pg([[20,1470],[3320,1470],[3120,1000],[20,1000]].map(P),'l" style="fill:rgba(255,179,163,.85)');
+ for(const v of VV){const x=20+3100*v;if(v&&v<1)o+=`<path class="l" style="stroke-width:3.5" d="M${P([20+3300*v,1470])}L${P([x,1000])}"/>`;o+=ln(P([x,1000]),P([x,sz(x)]),'h')}for(let k=0;k<5;k++)o+=`<path style="stroke:#8fd0ff;stroke-width:9" d="M${P([20+3100*VV[k]+18,1000])}H${X(20+3100*VV[k+1]-18)}"/>`;
+ for(const x of[130,3180])o+=`<path class="l" style="stroke-width:4" d="M${P([x,sz(x)])}L${P([x,1400])}"/>`;
+ o+=`<path class="l" style="stroke-width:10" d="M${P([60,1405])}H${X(3260)}"/>`+tx(X(1650),Y(1560),'stožiar vysunutý na 3,2 m ako hrebeň','m')+tx(X(1000),Y(1160),'laty ako oblúky','pt m')+tx(X(1040),Y(860),'napnutá PVC bočnica','m')+dimH(X(20),X(3320),Y(-190),'zakrytých 3 300')+dimV(X(3950),Y(sz(3950)),Y(1470),'95 cm')+tx(X(4110),Y(340),'uzavretá paluba','m');$('roof').innerHTML=svg(1130,400,'Plachta položená na dĺžku ako oblúková strecha, bočný pohľad',o)}
+{const s=.24,X=y=>250+y*s,Y=z=>385-z*s,P=p=>[X(p[0]),Y(p[1])];let o=`<path class="w" d="M20 ${Y(152)}H480"/>`+pg([[-501,0],[501,0],[676,437],[-676,437]].map(P),'l f');for(const g of[1,-1])o+=ln(P([640*g,437]),P([0,1400]),'l" style="stroke-width:4')+ln(P([760*g,1000]),P([680*g,437]),'h');
+ const a=[...Array(25)].map((_,i)=>{const y=-760+i*760/12;return P([y,1000+470*(1-(y/760)**2)])});o+=`<path d="M${a.join('L')}" style="fill:none;stroke:#ffb3a3;stroke-width:8"/><path d="M${a.join('L')}" style="fill:none;stroke:#fff;stroke-width:2.5"/><circle cx="${X(0)}" cy="${Y(1415)}" r="9" class="l" style="fill:#c9d2de"/>`;for(const g of[1,-1])o+=`<circle cx="${X(765*g)}" cy="${Y(990)}" r="8" style="fill:#17438a;stroke:#8fd0ff;stroke-width:4"/><circle cx="${X(765*g)}" cy="${Y(990)}" r="2.2" style="fill:#fff"/>`;
+ o+=pg([[-580,259],[580,259]].map(P),'l',0)+`<path style="stroke:var(--dim);stroke-width:52;stroke-linecap:round;opacity:.6" d="M${P([0,350])}L${P([0,720])}"/><circle cx="${X(0)}" cy="${Y(1000)}" r="26" style="fill:var(--dim);opacity:.7"/>`+tx(X(70),Y(1530),'stožiar')+tx(X(560),Y(1280),'ohnutá lata')+tx(X(820),Y(1010),'PVC')+tx(X(770),Y(700),'šnúra')+dimV(X(-970),Y(437),Y(1000),'56 cm');$('roofx').innerHTML=svg(500,410,'Rez člnom s oblúkovou strechou',o)}
+$('sails').innerHTML=sailPlan();
+// ---------- tabuľky
+{const n={z:'zadák',s:'stred',h:'háčik'},g=[['trup',G.hull],['traja ľudia po 90 kg',270],['motor a palivo',27],['kotva a laná',22],['výbava',35],['strecha a kanistre',20],['plachty',20]];$('mass').innerHTML=g.map(r=>`<tr><td>${r[0]}</td><td>${r[1]} kg</td></tr>`).join('')+`<tr><td><b>Spolu</b></td><td><b>${G.m} kg</b> z 1 000 kg</td></tr>`;
+const mat=[["Preglejka 6 mm, vodovzdorné lepidlo","2 tabule 2 500 × 1 250","boky"],["Preglejka 9 mm","3 tabule","dno, lavice, paluba, spojky"],["Preglejka 12 mm","1 tabuľa","zrkadlo, priečky, bočná doska"],["Smrekový hranol 45 × 95","1,3 m","priečny trám na stožiar, zároveň operadlo háčika"],["Smrekové laty 20 × 45, bez hrčí","asi 10 m","tri výstuhy dna zvnútra"],["Smrekové laty 40 × 40","2 × 3,6 m","ližiny zvonku"],["Smrekové laty 20 × 40","asi 20 m","okraj člna zvnútra aj zvonku"],["Tvrdé drevo 25 mm","620 × 200 mm","pod svorky motora"],["Epoxid s plnivom","asi 8 kg","spoje, pásky, hrany a otvory"],["Sklená páska 100 mm","asi 40 m","všetky rohy zvnútra aj zvonku"],["Sklotextil 200 g/m²","asi 5 m²","dno zvonku"],["Raptor 2K a epoxidový základ","1 sada 4 l","dno a boky po hladinu"],["Pena XPS","asi 0,15 m³","pod dve lavice"],["Skrutkovacie veká","2 ks, Ø 150 a viac","kontrola komôr"],["Kanistre 20 l","8 ks","štyri na každý bok"],["Pádla 150 až 160 cm","3 + 1 náhradné","hlavný pohon"],["Hliníkové rúrky Ø 25 × 2","asi 8 m","dve áčka pod strechu"],["Plachta s latami, PVC bočnicami a stožiarom","na stránke Plachty","strecha aj pohon"],["Moskytiéra","asi 12 m²","sieť dokola"],["Vedro betónu, roxor, 2 m reťaze","1 ks, ~15 kg","kotva"],["Laná","30 m kotevné, 2 × 10 m","kotva a breh"],["Záchranné vesty","3 ks","na sebe, nie pod lavicou"]];
+$('mat').innerHTML=mat.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('')}
+</script></body></html>
