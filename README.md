@@ -23,6 +23,7 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `mapa/vah-sala.json` | Brehy, mosty, cesty, budovy, stromy a hrádze v metroch |
 | `mapa/vah-sala-vyska.png` | 16-bitová výšková mapa, 5 m na bod |
 | `nastroje/zabal.js` | Zabalí `hra/vyprava/` do hry, netreba npm ani server |
+| `mapa/pumpy.html` | Mapa benzínok popri trase zo Šale po Čierne more, ku každému kilometru najbližšia. Údaje sú v `mapa/pumpy.json`, © OpenStreetMap contributors, ODbL 1.0, stav z 22. 12. 2026. Podklad mapy potrebuje internet |
 | `plan/extremy.md` | Čln v najhoršom počasí na každom úseku až po more a výbava, s ktorou to na rieke prežil |
 | `nastroje/extremy/` | Výpočet k tomu. Spúšťa sa z priečinka `hra/vyprava` Maťovej vetvy |
 | `plan/optimalizacia.md` | Čo na člne zmeniť a o koľko to pomôže |
