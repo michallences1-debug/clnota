@@ -24,6 +24,8 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `nastroje/zabal.js` | Zabalí `hra/vyprava/` do hry, netreba npm ani server |
 | `plan/optimalizacia.md` | Čo na člne zmeniť a o koľko to pomôže |
 | `nastroje/optimalizuj.js` | Prejde kombinácie úprav člna a vyberie najlepšie |
+| `CHYBY.md` | Zoznam chýb a kto ich rieši |
+| `nastroje/strazca.mjs` | Preskúša spoločný simulátor a vypíše, čo nesedí |
 | `nastroje/skuska.js` | Rýchla skúška pred zlúčením zmien |
 | `nastroje/export-model.js` | Znova vytvorí `model/` z plánu |
 | `nastroje/priprav-vah.js` | Znova vytvorí `mapa/` a `hra/data.js` z OpenStreetMap |

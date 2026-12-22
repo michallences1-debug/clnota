@@ -38,6 +38,18 @@ const plav = (B, vstup, t, dt = 1 / 60, S = {}) => { S = { x: 0, z: 0, a: 0, u: 
   over(F.cln(G, { voda: 120 }).moment(.2) < F.cln(G, {}).moment(.2), 'voda v člne zhoršuje stabilitu');
 }
 
+// stáčanie: čln treba kormidlovať ako na vode
+{
+  const B = F.cln(G, {}), P = F.cln(G, { plachta: 2 }), R = F.cln(G, { plachta: 1 }), st = (b, v, t, S, dt) => plav(b, { stacanie: true, ...v }, t, dt, S), st2 = r => r.a / F.RAD, pad = (F0, bok) => [{ F: F0, bok }];
+  const l = st(B, { pohon: { padla: 1, padluju: 1 }, padlaSily: pad(27, -1) }, 20), p = st(B, { pohon: { padla: 1, padluju: 1 }, padlaSily: pad(27, 1) }, 20); over(st2(l) < -5 && Math.abs(l.a + p.a) < 1e-9, `jeden pádlujúci vľavo stočí čln vpravo o ${(-st2(l)).toFixed(0)}° za 20 s`);
+  const dva = st(B, { pohon: { padla: 1, padluju: 2 }, padlaSily: [...pad(27, -1), ...pad(27, 1)] }, 60); over(Math.abs(dva.a) < 1e-9, 'dvaja oproti sebe idú rovno');
+  for (const [n, v] of [['na pádlach', { tah: 1 }], ['na motore', { pohon: { motor: 1 } }]]) { const k = st(B, { otoc: 1, ...v }, 40), pol = Math.hypot(k.u, k.s) / k.w; over(pol > 5 && pol < 20, `plné kormidlo ${n}: ${(k.w / F.RAD).toFixed(0)}°/s, kruh s polomerom ${pol.toFixed(0)} m`); }
+  const b = st(B, { tah: 1, vietorZ: 11 }, 15), bz = st(B, { tah: 1, vietorZ: -11 }, 15); over(b.a > .03 && Math.abs(b.a + bz.a) < 1e-9, `bočný vietor 40 km/h stáča plávajúci čln proti vetru, ${st2(b).toFixed(0)}° za 15 s`);
+  const a = st(P, { vietorZ: 5, vietorX: 1, otoc: -.2 }, 15), c = st(P, { vietorZ: 5, vietorX: 1, otoc: -.2 }, 15, {}, 1 / 240); over(Math.abs(a.a - c.a) < .02, 'stáčanie nezávisí od počtu snímok');
+  const drz = (q, kmh) => { const S = { x: 0, z: 0, a: 0, u: 0, s: 0, w: 0, r: 0, rw: 0 }; let mx = 0; for (let i = 0; i < 60 * 60; i++) { const o = Math.max(-1, Math.min(1, -S.a * 3 - S.w * 4)); F.krokClna(q, S, { stacanie: true, vietorZ: kmh / 3.6, otoc: o }, 1 / 60); if (i > 1800) mx = Math.max(mx, Math.abs(o)); } return { mx, a: Math.abs(S.a) / F.RAD, u: S.u * 3.6 }; };
+  const d15 = drz(P, 15), d22 = drz(R, 22); over(d15.mx < .9 && d22.mx < .9, `kormidlo na udržanie kurzu: celá plachta 15 km/h ${(d15.mx * 100).toFixed(0)} %, zmenšená 22 km/h ${(d22.mx * 100).toFixed(0)} %`);
+}
+
 const okno = {}; new Function('window', read('hra/data.js'))(okno); const D = okno.VAH, M = D.mriezka;
 const b = zlib.inflateSync(Buffer.from(D.vysky, 'base64')), h = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
 over(h.length === M.sirka * M.vyska, 'výšky sedia s mriežkou');
