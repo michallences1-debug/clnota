@@ -21,12 +21,13 @@ function drizzle(){
  g.setAttribute('trail',new T.BufferAttribute(trail,1));
  const uniforms={shift:{value:new T.Vector3()},velocity:{value:new T.Vector3()},
    intensity:{value:0},tint:{value:new T.Color()},lamp:{value:new T.Vector3()},
-   axis:{value:new T.Vector3()},beam:{value:0}};
+   axis:{value:new T.Vector3()},beam:{value:0},lampCos:{value:new T.Vector2()}};
  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms,
    vertexShader:`
     attribute float trail;
     uniform vec3 shift,velocity,axis,lamp;
     uniform float intensity,beam;
+    uniform vec2 lampCos;
     varying float alpha,lit;
     void main(){
       vec3 size=vec3(28.,20.,28.);
@@ -35,7 +36,7 @@ function drizzle(){
       float d=length(p);
       alpha=intensity*(1.-smoothstep(8.,13.9,d))*smoothstep(.85,2.,d);
       vec3 v=p-lamp;
-      lit=beam*smoothstep(.951,.977,dot(axis,normalize(v)))/(1.+dot(v,v)*.017);
+      lit=beam*smoothstep(lampCos.x,lampCos.y,dot(axis,normalize(v)))/(1.+dot(v,v)*.017);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
     }`,
    fragmentShader:`
@@ -57,19 +58,21 @@ function searchlight(){
  const shape=new T.ConeGeometry(beamLength*tan(.1*PI),beamLength,28,1,false);
  shape.translate(0,-beamLength*.5,0).rotateX(PI*.5);
  const uniforms={eye:{value:new T.Vector3()},up:{value:new T.Vector3()},
-    clearance:{value:0},strength:{value:0}};
+    clearance:{value:0},strength:{value:0},spread:{value:1},lampCos:{value:new T.Vector2()}};
  const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms,
    blending:T.AdditiveBlending,
    vertexShader:`
     varying vec3 localPos;
+    uniform float spread;
     void main(){
-      localPos=position;
+      localPos=position*vec3(spread,spread,1.);
       gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
     }`,
    fragmentShader:`
     varying vec3 localPos;
     uniform vec3 eye,up;
     uniform float clearance,strength;
+    uniform vec2 lampCos;
     void main(){
       vec3 d=normalize(localPos-eye);
       float farEnd=d.z<-.001?(-65.-localPos.z)/d.z:65.;
@@ -85,7 +88,7 @@ function searchlight(){
         float end=s*s*range;
         vec3 p=localPos+.5*(start+end)*d;
         float d2=max(dot(p,p),.01);
-        float mask=smoothstep(.9510565,.977267,-p.z*inversesqrt(d2));
+        float mask=smoothstep(lampCos.x,lampCos.y,-p.z*inversesqrt(d2));
         float dry=smoothstep(.0,.11,clearance+dot(up,p));
         volume+=mask*dry*(end-start)/(.9+d2);
         start=end;
@@ -125,6 +128,7 @@ export class WeatherEffects{
      u.shift.value.set(offset.x-eye.x%28,offset.y-eye.y%20,offset.z-eye.z%28);
      u.intensity.value=(.127+.18*w.rain)*(1.-.41*w.darkness);
      u.tint.value.set(0xd7e7f2).multiplyScalar(.094+.79*w.day);
+     u.lampCos.value.set(w.optics.outer,w.optics.inner);
      u.beam.value=w.beam;u.axis.value.copy(w.axis);u.lamp.value.copy(w.origin).sub(eye);
    }
    const visible=w.beam>.001&&eye.distanceToSquared(w.origin)<200*200;
@@ -132,12 +136,14 @@ export class WeatherEffects{
    if(this.cone)this.cone.visible=visible;
    if(visible){
      const cone=this.cone,u=cone.material.uniforms;
+     u.lampCos.value.set(w.optics.outer,w.optics.inner);u.spread.value=w.optics.spread;
+     cone.scale.set(w.optics.spread,w.optics.spread,1);
      cone.position.copy(w.origin);cone.quaternion.setFromUnitVectors(front,w.axis);
      const inv=this.inverse.copy(cone.quaternion).invert();
      u.eye.value.copy(eye).sub(w.origin).applyQuaternion(inv);
      u.up.value.set(0,1,0).applyQuaternion(inv);
      u.clearance.value=w.origin.y-water.h;
-     u.strength.value=w.beam*(.017+.115*w.darkness+.63*w.fog+.28*w.rain)*
+     u.strength.value=Math.sqrt(w.beam)*(.005+.032*w.darkness+.63*w.fog+.28*w.rain)*
        min(1,max(0,1.3-eye.distanceTo(w.origin)/150));
    }
  }

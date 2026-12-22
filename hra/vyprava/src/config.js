@@ -9,6 +9,10 @@ export const groups=[
   ['massB','Hmotnosť','kg',90,35,170,1],['forceB','Špička záberu','N',85,0,300,1],
   ['rateB','Tempo','záb./min',55,15,110,1],['trimB','Posun doprava','m',0,-.3,.3,.01],
  ]],
+ ['Stred · tretie miesto',[
+  ['massC','Hmotnosť','kg',90,35,170,1],['forceC','Špička záberu','N',85,0,300,1],
+  ['rateC','Tempo','záb./min',55,15,110,1],['trimC','Posun doprava','m',0,-.3,.3,.01],
+ ]],
  ['Zaťaženie a stabilita',[
   ['people','Osoby na palube','',2,1,3,1],
   ['cargo','Ostatný náklad','kg',89,0,400,1],['cargoHeight','Výška ťažiska nákladu','m',.32,.08,1.3,.01],
@@ -59,6 +63,8 @@ export const groups=[
   ['white','Biele svetlo','',false],
   ['batteryAh','Kapacita pri 12,8 V','Ah',20,5,80,1],
   ['lampW','Príkon lišty','W',108,35,220,1],
+  ['lampAngle','Šírka kužeľa','°',36,16,90,1],
+  ['lampTilt','Priklonenie nadol','°',0,-8,15,.5],
  ]],
  ['Čas skúšky',[
   ['speed','Rýchlosť času','×',1,[1,2,5,10]],
@@ -96,7 +102,7 @@ export function equipment(p){
  return {mass,moment,battery,offset:-battery*.355};
 }
 export function loadout(p){
- const crew=p.massA+(p.people>1?p.massB:0)+(p.people===3?90:0);
+ const crew=p.massA+(p.people>1?p.massB:0)+(p.people===3?p.massC:0);
  const motor=p.motor?p.motorMass:0,tanks=p.tanks?p.tankMass:0,roof=p.canopy?p.canopyMass:0;
  const hull=dryHull(p),kit=equipment(p),mass=hull+crew+p.cargo+motor+tanks+roof+kit.mass;
  const moment=hull*p.hullHeight+crew*p.passengerHeight+p.cargo*p.cargoHeight+motor*.49+tanks*.325+roof*(1.16+p.heightExtra)+kit.moment;
@@ -113,7 +119,7 @@ export function models(v,p){
  const restore=phi=>b.moment(phi)*scale+mass*F.g*(referenceKG-kg)*Math.sin(phi);
  const curve=b.krivka.map((pt,i)=>({...pt,M:restore(i*Math.PI/180)}));
  const common={...b,m:mass,KG:kg,moment:restore,krivka:curve,odpor:u=>p.drag*b.odpor(u)*scale*(1+p.widthExtra/1.3)};
- const stroke=p.forceA+(p.people>1?p.forceB:0)+(p.people===3?85:0);
+ const stroke=p.forceA+(p.people>1?p.forceB:0)+(p.people===3?p.forceC:0);
  return Object.fromEntries(Object.entries({paddle:0,motor:0,reef:1,sail:2}).map(([mode,plachta])=>
    [mode,{...common,plachta,motor:mode==='motor',tah:mode==='motor'?p.motorThrust:stroke}]));
 }

@@ -8,11 +8,11 @@ import {configuration,params,valid,validDesign} from '../src/config.js';
 import '../../fyzika.js';
 
 const {abs,min,max}=Math;
-const names=['Zadák','Predák'];
+const names=['Zadák','Predák','Stred'];
 const stream=['x','z','y','yaw','roll','pitch','throttle','speed','steer','boom','power','lean','stroke',
  'motorOn','paddleOn','strokePhase','bailing','splash','litres','waterLevel','freeboard','margin','draft','limit','current','depth','wind','windBearing',
  'convergence','reactions','wave','period','wavePhase','station','river','street','estimated','km','arrived','lock','ship','crewInput','hydro',
- 'lights','beam','whiteLight','battery','drawW','lux','structure','damage','turn'];
+ 'lights','beam','whiteLight','battery','drawW','lumens','lux','structure','damage','turn'];
 let data;
 export async function makeRoom(saved){
  if(!data){
@@ -59,7 +59,22 @@ class Room {
  }
  pause(){
    this.sim.running=false;this.debt=0;
-   this.release(0);this.release(1);
+   this.actions.forEach((_,i)=>this.release(i));
+ }
+ setMiddle(open){
+   const count=open?3:2;
+   if(this.presenceFlags.length===count)return;
+   this.applySettings();
+   if(open){
+     this.presenceFlags.push(false);this.actions.push(idle());
+     this.ages.push(0);this.bailers.push(0);this.cooldown.push(0);
+   }else{
+     this.presenceFlags.pop();this.actions.pop();this.ages.pop();this.bailers.pop();this.cooldown.pop();
+   }
+   const s=this.town;
+   this.sim.configure({...s.config,people:count});
+   this.revision++;
+   this.say(-1,open?'Stred otvorený · tretia osoba na palube':'Stred zatvorený · na palube sú dvaja','info');
  }
  applySettings(){
    if(!this.pending.size)return;
@@ -76,7 +91,7 @@ class Room {
    this.sim.configure(config);this.revision++;
  }
  handle(i,m){
-   if((i!==0&&i!==1)||!this.presenceFlags[i]||!m||typeof m!=='object')return;
+   if(!Number.isInteger(i)||i<0||i>=this.presenceFlags.length||!this.presenceFlags[i]||!m||typeof m!=='object')return;
    const s=this.town,n=this.sim;
    if(m.type==='input'){
      const a=idle();
@@ -105,6 +120,8 @@ class Room {
    if(name==='bail'){
     if(!this.bailers[i]&&s.litres>.01){
       this.bailers[i]=.86;s.litres=max(0,s.litres-s.config.bailSize);s.bailing=.86;
+      if(s.crewInput?.[i])s.crewInput[i].bailing=.86;
+      if(!n.running)n.readout();
       this.say(i,'vylieva vodu','bail');
     }else if(s.litres<=.01)return warn('V člne nie je voda.');
     return;
@@ -118,7 +135,7 @@ class Room {
      // Drop uncommitted sliders as well. This command never rewinds the trip.
      if(this.resetAfter>this.time)return warn('Nastavenia sa práve obnovili.');
      this.resetAfter=this.time+.45;this.pending.clear();
-     n.configure(configuration(null,true));this.revision++;
+     n.configure({...configuration(null,true),people:this.presenceFlags.length});this.revision++;
      this.say(i,'obnovené pôvodné nastavenia','set','defaults');return;
    }
    if(name==='design'){
@@ -145,16 +162,16 @@ class Room {
      const x=name==='reset'?105:m.x,z=name==='reset'?-1225:m.z;
      if(![x,z].every(v=>Number.isFinite(v)&&abs(v)<2000000))return;
      if(!s.jump(x,z,'boat'))return warn('Zvoľ voľnú vodnú plochu na mape.');
-     this.pause();n.clearTrial();n.windAndWaves(0);n.readout();this.epoch++;this.bailers=[0,0];
+     this.pause();n.clearTrial();n.windAndWaves(0);n.readout();this.epoch++;this.bailers.fill(0);
      this.say(i,name==='reset'?'nová skúška v Šali':'presun člna na mape','move');
    }else if(name==='horn')this.say(i,'zvukový signál','horn');
-   else if(name==='lights'){this.say(i,n.toggleLights(),'set','lights')}
+   else if(name==='lights'){const text=n.toggleLights();n.readout();this.revision++;this.say(i,text,'set','lights')}
  }
  advance(dt){
    if(!Number.isFinite(dt)||dt<=0)return;
    this.time+=dt;
    // Expire inputs independently if either client stops refreshing its state.
-   for(let i=0;i<2;i++){
+   for(let i=0;i<this.actions.length;i++){
     this.ages[i]+=dt;
     if(this.ages[i]>.7){this.release(i);if(i===0&&engine(this.town))this.town.throttle=0}
    }
@@ -166,7 +183,7 @@ class Room {
    this.debt+=min(.2,dt)*this.town.config.speed;
    const step=1/60;
    while(this.debt+1e-10>=step&&n.running){
-     for(let i=0;i<2;i++){
+     for(let i=0;i<this.actions.length;i++){
        this.bailers[i]=max(0,this.bailers[i]-step);this.actions[i].bailing=this.bailers[i];
      }
      n.step({...this.actions[0],crew:this.actions},step,this.emit);
@@ -204,10 +221,14 @@ class Room {
    // Only committed measurements for this exact simulation go into the
    // restored graphs. Never replay previous control events or held keys.
    const rows=last.record;
-   if(Array.isArray(rows)&&rows.length&&rows.at(-1)?.length===n.record.last?.length){
+   // The v1 log had 69 channels. New ground and crew fields were appended,
+   // so preserve old samples as gaps for exactly those missing readings.
+   const width=n.record.last?.length;
+   if(Array.isArray(rows)&&rows.length&&[70,width].includes(rows.at(-1)?.length)){
      n.record.reset();
      for(const row of rows.slice(-300)){
-       if(Array.isArray(row)&&row[0]<=n.elapsed&&row[0]>=0&&row.every(v=>v==null||Number.isFinite(v)))n.record.push(row);
+       if(!Array.isArray(row)||![70,width].includes(row.length)||row[0]>n.elapsed||row[0]<0)continue;
+       if(row.every(v=>v==null||Number.isFinite(v)))n.record.push(row.length===width?row:[...row,...Array(width-row.length).fill(null)]);
      }
      if(!n.record.last)n.record.sample(s,n.elapsed,true);
    }

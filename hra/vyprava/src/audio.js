@@ -25,7 +25,7 @@ function source(frame, x, z, y = 0) {
 }
 
 function oarState() {
-  return {depth:0, wet:false, next:0, mix:0, load:0, pan:0, volume:0, remaining:0, stage:0};
+  return {phase:0, depth:0, wet:false, next:0, mix:0, load:0, pan:0, volume:0, remaining:0, stage:0};
 }
 const hz = note => 440 * 2 ** ((note - 69) / 12);
 const rng = seed => () => {
@@ -223,7 +223,6 @@ export class Sound {
     this.opts = {volume: 0.82, music: 0, muted: true};
     this.frame = {scene: 'menu'};
     this.hidden = false;
-    this.paddle = 0;
     this.blades = [oarState(), oarState(), oarState()];
     this._hide = () => this._visibility(true);
     this._show = () => this._visibility(!!globalThis.document?.hidden);
@@ -312,7 +311,7 @@ export class Sound {
     this.nextBar = 0; this.bar = 0; this.lastScene = '';
     this.gateStep = 0; this.lastGate = -10; this.lastHit = -10;
     this.nextMix = 0; this.lastDrive = '';
-    this.paddle = 0; this.blades = [oarState(), oarState(), oarState()];
+    this.blades = [oarState(), oarState(), oarState()];
 
     // The soft ceiling remains strictly below full scale even during a
     // collision, a thunderclap and a horn at once.
@@ -700,25 +699,27 @@ export class Sound {
   _rowing(t, frame, audible) {
     const {paddleOn, motorOn, crew, people, effort, boat, dt, state} = frame;
     const cfg = state?.config;
-    // A legacy replay without mesh or input data still has a stroke clock.
-    this.paddle = paddleOn && effort > 0.014 ? (this.paddle + dt * (0.62 + effort * 0.49)) % 1 : 0;
     for (let i = 0; i < 3; i++) {
       const oar = this.blades[i], rower = crew?.[i], mesh = seats[i];
-      const strength = clamp(rower?.stroke ?? effort);
-      const active = paddleOn && i < people && !(motorOn && i === 0) &&
-        strength > 0.014 && !rower?.bailing && (!crew || !!rower);
-      const phase = value(rower?.phase, this.paddle);
+      const strength = clamp(crew ? rower?.stroke : effort);
+      const seated = i < people && (!crew || !!rower);
+      const active = seated && paddleOn && !(motorOn && i === 0) &&
+        strength > 0.014 && !rower?.bailing;
+      // Only extrapolate the cadence if a replay lacks the measured phase.
+      const rate = i === 0 ? cfg?.rateA : i === 1 ? cfg?.rateB : cfg?.rateC;
+      const cadence = Number.isFinite(rate) ? clamp(rate, 0, 110) / 60 : 0.62 + strength * 0.49;
+      oar.phase = active ? value(rower?.phase, (oar.phase + dt * cadence) % 1) : 0;
       // The tip plane in crew.js includes the actual reach, heel, pitch,
       // draft and the wave under this side. Never sound a stroke in air.
       const depth = active ? clamp(value(boat?.paddleDepths?.[mesh],
-        0.24 * Math.sin(TAU * phase)), 0, 0.75) : 0;
+        0.24 * Math.sin(TAU * oar.phase)), 0, 0.75) : 0;
       const wet = depth > (oar.wet ? 0.003 : 0.012);
-      if (audible && (wet || oar.wet)) {
+      if (audible && seated && (wet || oar.wet)) {
         const tip = boat?.paddleTips?.[mesh];
         const port = i === 0 || (i === 1 && people === 3);
         const {side, level} = source(frame, tip?.x ?? (port ? -1 : 1), tip?.z ?? stations[i], tip?.y);
-        const nominal = value(i === 0 ? cfg?.forceA : i === 1 ? cfg?.forceB : null, 85);
-        const pull = Math.abs(value(rower?.pull, nominal * strength * Math.max(0, Math.sin(TAU * phase))));
+        const nominal = value(i === 0 ? cfg?.forceA : i === 1 ? cfg?.forceB : cfg?.forceC, 85);
+        const pull = Math.abs(value(rower?.pull, nominal * strength * Math.max(0, Math.sin(TAU * oar.phase))));
         const force = Math.sqrt(clamp(pull / 85, 0, 2.8));
         const speed = clamp((depth - oar.depth) / Math.max(dt, 0.012) / 1.32);
         const id = 'blade' + i;
@@ -747,6 +748,7 @@ export class Sound {
       } else if (this.loops['blade' + i]?.val && !wet) {
         this._layer(t, 'blade' + i, 0, null, 0.025);
       }
+      if (!seated) oar.load = oar.next = oar.mix = 0;
       oar.depth = depth;
       oar.wet = wet;
     }
@@ -757,11 +759,15 @@ export class Sound {
     if (!state) return;
     const size = value(state.config?.bailSize, 4);
     // The animation lasts 0.86 simulation seconds. Follow its progress
-    // directly so accelerated time and two separate buckets stay in sync.
+    // directly so accelerated time and independent buckets stay in sync.
     for (let i = 0; i < 3; i++) {
       const pail = this.blades[i];
-      const fallback = i === people - 1 ? state.bailing : 0;
-      const remaining = i < people ? clamp(crew?.[i]?.bailing ?? fallback, 0, 0.86) : 0;
+      if (i >= people || crew && !crew[i]) {
+        pail.remaining = 0;
+        continue;
+      }
+      const fallback = !crew && i === people - 1 ? state.bailing : 0;
+      const remaining = clamp(crew?.[i]?.bailing ?? fallback, 0, 0.86);
       const previous = pail.remaining;
       pail.remaining = remaining;
       if (!remaining && !previous) continue;
@@ -777,22 +783,25 @@ export class Sound {
       }
       const sign = i === 0 ? -1 : 1;
       const z = stations[i] - (i === 0 ? 0.19 : 0.384);
+      const cfg = state.config;
+      const trim = sign * value(i === 0 ? cfg?.trimA : i === 1 ? cfg?.trimB : cfg?.trimC);
+      const rim = 0.752 + Math.min(0, trim) * 0.54;
       if (start) {
-        const p = source(frame, sign * 0.37, z, 0.13);
+        const p = source(frame, sign * (0.355 + trim * 0.48), z, 0.15);
         this._wood(this.ambience, t, 0.065 * p.level, p.side, 157);
         this._bubbles(this.ambience, t, 0.246, 0.63, 0.21 * pail.volume * p.level, p.side);
         this._hiss(this.ambience, t, 0.244, 238, 1410, 0.27 * pail.volume * p.level, p.side, 0.78, 0.053);
       }
       // The bucket tips at f=0.423. The first droplets strike the river
-      // at f≈0.7 (crew.js), on opposite sides for the two network seats.
+      // at f≈0.7 (crew.js). The stern pours to port, the others to starboard.
       if (pail.stage < 1 && remaining <= 0.493) {
         pail.stage = 1;
-        const p = source(frame, sign * 0.84, z, 0.56);
+        const p = source(frame, sign * (rim + 0.08), z + 0.097, 0.56);
         this._hiss(this.ambience, t, 0.309, 1440, 492, 0.33 * pail.volume * p.level, p.side, 0.79, 0.054);
       }
       if (pail.stage < 2 && remaining <= 0.274) {
         pail.stage = 2;
-        const p = source(frame, sign * 1.29, z);
+        const p = source(frame, sign * (rim + 0.54), z + 0.097);
         this._splash(t, 0.48 * pail.volume * p.level, p.side, this.ambience);
       }
     }
@@ -986,13 +995,12 @@ export class Sound {
     s.motorOn = motorOn ?? drive === 'motor';
     s.paddleOn = paddleOn ?? drive === 'paddle';
     s.throttle = throttle == null ? clamp(s.speed / 24 + s.effort * 0.36) : clamp(Math.abs(throttle));
-    s.crew = Array.isArray(crew) && crew.length ? crew : null;
-    s.people = people == null ? 3 : clamp(people, 0, 3);
+    s.crew = Array.isArray(crew) ? crew : null;
+    s.people = Math.floor(clamp(people ?? state?.config?.people ?? s.crew?.length ?? 3, 0, 3));
     if (!this.ctx || this.hidden || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     if (scene !== this.lastScene) {
       if (scene !== 'river' && scene !== 'pause') {
-        this.paddle = 0;
         this.blades = [oarState(), oarState(), oarState()];
       }
       if (scene === 'win' || scene === 'menu' && this.lastScene !== 'pause') {

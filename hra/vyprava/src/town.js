@@ -5,7 +5,7 @@ import waterfront from '../assets/dunaj/nabrezie.json' with { type: 'json' };
 import { bridgeHeight } from './sala-bridges.js';
 import { railGrade, railSpeed, railBlocked } from './rail-grade.js';
 import { channel } from './channel.js';
-import { paddleStroke } from './paddle.js';
+import { paddleStroke, paddleSide, crewMoment } from './paddle.js';
 import { freshTurn, bladeLoad } from './yaw.js';
 import { clamp, damp } from './route.js';
 
@@ -249,17 +249,18 @@ function shipState(x,z,yaw) {
   return {x,z,a:PI/2-yaw,u:0,s:0,w:0,r:0,rw:0};
 }
 function paddler(){
-  return {stroke:0,phase:0,lean:0,steer:0,reverse:false,bailing:0,pull:0};
+  return {stroke:0,phase:0,lean:0,steer:0,reverse:false,bailing:0,pull:0,drive:0};
 }
 
 // FYZ multiplies crew displacement by a reference mass of 90 kg per seat.
 // Preserve each person's actual transverse moment, including a fixed trim.
-function crewOffset(config,a,b){
-  const people=config?.people??2;
-  const left=setting(config?.massA,90)*(.35*a+setting(config?.trimA,0));
-  const right=people>1 ? setting(config?.massB,90)*(.35*b+setting(config?.trimB,0)) : 0;
-  const passenger=people===3 ? 90*.35*a : 0;
-  return (left+right+passenger)/(90*people);
+function crewOffset(config,crew,lean){
+  return crewMoment(config,crew,lean)/(90*(config?.people??2));
+}
+// A permanent bench offset already enters the moment. Keep it out of
+// the live control signal, especially when starting solo after a reset.
+function crewLean(config,offset){
+  return clamp((offset-crewOffset(config,null))/.35,-1,1);
 }
 
 // next indexes the gate that opens at the end of the current cycle.
@@ -627,8 +628,11 @@ export class Town {
   moor(){
     this.throttle=0;this.speed=0;this.stroke=0;this.steer=0;this.boom=0;
     this.forces=null;
-    if(this.crewInput)for(const member of this.crewInput)member.stroke=0;
-    if(this.soloInput)for(const member of this.soloInput)member.stroke=0;
+    for(const seats of [this.crewInput,this.soloInput])if(seats)for(const member of seats){
+      member.stroke=member.phase=member.pull=member.drive=member.steer=0;
+      member.reverse=false;
+    }
+    this.strokePhase=0;
     this.ship.u=0;this.ship.s=0;this.ship.w=0;
     this.turn=freshTurn();
     if(rig(this))this.power=engine(this)?'motor':'paddle';
@@ -845,42 +849,59 @@ export class Town {
     if(this.y!==alt)this.lift=0;
   }
 
-  // A hidden rower must not finish a previous stroke after reboarding.
-  // Leave the phase and trim of every retained seat alone.
-  trimSolo(count){
-    if(!this.soloInput)return;
-    for(let i=count;i<this.soloInput.length;i++)this.soloInput[i]=paddler();
-    this.stroke=max(...this.soloInput.map(p=>p.stroke));
+  // Keep the retained players' lean, buckets and blade phases. A blade
+  // moving to the opposite rail must leave the water first. Never reuse
+  // the departing player's stroke, nor mutate a previous network snapshot.
+  resizeCrew(previous,count){
+    const resize=(seats,size)=>Array.from({length:size},(_,i)=>{
+      if(i>=min(previous,count)||!seats?.[i])return paddler();
+      const state=seats[i];
+      if(paddleSide(i,previous)===paddleSide(i,count))return {...state};
+      return {...paddler(),lean:state.lean,bailing:state.bailing};
+    });
+    if(this.soloInput)this.soloInput=resize(this.soloInput,3);
+    if(this.crewInput||!this.soloInput){
+      this.crewInput=resize(this.crewInput,count);
+      this.bailing=max(...this.crewInput.map(p=>p.bailing));
+      this.lean=crewLean(this.config,crewOffset(this.config,this.crewInput));
+    }
+    const active=this.crewInput??this.soloInput;
+    this.stroke=max(...active.map(p=>p.stroke));this.strokePhase=active[0].phase;
+    this.forces=null;
   }
 
-  // Port stern and starboard bow have independent blades. Pulling on the
-  // port side turns the bow to starboard. With equal simultaneous strokes
-  // the turning moments cancel. On recovery a blade exerts no thrust.
+  // Seats 0, 1, 2 are stern, bow, middle. In a pair the opposing moments
+  // can cancel. With three paddlers two blades pull to port. On recovery
+  // a blade exerts no thrust. A null input is a zero-time settings preview.
   crewDrive(inputs,dt,solo=false){
     const config=this.config || {};
+    const count=clamp(config.people??2,1,3),preview=inputs===null;
+    if(!solo&&this.crewInput&&this.crewInput.length!==count)this.resizeCrew(this.crewInput.length,count);
     const crew=solo ? (this.soloInput ??= [paddler(),paddler(),paddler()]) :
-      (this.crewInput ??= [paddler(),paddler()]);
-    const count=solo ? clamp(config.people??2,1,3) : 2;
+      (this.crewInput ??= Array.from({length:count},paddler));
     const paddling=paddles(this)&&!this.lock?.active;
-    let thrust=0,helm=0,total=0,paddleMoment=0,paddleSide=0,portArm=0;
+    let thrust=0,helm=0,total=0,paddleMoment=0,sideTotal=0,portArm=0;
     const gain=setting(config.steering,1);
     const pitch=(this.hydro?.pitch||0)+.004*this.ship.u,normal=this.waterNormal;
     normal.x=-sin(this.roll)*cos(pitch);normal.y=cos(this.roll)*cos(pitch);normal.z=-sin(pitch);
     for(let i=0;i<count;i++){
-      const state=crew[i],keys=solo?inputs:inputs[i]||{},side=i===0?1:i===1?-1:0;
-      const force=max(0,setting(i===0?config.forceA:i===1?config.forceB:85,85));
-      const rate=max(0,setting(i===0?config.rateA:i===1?config.rateB:55,55));
+      const state=crew[i],keys=preview?state:solo?inputs:inputs[i]||{};
+      const side=paddleSide(i,count);
+      const force=max(0,setting(i===0?config.forceA:i===1?config.forceB:config.forceC,85));
+      const rate=max(0,setting(i===0?config.rateA:i===1?config.rateB:config.rateC,55));
       total+=force;
       state.lean=solo ? axis(keys.lean) : damp(state.lean,axis(keys.lean),4.8,dt);
       state.bailing=clamp(setting(solo?(i===0?this.bailing:0):keys.bailing,0),0,.86);
       const ready=paddling&&!(i===0&&engine(this))&&!keys.hand&&!state.bailing&&rate>0&&force>0;
       const turn=ready?axis(keys.steer):0;
       state.steer=paddling ? turn : i===0 ? axis(keys.steer) : 0;
-      const drive=ready&&!!keys.boost!==!!keys.brake ? (keys.boost?1:-.6) : 0;
+      const drive=!ready?0:preview?setting(state.drive,0):
+        !!keys.boost!==!!keys.brake?(keys.boost?1:-.6):0;
+      state.drive=drive;
       const target=drive?1:abs(turn);
       // A sweep without a forward command works in opposite directions
       // on the two sides. A pair of sweeps can turn the hull in place.
-      const axial=drive ? drive*(1-.23*abs(turn)) : solo?0:.51*side*turn;
+      const axial=drive ? drive*(1-.23*abs(turn)) : solo?0:-.51*side*turn;
       state.stroke=ready?approach(state.stroke,target,dt*7.5):0;
       if(state.stroke===0){state.phase=0;state.pull=0;state.reverse=false;continue;}
       if(target)state.reverse=axial<0;
@@ -889,11 +910,12 @@ export class Town {
       // by the recovery averages 85/π ≈ 27 N per person at steady pace.
       const {efficiency}=paddleStroke({
         widthExtra:config.widthExtra,heightExtra:config.heightExtra,
-        seat:i,side:i===1&&count===3?-1:undefined,phase:state.phase,stroke:state.stroke,
-        lean:state.lean,trim:i===0?config.trimA:i===1?config.trimB:0,
+        seat:i,side,phase:state.phase,stroke:state.stroke,
+        lean:state.lean,trim:i===0?config.trimA:i===1?config.trimB:config.trimC,
         reverse:state.reverse,steer:turn,draft:this.draft??this.vah.models.paddle.ponor,
         roll:this.roll,pitch,
-        heave:this.hydro?.heave,leftWave:this.hydro?.leftWave,rightWave:this.hydro?.rightWave
+        heave:this.hydro?.heave,leftWave:this.hydro?.leftWave,rightWave:this.hydro?.rightWave,
+        bowWave:this.hydro?.bowWave,middleWave:this.hydro?.middleWave
       },this.blade);
       const pull=force*state.stroke*max(0,sin(2*PI*state.phase))*efficiency*(axial>0?paddleFactor(this.ship.u):1);
       state.pull=axial*pull;
@@ -901,10 +923,14 @@ export class Town {
       // A sweep pushes the bow and stern in opposite transverse directions.
       // Total blade force cannot exceed the immersed force of the stroke.
       const sweep=clamp(turn*gain,-1,1)*.62;
-      const sideForce=(i===0?-1:i===1?1:0)*pull*sign(sweep)*
+      // The middle blade passes close to the resistance centre. Blend
+      // its transverse push through zero there instead of inventing a
+      // full steering stroke with a reversed moment at mid-pull.
+      const arm=i===0?-1:i===1?1:clamp((this.blade.station-(this.turn?.centre||1.98))/.75,-1,1);
+      const sideForce=arm*pull*sign(sweep)*
         min(abs(sweep),Math.sqrt(max(0,1-axial*axial)));
       const load=bladeLoad(this.blade,state.pull,sideForce,normal,this.bladeForce);
-      paddleMoment+=load.moment;paddleSide+=load.side;
+      paddleMoment+=load.moment;sideTotal+=load.side;
       if(i===0)portArm=load.across;
       if(i===1&&count===2&&crew[0].pull*state.pull>0&&
         abs(state.phase-crew[0].phase)<1e-8&&turn===0&&!crew[0].steer){
@@ -923,12 +949,32 @@ export class Town {
       }
       helm+=turn*force;
     }
-    const bok=solo ? crewOffset(config,axis(inputs.lean),axis(inputs.lean)) :
-      crewOffset(config,crew[0].lean,crew[1].lean);
-    if(!solo)this.lean=clamp(bok/.35,-1,1);
+    const bok=crewOffset(config,crew);
+    if(!solo)this.lean=crewLean(config,bok);
     this.stroke=max(crew[0].stroke,count>1?crew[1].stroke:0,count>2?crew[2].stroke:0);
     this.strokePhase=crew[0].phase;
-    return {bok,newtons:thrust,paddleMoment,paddleSide,thrust:thrust/(total||1),helm:helm/(total||1)};
+    return {bok,newtons:thrust,paddleMoment,paddleSide:sideTotal,thrust:thrust/(total||1),helm:helm/(total||1)};
+  }
+
+  // A configuration change can occur between ticks, including during a
+  // pause. Recompute the instantaneous pulls, yaw and roll moments with
+  // the same integrator at dt=0 on a copy. Preserve the actual course,
+  // velocity, lock, time, heave, bilge and controls of the voyage.
+  previewCrew(){
+    if(this.mode!=='boat'||!this.ship||this.lock?.active||(!this.crewInput&&!this.soloInput))return false;
+    const crew=this.crewDrive(null,0,!this.crewInput);
+    const motor=engine(this),blades=paddles(this);
+    if(!motor&&blades)this.steer=clamp(crew.helm,-1,1);
+    const steer=clamp(this.steer*setting(this.config?.steering,1),-1,1);
+    const probe=Object.create(this);
+    probe.ship={...this.ship,a:PI/2-this.yaw};
+    probe.turn=freshTurn();probe.manualSail=true;
+    const ctx=this.vah.flow(this.x,this.z,this.world.line,this.config);
+    this.vah.sail(probe,{steer,bok:crew.bok,motor,blades,paddleN:crew.newtons,
+      motorN:motor?this.throttle*this.config.motorThrust:0,
+      paddleMoment:crew.paddleMoment,paddleSide:crew.paddleSide},ctx,0);
+    this.turn=probe.turn;this.forces=probe.forces;
+    return true;
   }
 
   paddle(keys,dt,emit) {
@@ -983,7 +1029,7 @@ export class Town {
     if(!blades)this.stroke=0;
     const before=this.power;
     const steer=clamp(helm*setting(this.config?.steering,1),-1,1);
-    const bok=crew?.bok??crewOffset(this.config,axis(keys.lean),axis(keys.lean));
+    const bok=crew?.bok??crewOffset(this.config,null,axis(keys.lean));
     const motorN=motor?this.throttle*(this.config?.motorThrust??400):0;
     const paddleN=crew?crew.newtons:undefined;
     this.vah.sail(this,{throttle:thrust,steer,bok,paddleN,motorN,motor,blades,

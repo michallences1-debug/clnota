@@ -1,3 +1,4 @@
+import {nominalCandela} from './optics.js';
 import blue from '../assets/nature/kloofendal_48d_partly_cloudy_puresky.webp';
 import grey from '../assets/nature/farm_field_puresky.webp';
 import * as T from 'three';
@@ -207,6 +208,7 @@ const waterFrag=`
  varying vec2 slope;
  uniform vec3 sun,sky,lit,deep,boat,fog,zenith;
  uniform vec3 eyeLocal,lamp,lampDir,mast;
+ uniform vec2 lampCos;
  uniform vec2 forward,mapAnchor,drift;
  uniform float time,sea,density,speed,reflection,night,city,daylight,rain,beam,white;
  uniform sampler2D seed,rtt;
@@ -227,10 +229,9 @@ const waterFrag=`
       vec3 delta=ws-lamp;
       float d2=max(dot(delta,delta),.04);
       vec3 travel=delta*inversesqrt(d2);
-      // 18 degree half cone, 32% penumbra, 11 500 lm at full power.
-      float spot=smoothstep(.9510565,.977267,dot(travel,lampDir));
-      float radial=max(0.,1.-d2*d2/1049760000.);
-      float intensity=51071.*beam*spot*radial*radial/d2;
+      // Same profile, axis and inverse-square attenuation as the scene lamp.
+      float spot=smoothstep(lampCos.x,lampCos.y,dot(travel,lampDir));
+      float intensity=${nominalCandela.toFixed(5)}*beam*spot/d2;
       float irradiance=intensity*max(.007,dot(-travel,N));
       float glitter=pow(max(0.,dot(r,-travel)),152.);
       float scatter=(1.-exp(-.009*irradiance))*.237;
@@ -343,7 +344,7 @@ export class Water {
      rtt:this.tex.texture,reflection:1,forward:new T.Vector2(0,-1),density:scene.fog.density,fog:scene.fog.color,
      eyeLocal:new T.Vector3(),mapAnchor:new T.Vector2(),
      gridDecay:.0018,hasWaves:0,seaWaves:Array.from({length:14},()=>new T.Vector4(0,0,0,0)),
-     rain:0,drift:new T.Vector2(),beam:0,lamp:new T.Vector3(),lampDir:new T.Vector3(),
+     rain:0,drift:new T.Vector2(),beam:0,lampCos:new T.Vector2(),lamp:new T.Vector3(),lampDir:new T.Vector3(),
      white:0,mast:new T.Vector3(),
      speed:0,offset:height,waves:Array.from({length:4},()=>new T.Vector3(99999,0,0))});
    this.mat=new T.ShaderMaterial({vertexShader:waterVert,fragmentShader:waterFrag,uniforms:this.u,side:T.DoubleSide});
@@ -377,7 +378,7 @@ export class Water {
         u.drift.value.copy(w.drift);
         u.rain.value=w.rain;
         u.beam.value=w.beam;u.white.value=w.white;
-        if(w.beam){u.lamp.value.copy(w.origin).sub(pos);u.lampDir.value.copy(w.axis)}
+        if(w.beam){u.lampCos.value.set(w.optics.outer,w.optics.inner);u.lamp.value.copy(w.origin).sub(pos);u.lampDir.value.copy(w.axis)}
         if(w.white)u.mast.value.copy(w.whiteOrigin).sub(pos);
       }
     }else{

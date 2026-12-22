@@ -78,3 +78,23 @@ test('Po reštarte ostáva Sulina, poloha a posledných 300 vzoriek, klávesy sa
  assert.equal(restored.history().rows.length,300);
  assert.deepEqual(restored.history().rows.at(-1),state.record.at(-1));
 });
+
+test('Aj v pauze tretí hráč odoberie iba svoje vedro a hmotnosť vody sa zmení ihneď',async()=>{
+ const room=await makeRoom(),s=room.town,n=room.sim;
+ room.presence(0,true);room.presence(1,true);room.setMiddle(true);room.presence(2,true);
+ s.litres=10;n.readout();
+ const before=s.hydro.mass,at=n.elapsed;
+ const bail={type:'action',name:'bail'};
+ room.handle(2,bail);room.handle(2,bail);
+ assert.equal(s.litres,6);
+ assert.deepEqual(s.crewInput.map(v=>v.bailing),[0,0,.86]);
+ assert.equal(s.hydro.mass,before-4);assert.equal(n.elapsed,at);
+ room.handle(1,bail);
+ assert.equal(s.litres,2);assert.equal(s.hydro.mass,before-8);
+ room.handle(0,{type:'action',name:'reset'});
+ assert.deepEqual(s.crewInput.map(v=>v.bailing),[0,0,0]);
+ assert.deepEqual(room.bailers,[0,0,0]);
+ assert.equal(s.litres,0);assert.equal(s.config.people,3);
+ room.setMiddle(false);room.handle(2,bail);
+ assert.equal(s.hydro.mass,414);
+});

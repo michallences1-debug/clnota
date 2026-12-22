@@ -3,6 +3,8 @@
 import {engine} from './drives.js';
 import {loadedHull} from './hydro.js';
 import {lateralForce} from './board.js';
+import {crewMoment} from './paddle.js';
+import {equipment} from './config.js';
 import {clamp} from './route.js';
 const {cos,sin,PI,hypot,max,abs,atan2}=Math;
 export function section(q,span,width,height,limit,fixity){
@@ -54,7 +56,7 @@ export function planWarning(s){
  const rule=sailingRule(s.wind);
  return rule==='paddle'?'Plán nad 22 km/h · stiahnuť plachtu':rule==='reef'&&s.power==='sail'?'Plán od 16 km/h · skrátiť plachtu':'';
 }
-export function readLoads(s,dt=0){
+export function readLoads(s,dt=0,preview=false){
  const h=s.hydro,u=s.ship;
  if(!h||!u||!s.config)return;
  const p=s.config,F=s.vah.F,b=s.vah.models[s.power];
@@ -64,7 +66,8 @@ export function readLoads(s,dt=0){
  const cx=c.dx*c.speed,cz=c.dz*c.speed;
  const appX=-s.wind/3.6*cos(angle)-u.u-cx*sin(s.yaw)+cz*cos(s.yaw);
  const appY=-s.wind/3.6*sin(angle)-u.s-cx*cos(s.yaw)-cz*sin(s.yaw);
- const wind=(dt&&v.vietor&&!s.lock?.active)?v.vietor:F.vietorNaCln(b,appX,appY);
+ const ready=(dt>0||preview)&&!s.lock?.active;
+ const wind=(ready&&v.vietor)?v.vietor:F.vietorNaCln(b,appX,appY);
  const sail=F.PLACHTA[b.plachta];
  const delta=h.eta-h.heave;
  const prior=Number.isFinite(s.lastDelta)?s.lastDelta:delta;
@@ -72,14 +75,15 @@ export function readLoads(s,dt=0){
  const impact=dt>0&&Math.abs(delta-prior)<dt*12?max(0,(delta-prior)/dt):0;
  s.lastDelta=delta;
  const structure=s.structure=structural(p,draft+delta,impact,wind.plachta,sail?sail.z+p.mast:0);
- const crew=dt&&Number.isFinite(v.bok)?v.bok*p.people*90:(p.trimA*p.massA+(p.people>1?p.trimB*p.massB:0));
+ const crew=ready&&Number.isFinite(v.bok)?v.bok*p.people*90:
+   crewMoment(p,s.crewInput??s.soloInput)+equipment(p).offset;
  const roll=u.r,weight=h.mass*F.g;
  const restore=b.moment(roll),crewM=crew*F.g*cos(roll);
- const thrust=s.lock?.active?0:dt&&Number.isFinite(v.drive)?v.drive:engine(s)?p.motorThrust*clamp(s.throttle,-.6,1):0;
+ const thrust=s.lock?.active?0:ready&&Number.isFinite(v.drive)?v.drive:engine(s)?p.motorThrust*clamp(s.throttle,-.6,1):0;
  const wet=loadedHull(s,b),drag=wet.odpor(u.u),turn=h.mass*u.w*u.u*.3;
- const motorN=dt&&!s.lock?.active?v.motorN||0:engine(s)&&!s.lock?.active?p.motorThrust*s.throttle:0;
- const paddleN=dt&&!s.lock?.active?v.paddleN||0:0;
- const sailN=dt&&!s.lock?.active?v.sailN||0:b.plachta?wind.X-F.vietorNaCln(s.vah.models.paddle,appX,appY).X:0;
+ const motorN=ready?v.motorN||0:engine(s)&&!s.lock?.active?p.motorThrust*s.throttle:0;
+ const paddleN=ready?v.paddleN||0:0;
+ const sailN=ready?v.sailN||0:b.plachta?wind.X-F.vietorNaCln(s.vah.models.paddle,appX,appY).X:0;
  s.reactions={motorN,paddleN,sailN,propulsion:motorN+paddleN+sailN,x:wind.X,y:wind.Y,windM:wind.naklon,sail:wind.plachta,thrust,drag,restore,
    crewM,turn,waveM:h.moment,damping:260*u.rw,
    rollM:wind.naklon+crewM+turn+h.moment-restore-260*u.rw,

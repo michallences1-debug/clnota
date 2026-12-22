@@ -211,17 +211,27 @@ function sea(s,b,h,ref,dt){
   }
   water.fill(0);
   const frame=waveFrame(s,ref.g);
-  h.waveStep=dt;
-  let eta=0,heave=0,pitch=0,heel=0,leftWave=0,rightWave=0;
+  // An edit between two ticks must not change the encounter filter or
+  // advance the phase. The new seat samples the same wave train.
+  h.waveStep=dt||finite(h.waveStep);
+  const three=b.ludia===3;
+  let eta=0,heave=0,pitch=0,heel=0,leftWave=0,rightWave=0,bowWave=0,middleWave=0;
   if(frame.height>0){
     for(let i=0;i<bins.length;i++){
-      const {k,kx,ky,advance,amplitude}=component(frame,bins[i],s,dt);
-      const phase=h.phases[i]=(h.phases[i]+advance)%tau;
+      const {k,kx,ky,advance,amplitude}=component(frame,bins[i],s,h.waveStep);
+      if(dt)h.phases[i]=(h.phases[i]+advance)%tau;
+      const phase=h.phases[i];
       const pressure=exp(-.35*k*b.ponor);
       eta+=amplitude*cos(phase);
       // Mean blade-tip stations during a pull, relative to the rig pivot.
       leftWave+=amplitude*cos(phase-kx*(.536-2.28)+ky*1.218);
       rightWave+=amplitude*cos(phase-kx*(3.318-2.28)-ky*1.20);
+      if(three){
+        // The extra blade sits 1.75 + .255 m from the transom. Its mean
+        // reach during a full neutral-trim half cycle is 1.301 m.
+        bowWave+=amplitude*cos(phase-kx*(3.318-2.28)+ky*1.301);
+        middleWave+=amplitude*cos(phase-kx*(2.005-2.28)-ky*1.301);
+      }
       for(let j=0;j<rail.length;j++){
         const p=rail[j],f=phase-kx*p.x,across=ky*p.width;
         const a=amplitude*sinc(.5*kx*p.span);
@@ -236,6 +246,7 @@ function sea(s,b,h,ref,dt){
   }
   h.eta=eta;
   h.leftWave=leftWave;h.rightWave=rightWave;
+  h.bowWave=three?bowWave:rightWave;h.middleWave=middleWave;
   h.seaRoll=atan(heel/ix);
   return {water,heave:heave/area,pitch:atan(pitch/iy)};
 }

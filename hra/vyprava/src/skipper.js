@@ -1,3 +1,4 @@
+import {lightOutput} from './optics.js';
 import {arrangement,setDrives,engine,rig,single,nextDrive} from './drives.js';
 // All amounts in SI, except user-facing wind (km/h), degrees and litres.
 import {Recorder} from './readings.js';
@@ -7,7 +8,7 @@ import {clamp,damp} from './route.js';
 const {sin,cos,hypot,PI,abs,max,min}=Math;
 import {configuration,models} from './config.js';
 export {configuration,defaults} from './config.js';
-const geometryKeys=['widthExtra','heightExtra','adjustHull','ribHeight','ribWidth','skin','lightbar','batteryAh','white','people','massA','massB','passengerHeight','forceA','forceB','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
+const geometryKeys=['widthExtra','heightExtra','adjustHull','ribHeight','ribWidth','skin','lightbar','batteryAh','white','people','massA','massB','massC','passengerHeight','forceA','forceB','forceC','density','drag','tankOffset','tankMass','hullMass','hullHeight','cargo','cargoHeight','tanks','sheet','motor','motorMass','motorThrust','mast','canopy','canopyMass'];
 export function interpolate(table,r,k){
  const u=clamp(abs(r*180/PI),0,39.999),i=Math.floor(u);
  return table[i][k]+(table[i+1][k]-table[i][k])*(u-i);
@@ -23,18 +24,21 @@ export class Skipper{
    this.record.reset();
    this.stats={maxRoll:0,maxSpeed:0,water:0,low:10,maxWind:0,peakLoad:0,peakBottom:0,peakRib:0,peakMast:0,maxThrust:0};
    const s=this.town;s.battery=1;s.lights=false;s.lastDelta=undefined;s.forces=null;s.reactions=null;s.litres=0;s.bailing=0;s.lean=0;s.splash=0;s.waterLevel=0;
-   this.elapsed=0;this.length=0;this.time=0;this.loss='';this.events=[];s.wavePhase=0;s.crewInput=null;s.hydro=null;
-   if(s.config)hydroReset(s);
+   this.elapsed=0;this.length=0;this.time=0;this.loss='';this.events=[];s.wavePhase=0;s.crewInput=null;s.soloInput=null;s.hydro=null;
+   if(s.config){
+     if(s.mode==='boat')s.resizeCrew?.(0,s.config.people);
+     hydroReset(s);
+   }
  }
  configure(config,record=true){
    const p=configuration(config),s=this.town,v=s.vah;
    const old=s.config;
-   if(old&&old.people!==p.people)s.trimSolo?.(min(old.people,p.people));
    if(engine(s)&&!p.motor)setDrives(s,{...arrangement(s),motor:false});
    if(s.power==='sail'||s.power==='reef')p.canopy=false;
    if(!old||geometryKeys.some(k=>old[k]!==p[k]))v.models=models(v,p);
    if(!old||old.flow!==p.flow)v.river.nastav(p.flow);
    s.config=p;s.windBearing=p.windBearing;
+   if(s.mode==='boat'&&(!old||old.people!==p.people))s.resizeCrew?.(old?.people??0,p.people);
    this.windAndWaves(0);this.readout(record);
  }
  windAndWaves(dt){
@@ -53,7 +57,13 @@ export class Skipper{
  readout(record=true){
    const s=this.town,b=s.vah.models[s.power];
    this.boat=b;
-   this.electrics(0);hydroReadout(s);readLoads(s);if(record)this.record.sample(s,this.elapsed,true);
+   // A jump or a restored snapshot clears the live controls. Rebuild
+   // idle slots before sampling so a saved paddle torque cannot survive
+   // into a new room with a different number of seats.
+   if(s.mode==='boat'&&!s.crewInput&&!s.soloInput)s.resizeCrew?.(0,s.config.people);
+   this.electrics(0);hydroReadout(s);
+   readLoads(s,0,s.previewCrew?.());
+   if(record)this.record.sample(s,this.elapsed,true);
  }
  electrics(dt){
    const s=this.town,p=s.config;
@@ -62,7 +72,9 @@ export class Skipper{
    s.battery=clamp((s.battery??1)-draw*dt/(p.batteryAh*12.8*3600));
    s.whiteLight=p.white&&s.battery>0;
    s.beam=!!s.lights&&s.battery>0;
-   s.lux=s.beam?11500:0;s.drawW=s.battery>0?draw:0;
+   s.lumens=s.beam?lightOutput(p.lampW):0;
+   // Compatibility with browsers awaiting a paused build update.
+   s.lux=s.lumens;s.drawW=s.battery>0?draw:0;
  }
  toggleLights(){
    const s=this.town;

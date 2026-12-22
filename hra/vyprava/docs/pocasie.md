@@ -18,6 +18,10 @@ Na vysokej kvalite sa odraz počíta zrkadlovou kamerou s orezaním ponorených 
 
 ## Skúška osvetlenia
 
-So zapnutou rampou `beam` určuje `lux` celkový svetelný tok v **lúmenoch**. Pri 11 500 lm, polovičnom uhle 18° a mäkkom okraji 32 % vychádza osová svietivosť približne 51 070 cd. Svetlo zasahuje geometriu scény a hladinu, pri hmle či daždi vidno aj [rozptyl vo vzduchu](../src/weather-effects.js). Samostatné biele svetlo `whiteLight` zanecháva pri korme krátky odlesk.
+V **T → Svetlá a batéria** nastavíš umiestnenie, príkon, šírku kužeľa a sklon. Kláves **L** prepína svetlo. V grafoch **U → Elektrina** sa menia aj svetelný tok `lumens` v lm, osová svietivosť v cd, osvetlenosť kolmej plochy pri 100 m v lx a zostávajúci čas pri aktuálnom odbere. Hodnoty v nastaveniach pri vypnutej lište sú predpoveďou po zapnutí. Čas nepočíta so stratami v kabeláži ani s poklesom kapacity článkov počas vybíjania.
 
-Jas obrazovky, odraz vody a rozptyl sú vizuálne aproximácie. Z obrazu nemožno určovať bezpečný dosvit ani zaručenú dohľadnosť. Tvar distribúcie skutočnej rampy by si vyžadoval fotometrické údaje výrobcu.
+[Model svetlometu](../src/optics.js) predpokladá lineárny rast svetelného toku do 108 W a strop 11 500 lm. Vyšší príkon stále odoberá energiu. Rozloženie intenzity je súmerné, s mäkkým okrajom cez posledných 32 % polovičného uhla. Pri šírke 36° vychádza osová svietivosť približne 51 070 cd. Vzťah [E = I / r² pre kolmú plochu](https://www.nist.gov/pml/sensor-science/optical-radiation/realization-candela) dáva v osi bez útlmu vzduchom 5,11 lx pri 100 m, 1,58 lx pri 180 m a 0,82 lx pri 250 m. Zmena šírky lúča zachováva jeho celkový svetelný tok.
+
+Svetlo dopadá na hladinu, breh aj koruny stromov. Pri hmle či daždi vidno aj [rozptyl vo vzduchu](../src/weather-effects.js). Samostatné biele svetlo `whiteLight` zanecháva pri korme krátky odlesk.
+
+Jas obrazovky, odraz vody a rozptyl sú vizuálne aproximácie. Z obrazu nemožno určovať bezpečný dosvit ani zaručenú dohľadnosť. Tvar distribúcie skutočnej lišty by si vyžadoval fotometrické údaje výrobcu.

@@ -1,3 +1,4 @@
+import {candela} from './optics.js';
 // A row is a point in simulation time, never in the browser's animation clock.
 // group, identifier, label, SI-derived display unit, decimals, minimum graph span, sign
 export const catalog=[
@@ -70,6 +71,19 @@ export const catalog=[
  ['Stáčanie','yawCenter','Stred odporu od kormy','m',2,1],
  ['Stáčanie','yawInertia','Moment zotrvačnosti','kg·m²',0,300],
  ['Konštrukcia','waterEntry','Nárast hladiny pri dne','m/s',2,1],
+ ['Sily','pullC','Pádlo v strede','N',1,75,1],
+ ['Plytčina','groundDraft','Najväčší ponor','cm',1,30],
+ ['Plytčina','hardDraft','Ponor pevných dielov','cm',1,30],
+ ['Plytčina','hardClear','Pod pevnými dielmi','cm',1,25,1],
+ ['Plytčina','boardDraft','Ponor bočnej dosky','cm',1,30],
+ ['Plytčina','boardNeed','Pri spustenej doske','cm',1,25,1],
+ ['Plytčina','boardClear','Voda pod doskou','cm',1,25,1],
+ ['Plytčina','boardAngle','Zdvih dosky','°',1,90],
+ ['Plytčina','boardEffect','Účinok dosky','%',1,100],
+ ['Elektrina','lumens','Svetelný tok','lm',0,11500],
+ ['Elektrina','candela','Svietivosť v osi','cd',0,50000],
+ ['Elektrina','lx100','Osvetlenosť v 100 m','lx',2,5],
+ ['Elektrina','runtime','Batéria pri odbere','h',2,2],
 ];
 const palette=['#f4bd6f','#a4d5bb','#94c4eb','#e9a293','#dddc95'];
 export const metrics=Object.fromEntries(catalog.map(([group,key,label,unit,digits,span,signed],n)=>
@@ -81,6 +95,9 @@ const deg=180/Math.PI;
 const finite=x=>Number.isFinite(x)?Math.round(x*1e4)/1e4:null;
 export function reading(s,t){
  const a=s.reactions||{},q=s.turn||{},h=s.hydro||{},u=s.ship||{},k=s.structure||{},crew=s.crewInput||s.soloInput;
+ const board=h.board?.side?h.board:null;
+ const lumens=s.lumens??s.lux??0,cd=candela(lumens,s.config?.lampAngle);
+ const cm=x=>Number.isFinite(x)?100*x:null;
  return [
   t,s.speed*3.6,u.u*3.6,u.s*3.6,a.accel,-u.w*deg,s.current*3.6,s.depth,s.depth==null?null:100*(s.depth-h.groundDraft),
   s.roll*deg,h.pitch*deg,u.rw*deg,h.mass,s.draft*100,s.freeboard*100,s.margin*100,s.limit,a.gz*100,a.kg*100,
@@ -89,6 +106,11 @@ export function reading(s,t){
   a.windM,-a.restore,a.crewM,a.waveM,a.turn,-a.damping,a.rollM,
   k.peak*100,k.pressure/1000,k.slam/1000,k.bottom?.stress,k.rib?.stress,k.mast?.stress,s.drawW,100*s.battery,k.mast?.moment,
   q.accel*deg,q.paddle,q.wind,q.sail,q.water,q.steering,q.damping,q.net,Number.isFinite(q.required)?q.required*100:null,q.capacity,q.centre,q.inertia,a.impact,
+  s.config?.people===3?crew?.[2]?.pull||0:null,
+  cm(h.groundDraft),cm(h.hardDraft),s.depth==null?null:cm(s.depth-h.hardDraft),
+  cm(board?.draft),cm(board?.requiredClearance),cm(board?.clearance),
+  board?board.angle*deg:null,board?board.effect*100:null,
+  lumens,cd,cd/10000,s.drawW>0?s.battery*s.config?.batteryAh*12.8/s.drawW:null,
  ].map(finite);
 }
 export function csv(rows){

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {selectParts,wood,cloth} from './parts.js';
-import {paddleStroke,paddleLength} from './paddle.js';
+import {paddleStroke,paddleLength,paddleSide,paddleWave} from './paddle.js';
 
 const {sin,cos,abs,min,max,sqrt,PI}=Math;
 const V=(...q)=>new T.Vector3(...q);
@@ -15,6 +15,14 @@ const roster=[
   {skin:0xe9a46e,hair:0x683c27,shirt:0x283331,pants:0x60533e,vest:0xf88a1e,side:1},
   {skin:0xca8251,hair:0x3c2a22,shirt:0x202731,pants:0x695a41,vest:0xed551a,side:-1}
 ];
+
+// Logical seats are stern, bow, middle. Mesh stations run along the keel,
+// stern, middle, bow. This permutation is its own inverse.
+const stations=[0,2,1];
+const idle={phase:0,stroke:0,lean:0,steer:0,bailing:0};
+export function viewerStation(seat,people){
+  return Number.isInteger(seat)&&seat>=0&&seat<min(3,people)?stations[seat]:0;
+}
 
 function trousers(g,p){
   const c=p.pants;
@@ -444,18 +452,18 @@ function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
   ranges.push([g.pos.length/3,1<<k]);
   const pourSide=k===0?-1:1;
   const pail=makePail(g),pour=pourWater(g,pourSide);
-  // Two independent bailers can empty on opposite sides in the same frame.
-  // Leave the spare buckets folded away when the boat is set up for three.
+  // Each station has its own handle, jet and drops. The middle bucket
+  // stays on the floor between scoops. The end buckets fold away.
   ranges.push([g.pos.length/3,64<<k]);
   const arms=[-1,1].map(side=>makeArm(g,p,side,k!==1&&side===-1));
   ranges.push([g.pos.length/3,1<<k]);
-  const command={seat:k===2?1:k===1?2:0},poseData={};
+  const command={seat:stations[k]},poseData={};
   const pourZ=pos.z-(k===0?.19:.384);
   const a=V(),b=V(),hand=V(),shoulder=V(),look=new T.Quaternion();
   const parkedGrip=V(pourSide*.019,pos.y+.264,pos.z-.474);
   const parkedTip=V(pourSide*1.321,pos.y+.278,pos.z-(k===2?.559:.934)),handle=V();
   return function pose(t,phase,mode,steer,lean,stroke,speed,bailing,effort,tiller,paired,trim,direction,surface){
-    const s=paired&&k===2?1:p.side;
+    const s=paddleSide(command.seat,paired?2:3);
     const scooping=bailing>0;
     pos.x=trim;
     const f=scooping?1-bailing/.86:0;
@@ -554,7 +562,7 @@ function makeGuy(g,model,k,station,center,draft,blades,ranges,eye,tip){
         if(scooping&&r===pourSide)arm.fist.quaternion.slerp(pail.quaternion,release);
       }
     }
-    const localLevel=surface.offset+(s<0?surface.leftWave:surface.rightWave);
+    const localLevel=surface.offset+paddleWave(command.seat,s,surface);
     return row?max(0,localLevel-surface.normal.dot(tip)):0;
   };
 }
@@ -579,14 +587,15 @@ export function buildCrew(g,model,mat,plan,center){
   const states=pose.map(()=>({phase:0,effort:1,direction:1,independent:false}));
   let phase=0,light=false;
   function update(t,dt,mode,speed,steer,lean,stroke,bailing,upgraded,
-    people,firstPerson,resting,reverse,tiller,seat,crewInput,trimA,trimB,surface,motorOn=false){
-    // Network seats 0 and 1 map to physical stations 0 and 2. Maintain
-    // separate visibility bits for bodies, heads (including necks) and pails.
+    people,firstPerson,resting,reverse,tiller,seat,crewInput,trimA,trimB,surface,motorOn=false,trimC=0){
+    // Hide the viewer's head and neck only. Both arms, paddle and bucket
+    // remain visible, including when the middle seat is selected.
     const seats=people>=3?7:people>=2?5:people>=1?1:0;
-    const viewer=seat===1&&(seats&4)?2:0;
+    const viewer=viewerStation(seat,people);
     const heads=firstPerson?seats&~(1<<viewer):seats;
-    const rearBail=crewInput?.[0]?.bailing??(seats===1?bailing:0);
-    const bowBail=crewInput?.[1]?.bailing??(seats===5?bailing:0);
+    const rearBail=crewInput?(crewInput[0]?.bailing??0):(seats===1?bailing:0);
+    const bowBail=crewInput?(crewInput[1]?.bailing??0):(seats===5?bailing:0);
+    const middleBail=crewInput?(crewInput[2]?.bailing??0):(seats===7?bailing:0);
     const pails=(2|(rearBail>0?1:0)|(bowBail>0?4:0))&seats;
     select(seats|(heads<<3)|(pails<<6));
     if(!seats){
@@ -621,12 +630,16 @@ export function buildCrew(g,model,mat,plan,center){
         tips[i].set(0,.35,0);depths[i]=0;state.independent=false;
         continue;
       }
-      const input=crewInput?.[i===1?2:i===2?1:0];
+      // During a seat change the matching network input may arrive one
+      // snapshot later. Do not copy someone else's stroke in the meantime.
+      const input=crewInput?(crewInput[stations[i]]??idle):null;
       const strength=input?min(1,max(0,input.stroke??0)):stroke;
       const motion=motorOn&&i===0?'motor':mode;
-      const active=motion==='paddle'&&(input?strength>.014:!resting);
-      const blend=state.independent===!!input?smooth:1;
-      state.independent=!!input;
+      const bail=i===0?rearBail:i===2?bowBail:middleBail;
+      const active=motion==='paddle'&&!bail&&(input?strength>.014:!resting);
+      const independent=!!input&&input!==idle;
+      const blend=input!==idle&&state.independent===independent?smooth:1;
+      state.independent=independent;
       state.effort+=(Number(active)-state.effort)*blend;
       state.direction+=((input?.reverse?-1:1)-state.direction)*blend;
       // The server sends an unsigned cycle, 0 at entry, .5 at release.
@@ -635,10 +648,9 @@ export function buildCrew(g,model,mat,plan,center){
       else if(Number.isFinite(input.phase))state.phase=input.phase;
       else if(active)state.phase+=dt*(.62+strength*.49);
       state.phase-=Math.floor(state.phase);
-      const side=min(1,max(-1,input?.lean??lean));
-      const trim=min(.3,max(-.3,i===0?trimA:i===2?trimB:0));
-      const bail=i===0?rearBail:i===2?bowBail:(input?.bailing??bailing);
-      const turn=motion==='paddle'?min(1,max(-1,input?.steer??steer)):steer;
+      const side=min(1,max(-1,input?(input.lean??0):lean));
+      const trim=min(.3,max(-.3,i===0?trimA:i===2?trimB:trimC));
+      const turn=motion==='motor'?steer:min(1,max(-1,input?(input.steer??0):steer));
       depths[i]=pose[i](t,state.phase,motion,turn,side,strength,speed,bail,
         state.effort,tiller,seats===5,trim,state.direction,surface);
     }

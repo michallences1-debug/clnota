@@ -1,4 +1,5 @@
 import {foreshore} from './foreshore.js';
+import {viewerStation} from './crew.js';
 import * as T from 'three';
 import map from '../assets/sala/map.json' with {type:'json'};
 import buildings from '../assets/sala/buildings.json' with {type:'json'};
@@ -81,15 +82,22 @@ export class City {
   const aim=this.heading+world.orbit;
   focal.set(x,y+.34,z);
   if(mode==='boat'&&v===0){
-   // Eye of the stern paddler. Horizon stabilisation damps roll and vertical head bob.
+   // The rig places the eye at the selected head. Offset toward the working
+   // side of that seat so a forward passenger does not fill the centre.
+   const people=s.config?.people??2,station=viewerStation(s.seat,people);
+   const middle=station===1;
    const root=boat.root;
    root.updateMatrixWorld(true);
    const p=this.eye;
    if(boat.eye)p.copy(boat.eye);
-   else p.set(0,.98,1.78);
-   p.y+=.09;p.z+=.14;p.x+=(s.seat===1?1:-1)*.12;
+   else p.set(0,.98,station===0 ? 1.78 : middle ? .35 : -.90);
+   // The next bench is only 1.25 m ahead. Look over the right shoulder
+   // so the bow paddler clears the sightline and the bucket stays in frame.
+   p.y+=middle ? .12 : .09;
+   p.z+=middle ? .274 : .14;
+   p.x+=middle ? .22 : station===2&&people===2 ? .12 : -.12;
    const movement=prefs.motion!==false;
-   p.x-=movement?.042*sin(t*1.17):0;
+   if(movement)p.x-=(middle ? .018 : .042)*sin(t*1.17);
    p.y+=movement?.009*sin(t*1.89):0;
    root.localToWorld(p);cam.position.copy(p);
    const a=yaw+world.orbit;
@@ -97,7 +105,8 @@ export class City {
    target.set(p.x+sin(a)*cos(pitch)*9,p.y-9*sin(pitch),p.z-cos(a)*cos(pitch)*9);
    cam.lookAt(target);
    if(movement)cam.rotateZ(root.rotation.z*.41);
-   world.lens(clamp((compact?82:67)*world.zoom,34,98));
+   const field=middle?(compact?84:76):(compact?82:67);
+   world.lens(clamp(field*world.zoom,34,98));
   }else if(mode==='fly'){
     const a=aim,angle=clamp((v===0?.55:v===1?1.54:.10)+world.pitch,-.97,1.569);
     cam.position.set(x,y,z);
@@ -162,9 +171,11 @@ export class City {
    boat.root.rotation.set((s.hydro?.pitch??0)+.004*s.ship.u,-yaw,-roll,'YXZ');
    boat.update({time:t,dt,mode:power,motorOn:s.motorOn,paddleOn:s.paddleOn,speed:this.speed,steer:s.steer,lean:s.lean||0,wind:-crossWind*s.wind,
     water:clamp((s.litres||0)*.43,0,100),stroke:s.stroke||0,bailing:s.bailing||0,boom:s.boom,
-    seat:s.seat??0,crewInput:s.crewInput??s.soloInput,leftWave:s.hydro?.leftWave,rightWave:s.hydro?.rightWave,trimA:param.trimA||0,trimB:param.trimB||0,
+    seat:s.seat??0,crewInput:s.crewInput??s.soloInput,leftWave:s.hydro?.leftWave,rightWave:s.hydro?.rightWave,
+    bowWave:s.hydro?.bowWave,middleWave:s.hydro?.middleWave,
+    board:s.hydro?.board,trimA:param.trimA||0,trimB:param.trimB||0,trimC:param.trimC||0,
     litres:s.litres,slope:s.hydro?.slope,draft:.153313-dy,mast:param.mast,net:param.net,
-    lightbar:param.lightbar||false,beam:!!s.beam,whiteLight:!!s.whiteLight,canopy:param.canopy,tankOffset:param.tankOffset,
+    lightbar:param.lightbar||false,beam:!!s.beam,lampAngle:param.lampAngle,lampTilt:param.lampTilt,lumens:s.lumens??s.lux,whiteLight:!!s.whiteLight,canopy:param.canopy,tankOffset:param.tankOffset,
     people:param.people??2,tanks:param.tanks??true,motorFitted:param.motor??true,resting:(s.paddleOn??power==='paddle')&&s.stroke<.015,
     widthExtra:param.widthExtra,heightExtra:param.heightExtra,skin:param.skin,ribHeight:param.ribHeight,ribWidth:param.ribWidth,ribSpace:param.ribSpace,
     firstPerson:watercraft&&this.view===0,reverse:s.ship.u<-.05});

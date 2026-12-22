@@ -48,7 +48,7 @@ function hullData(s,b){
   const base=s.vah.models[s.power],p=s.config||{};
   const prior=cache.get(base),board=s.hydro?.board;
   const effect=boardEffect(b,board),station=numeric(board?.station,boardShape.x);
-  if(prior&&prior.mass===b.m&&prior.draft===b.ponor&&prior.trimA===p.trimA&&prior.trimB===p.trimB&&
+  if(prior&&prior.mass===b.m&&prior.draft===b.ponor&&prior.trimA===p.trimA&&prior.trimB===p.trimB&&prior.trimC===p.trimC&&
     prior.effect===effect&&prior.station===station)return prior;
   const G=s.vah.D.cln.tvar,depth=b.ponor;
   // Same 10 cm longitudinal stations as FYZ.cln. Accumulate first area
@@ -85,7 +85,7 @@ function hullData(s,b){
   // Parallel-axis sum. The crew and outboard live on known stations, other
   // cargo is distributed under the benches, and entrained water adds inertia.
   const length=4.7,width=1.35+numeric(b.sirka);
-  const crewA=numeric(p.massA,90),crewB=n>1?numeric(p.massB,90):0,thirdSeat=n===3?90:0;
+  const crewA=numeric(p.massA,90),crewB=n>1?numeric(p.massB,90):0,thirdSeat=n===3?numeric(p.massC,90):0;
   const motor=p.motor===false?0:numeric(p.motorMass,b.motor?27:0);
   const floats=b.kanistre?numeric(p.tankMass,8):0;
   const flood=max(0,b.m-base.m);
@@ -94,9 +94,9 @@ function hullData(s,b){
   const point=(m,x,y=0)=>m*((centre-x)**2+y*y);
   const inertia=structure*(length*length+width*width)/12+point(structure,2.1)+
     point(crewA,stations.zadak,numeric(p.trimA))+point(crewB,stations.hacik,numeric(p.trimB))+
-    point(thirdSeat,stations.stred)+point(motor,-.115)+point(floats,1.98,.885+numeric(b.kanVon)+numeric(b.sirka)*.5)+
+    point(thirdSeat,stations.stred,numeric(p.trimC))+point(motor,-.115)+point(floats,1.98,.885+numeric(b.kanVon)+numeric(b.sirka)*.5)+
     (cargo+flood)*(2.8**2+1)/12+point(cargo+flood,2.03)+.55*b.m*second/wet;
-  const data={centre,air,inertia,density,draft:b.ponor,mass:b.m,trimA:p.trimA,trimB:p.trimB,effect,station};
+  const data={centre,air,inertia,density,draft:b.ponor,mass:b.m,trimA:p.trimA,trimB:p.trimB,trimC:p.trimC,effect,station};
   cache.set(base,data);
   return data;
 }

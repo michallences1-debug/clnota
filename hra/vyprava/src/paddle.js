@@ -10,14 +10,37 @@ const {zadak,hacik,stred}=plan.sedadla_x_od_zrkadla;
 export const paddleLength=1.381;
 const lengthSq=paddleLength**2;
 
-// Seats 0 and 1 belong to the network players. Seat 2 is the additional
-// central seat on the three-person boat. The rail clearance includes the
+// Logical seats are stern, bow, optional middle. In a pair the bow
+// paddles to starboard. With three, the middle takes that side and the
+// bow changes to port. The rail clearance includes the
 // shaft radius and a small gap. Sweeps stay between the flotation tanks.
 const benches=[
   {x:zadak,side:-1,base:.309,reach:.216,sweep:.348,railX:.688,railY:.300},
   {x:hacik,side: 1,base:.259,reach:.318,sweep:.242,railX:.656,railY:.357},
   {x:stred,side: 1,base:.259,reach:.255,sweep:.282,railX:.716,railY:.322},
 ];
+
+export function paddleSide(seat,people=2){
+  return seat===1&&people===3?-1:(benches[seat]||benches[0]).side;
+}
+
+// In a three-seat boat the two port blades are almost three metres
+// apart. Do not copy the instantaneous stern wave to the bow. Legacy
+// snapshots without the extra samples still have both side readings.
+export function paddleWave(seat,side,water){
+  if(seat===2&&Number.isFinite(water.middleWave))return water.middleWave;
+  if(seat===1&&side<0&&Number.isFinite(water.bowWave))return water.bowWave;
+  return (side<0?water.leftWave:water.rightWave)??0;
+}
+
+// Signed transverse first moment in kg m. Positive to starboard.
+export function crewMoment(config,crew,lean=0){
+  const people=config?.people??2;
+  const a=(config?.massA??90)*(.35*(crew?.[0]?.lean??lean)+(config?.trimA??0));
+  const b=people>1?(config?.massB??90)*(.35*(crew?.[1]?.lean??lean)+(config?.trimB??0)):0;
+  const c=people===3?(config?.massC??90)*(.35*(crew?.[2]?.lean??lean)+(config?.trimC??0)):0;
+  return a+b+c;
+}
 
 // Solve the reachable upper grip using the same Z-X-Y shoulder rotation
 // as the rig. The grip can slide back towards the chest when the rower
@@ -76,11 +99,11 @@ function immerse(out,s,z,depth,bench,nx,ny,nz,level,halfGain,rise){
 export function paddleStroke({
   seat=0,phase=0,stroke=1,lean=0,trim=0,reverse=false,steer=0,
   draft=reference,roll=0,pitch=0,heave=0,leftWave=0,rightWave=0,
-  widthExtra=0,heightExtra=0,
+  widthExtra=0,heightExtra=0,people=2,bowWave,middleWave,
   mode='paddle',side,effort,direction,stretch=0,release=0,surface
 }={},out={}){
   const bench=benches[seat]||benches[0];
-  const s=side??bench.side,source=seat===0?-1:1;
+  const s=side??paddleSide(seat,people),source=seat===0?-1:1;
   const row=mode==='paddle',cycle=phase*2*PI;
   const active=effort??Number(stroke>.014);
   const drive=row?active*sin(cycle)-(1-active)*.73:0;
@@ -118,10 +141,10 @@ export function paddleStroke({
   const z=out.torsoZ-bench.reach-bench.sweep*reach*work+.014*steer*pull;
   if(surface){
     const n=surface.normal;
-    const level=surface.offset+(s<0?surface.leftWave:surface.rightWave);
+    const level=surface.offset+paddleWave(seat,s,surface);
     return immerse(out,s,z,depth,bench,n.x,n.y,n.z,level,halfGain,rise);
   }
-  const level=draft-reference-heave+(s<0?leftWave:rightWave);
+  const level=draft-reference-heave+paddleWave(seat,s,{leftWave,rightWave,bowWave,middleWave});
   const c=cos(pitch);
   return immerse(out,s,z,depth,bench,-sin(roll)*c,cos(roll)*c,-sin(pitch),level,halfGain,rise);
 }

@@ -1,3 +1,4 @@
+import {lens,lightOutput,nominalCandela} from './optics.js';
 import * as T from 'three';
 import {clamp,smooth,mix} from './route.js';
 import {renderWaves} from './hydro.js';
@@ -35,7 +36,7 @@ export class Weather {
   this.origin=new T.Vector3();
   this.axis=new T.Vector3();
   this.day=1;this.twilight=0;this.darkness=0;
-  this.rain=0;this.clouds=.07;this.fog=0;this.beam=0;this.white=0;
+  this.rain=0;this.clouds=.07;this.fog=0;this.beam=0;this.optics=lens();this.white=0;
   this.anchor=new T.Vector2();
   this.manualPhase=0;
   const u=sky.uniforms;
@@ -100,14 +101,15 @@ export class Weather {
     lens.localToWorld(this.whiteOrigin.set(.52,1.66,2.399));
   }
   if(boatVisible&&s.beam&&boat.beamOrigin.visible){
-    const lumens=clamp(sane(s.lux,11500),0,100000);
-    this.beam=lumens/11500;
+    const lumens=clamp(sane(s.lumens??s.lux,lightOutput(cfg.lampW??108)),0,11500);
+    this.optics=lens(cfg.lampAngle);
+    this.beam=lumens/this.optics.solid/nominalCandela;
     boat.beamOrigin.getWorldPosition(this.origin);
     boat.beamTarget.getWorldPosition(this.axis).sub(this.origin).normalize();
     const spot=boat.beamOrigin.children.find(light=>light.isSpotLight);
     if(spot){
-      const theta=spot.angle,p=spot.penumbra;
-      spot.intensity=lumens/(PI*(2-cos(theta)-cos(theta*(1-p))));
+      spot.angle=this.optics.half;
+      spot.intensity=lumens/this.optics.solid;
     }
   }
   water.u.sea.value=clamp(wind*.05+(s.wave||0)*.64,0,2);

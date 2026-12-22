@@ -1,3 +1,4 @@
+import {nominalCandela,penumbra,lens} from './optics.js';
 import * as T from 'three';
 import rig from '../../../model/cln-plachta.obj';
 import canopy from '../../../model/cln-strecha.obj';
@@ -931,9 +932,8 @@ function navigationLights(mat){
   mesh.name='Nočná výstroj';
   const beamOrigin=new T.Group(),beamTarget=new T.Object3D();
   beamOrigin.name='Stred šošoviek LED';beamTarget.name='Os svetlometu';
-  const cone=18*PI/180,edge=.32;
-  const solidAngle=PI*(2-cos(cone)-cos(cone*(1-edge)));
-  const spot=new T.SpotLight(0xfff4e3,11500/solidAngle,180,cone,edge,2);
+  // Three uses inverse-square falloff for distance 0, without a far cutoff.
+  const spot=new T.SpotLight(0xfff4e3,nominalCandela,0,lens().half,penumbra,2);
   spot.name='LED 11 500 lm';spot.position.set(0,0,0);spot.target=beamTarget;
   const dark=0x1d2529,steel=0x9ca5a5,rubber=0x13181b;
   const body=new Parts(),diodes=new Parts();
@@ -1022,19 +1022,19 @@ function navigationLights(mat){
   post.block([.52,.279,2.21],[.059,.063,.071],dark);
   post.rod([.52,.18,2.19],[.52,1.625,2.399],.012,steel,9,.009);
   post.rod([.52,1.582,2.392],[.52,1.634,2.399],.02,dark,10,.034);
-  const lens=(y,r)=>[y,r,r,.52,2.399];
-  diffuser.loft([lens(1.633,.031),lens(1.638,.034),lens(1.684,.034),
-    lens(1.688,.031)],0xfffbec,12);
+  const diffuserRing=(y,r)=>[y,r,r,.52,2.399];
+  diffuser.loft([diffuserRing(1.633,.031),diffuserRing(1.638,.034),diffuserRing(1.684,.034),
+    diffuserRing(1.688,.031)],0xfffbec,12);
   post.rod([.52,1.687,2.399],[.52,1.703,2.399],.035,dark,12,.028);
   const mast=post.mesh(mat,'Žrď bieleho svetla');
   const white=diffuser.mesh(lampMaterial,'Biele svetlo 360°');
   white.castShadow=white.receiveShadow=false;
   mast.add(white);
   mesh.add(frame,beamOrigin,beamTarget,mast);
-  let last,lastLift=0;
+  let last,lastTilt,lastLift=0;
   const supportPoints=frame.geometry.attributes.position;
   const original=supportPoints.array.slice();
-  function update(mount,beam,whiteLight,lift,half){
+  function update(mount,beam,whiteLight,lift,half,angleDeg,tilt,flux){
     if(lift!==lastLift){
       // The battery stays on the floor. The long cable runs up to the
       // new deck, then both lamp frames move with it as rigid bodies.
@@ -1049,8 +1049,9 @@ function navigationLights(mat){
     }
     mast.position.set(half,lift,0);
     const type=mount==='bow'?1:mount==='roof'?2:0;
-    if(type!==last){
-      const high=type===2,angle=(high?3:2)*PI/180;
+    if(type!==last||tilt!==lastTilt){
+      const high=type===2,angle=((high?3:2)+tilt)*PI/180;
+      lastTilt=tilt;
       beamOrigin.position.set(0,(high?1.48:.554)+lift,high?-1.506:-2.116);
       beamOrigin.rotation.x=-angle;
       beamTarget.position.set(0,-65*sin(angle),-65*cos(angle)).add(beamOrigin.position);
@@ -1060,6 +1061,9 @@ function navigationLights(mat){
     mast.visible=!!whiteLight;
     beamOrigin.visible=type!==0;
     light.visible=!!(type&&beam);
+    const optics=lens(angleDeg);
+    spot.angle=optics.half;
+    spot.intensity=flux/optics.solid;
     if(light.visible&&!spot.parent)beamOrigin.add(spot);
     else if(!light.visible&&spot.parent)spot.removeFromParent();
   }
@@ -1123,9 +1127,9 @@ export function makeBoat(){
   function update({time=0,dt=0,mode='paddle',speed=0,steer=0,lean=0,wind=0,
     showCrew=true,people=3,firstPerson=false,resting=false,reverse=false,
     seat=0,crewInput=null,trimA=0,trimB=0,trimC=0,canopy=false,net=false,
-    lightbar=null,beam=false,whiteLight=false,
+    lightbar=null,beam=false,whiteLight=false,lampAngle=36,lampTilt=0,lumens=11500,
     widthExtra=0,heightExtra=0,ribHeight=20,skin=9,ribWidth=45,ribSpace=250,
-    draft:loadedDraft,litres,slope,mast=0,tankOffset=0,leftWave=0,rightWave=0,
+    draft:loadedDraft,litres,slope,mast=0,tankOffset=0,leftWave=0,rightWave=0,bowWave,middleWave,
     motorOn=mode==='motor',paddleOn=mode==='paddle',
     tanks=true,motorFitted=true,boom,board,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
     if(widthExtra!==dims.widthExtra||heightExtra!==dims.heightExtra||skin!==dims.skin||
@@ -1156,7 +1160,7 @@ export function makeBoat(){
     }
     screen.mesh.visible=!!(roof.mesh.visible&&net&&!open);
     screen.rolled.visible=!!(roof.mesh.visible&&net&&open);
-    navigation.update(lightbar,beam,whiteLight,dims.heightExtra,dims.widthExtra*.5);
+    navigation.update(lightbar,beam,whiteLight,dims.heightExtra,dims.widthExtra*.5,lampAngle,lampTilt,lumens);
     flood.update(time,water,root.quaternion,litres,slope);
     upgrades.update(gear,sail.mesh.visible,motorFitted);
     // A calm, level water surface in world axes is a tilted plane in the
@@ -1165,6 +1169,7 @@ export function makeBoat(){
     surface.normal.set(0,1,0).applyQuaternion(inverse.copy(root.quaternion).invert());
     surface.offset=Number.isFinite(loadedDraft)?loadedDraft-draft:0;
     surface.leftWave=leftWave;surface.rightWave=rightWave;
+    surface.bowWave=bowWave;surface.middleWave=middleWave;
     const inactive=mode==='motor'||mode==='paddle'?'neutral':mode;
     const motion=rowing&&!screen.mesh.visible?'paddle':inactive;
     crew.update(time,dt,motion,speed,steer,lean,stroke,bailing,
