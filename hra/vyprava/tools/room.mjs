@@ -187,12 +187,33 @@ class Room {
    for(const k of ['u','s','r','w','rw'])if(Number.isFinite(q.ship?.[k]))s.ship[k]=q.ship[k];
    s.roll=s.ship.r;s.wavePhase=q.wavePhase||0;if(q.hydro)s.hydro=q.hydro;
    s.restoreLock(q.x,q.z,q.yaw,q.lock);
+   s.arrived=!!q.arrived;
+   if(s.arrived)s.street=s.riverName();
+   for(const k of ['speed','boom','pitch'])if(Number.isFinite(q[k]))s[k]=q[k];
+   if(q.turn&&typeof q.turn==='object'){
+     for(const k of Object.keys(s.turn))if(Number.isFinite(q.turn[k]))s.turn[k]=q.turn[k];
+   }
+   for(const k of ['x','z'])s.ship[k]=s[k];
+   s.ship.a=Math.PI/2-s.yaw;
    n.elapsed=n.time=last.elapsed||0;n.length=last.length||0;
    if(Number.isSafeInteger(last.tick)&&last.tick>=0)this.tick=last.tick;
    if(Number.isSafeInteger(last.epoch)&&last.epoch>=0)this.epoch=last.epoch;
    if(last.stats)n.stats=last.stats;
    n.loss=last.loss||'';s.throttle=0;
    n.windAndWaves(0);n.readout();this.pause();
+   // Only committed measurements for this exact simulation go into the
+   // restored graphs. Never replay previous control events or held keys.
+   const rows=last.record;
+   if(Array.isArray(rows)&&rows.length&&rows.at(-1)?.length===n.record.last?.length){
+     n.record.reset();
+     for(const row of rows.slice(-300)){
+       if(Array.isArray(row)&&row[0]<=n.elapsed&&row[0]>=0&&row.every(v=>v==null||Number.isFinite(v)))n.record.push(row);
+     }
+     if(!n.record.last)n.record.sample(s,n.elapsed,true);
+   }
+ }
+ checkpoint(){
+   return {...this.snapshot(),record:this.sim.record.rows.slice(-300)};
  }
  history(){
    return {type:'history',epoch:this.epoch,rows:this.sim.record.rows.slice(-300)};

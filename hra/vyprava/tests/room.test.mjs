@@ -60,3 +60,21 @@ test('Voliteľné skrátenie plachty rešpektuje oba prahy projektu',async()=>{
  assert.equal(room.town.power,'paddle');
 });
 
+
+test('Po reštarte ostáva Sulina, poloha a posledných 300 vzoriek, klávesy sa neuplatnia',async()=>{
+ const {channel}=await import('../src/channel.js');
+ const r=await makeRoom(),p=channel.at(channel.length-39);
+ assert.ok(r.town.jump(p.x,p.z,'boat'));
+ r.town.arrived=true;r.sim.elapsed=100;r.sim.length=1829400;
+ r.town.speed=3.1;r.town.throttle=.6;r.sim.record.reset();
+ for(let i=0;i<500;i++)r.sim.record.sample(r.town,50+i/10,true);
+ const state=JSON.parse(JSON.stringify(r.checkpoint()));
+ const restored=await makeRoom(state),snapshot=restored.snapshot(true);
+ assert.ok(snapshot.boat.arrived);assert.ok(snapshot.boat.street.includes('Sulina'));
+ for(const k of ['x','z','yaw','speed'])assert.equal(snapshot.boat[k],state.boat[k]);
+ assert.equal(snapshot.boat.throttle,0);assert.equal(snapshot.running,false);
+ assert.equal(snapshot.length,1829400);assert.deepEqual(snapshot.present,[false,false]);
+ assert.equal(snapshot.record,undefined);
+ assert.equal(restored.history().rows.length,300);
+ assert.deepEqual(restored.history().rows.at(-1),state.record.at(-1));
+});

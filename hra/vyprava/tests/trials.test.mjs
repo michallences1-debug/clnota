@@ -19,7 +19,7 @@ test('Tri pohony sa skladajú v tom istom kroku a zadák pri motore nepádluje',
  assert.equal(s.throttle,.5);assert.equal(s.crewInput[0].pull,0);assert.ok(s.crewInput[1].pull>0);
  const v=s.reactions;
  assert.equal(v.motorN,200);assert.ok(v.sailN>0);assert.ok(v.paddleN>0);
- assert.equal(v.propulsion,v.sailN+v.paddleN+v.motorN);
+ assert.ok(Math.abs(v.propulsion-(v.sailN+v.paddleN+v.motorN))<1e-9);
  assert.equal(v.thrust,v.motorN+v.paddleN);
  const loaded=await makeRoom(room.snapshot());
  assert.equal(loaded.tick,room.tick);assert.equal(loaded.epoch,room.epoch);
