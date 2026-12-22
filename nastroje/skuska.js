@@ -38,6 +38,17 @@ const plav = (B, vstup, t, dt = 1 / 60, S = {}) => { S = { x: 0, z: 0, a: 0, u: 
   over(F.cln(G, { voda: 120 }).moment(.2) < F.cln(G, {}).moment(.2), 'voda v člne zhoršuje stabilitu');
 }
 
+// presnejšia fyzika: sklon, odpor, motor, kývanie
+{
+  const B = F.cln(G, {}), sam = F.cln(G, { ludia: 1 }), zs = F.cln(G, { ludia: 2, miesta: [.32, 1.75] }), zh = F.cln(G, { ludia: 2 });
+  over(Math.abs(-B.sklon - G.trim) < .001, `pozdĺžny sklon ${(-B.sklon / F.RAD).toFixed(2)}° sedí s plánom ${(G.trim / F.RAD).toFixed(2)}°`);
+  over(sam.sklon < B.sklon - .02 && zs.zrkadlo < zh.zrkadlo - .03, `dvaja vzadu: zrkadlo ${(zs.zrkadlo * 100).toFixed(0)} cm nad vodou, vpredu a vzadu ${(zh.zrkadlo * 100).toFixed(0)} cm`);
+  const v = u => .075 / (Math.log10(u * 4.2 / 1.14e-6) - 2) ** 2, tren = .5 * 1000 * 4 * B.zmoceny * v(2); over(B.odpor(2) > tren && B.odpor(2) < 5 * tren && B.odpor(2, .7) > B.odpor(2), `odpor pri 2 m/s ${B.odpor(2).toFixed(0)} N, z toho hladké trenie ${tren.toFixed(0)} N; v plytkej vode viac`);
+  let u = 0; for (let i = 0; i < 400; i++) u += (F.tahMotora(u) - B.odpor(u)) * .0005; over(F.tahMotora(0) >= 550 && F.tahMotora(0) <= 610 && F.tahMotora(u) * u < 3700 * .6, `motor: ${F.tahMotora(0)} N na mieste, pri ${(u * 3.6).toFixed(1)} km/h ${F.tahMotora(u).toFixed(0)} N, užitočný výkon ${(F.tahMotora(u) * u).toFixed(0)} W`);
+  const S = { x: 0, z: 0, a: 0, u: 0, s: 0, w: 0, r: .15, rw: 0 }; let t0 = 0, per = 0; for (let i = 1; i < 600; i++) { const p = S.r; F.krokClna(B, S, {}, 1 / 120); if (p > 0 && S.r <= 0) { per = i / 120 * 4; break; } } over(per > 1 && per < 2.6, `perióda kývania asi ${per.toFixed(1)} s`);
+  const kk = o => { const c = {}; return q => { const i = Math.min(14, Math.round(q / 30)); return c[i] ??= F.cln(G, { ...o, voda: i * 30 }); }; }, vz = o => [0, 1, 2].reduce((s, semeno) => s + F.plavba(kk(o), { vietor: 8, naraz: .45, H: .5, T: 2.6, uhol: 0, tah: 1, trvanie: 90, semeno }).voda, 0); const a = vz({}), b = vz({ zadHrana: .47 }); over(b < a, `vlna zozadu: cez výrez pri motore ${(a / 3).toFixed(1)} l, so zakrytým ${(b / 3).toFixed(1)} l`);
+}
+
 // stáčanie: čln treba kormidlovať ako na vode
 {
   const B = F.cln(G, {}), P = F.cln(G, { plachta: 2 }), R = F.cln(G, { plachta: 1 }), st = (b, v, t, S, dt) => plav(b, { stacanie: true, ...v }, t, dt, S), st2 = r => r.a / F.RAD, pad = (F0, bok) => [{ F: F0, bok }];

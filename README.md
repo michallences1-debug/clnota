@@ -57,7 +57,10 @@ git clone https://github.com/michallences1-debug/clnota.git
 - **Náklon:** počíta sa z tvaru trupu a kanistrov. Od tabuľky stability v pláne sa líši najviac o 2 %, ťažisko nákladu je podľa nej doladené.
 - **Vlny a voda v člne:** nepravidelné vlny zdvíhajú a nakláňajú čln, cez nízky bok preteká voda, tá sa prelieva a zhoršuje stabilitu. Lámajúce sa vlny sa nepočítajú.
 - **Pevnosť:** ohyb dosiek dna, výstuh a stožiara. Tlak na dno je odhad, rádovo ako v pravidlách pre malé člny. Neposudzuje lepené spoje.
-- **Odhadnuté:** ťah posádky 27 N na človeka, motor 400 N, odpor trupu a plachty.
+- **Sklon člna:** ráta sa zo skutočných miest ľudí, motora a výbavy, preto záleží na tom, kto kde sedí.
+- **Odpor vody:** trenie podľa ITTC-57, víry za zrkadlom a vlny, v plytkej vode viac. Vlnová časť je odhad.
+- **Motor:** 550 N na mieste podľa [merania časopisu YACHT](https://www.yacht.de/en/equipment/motors/engine-test-5-hp-outboards-always-enough-thrust-for-all-conditions/), s rýchlosťou klesá. Pokles je výpočet.
+- **Odhadnuté:** ťah posádky 27 N na človeka, odpor plachty, tlak vĺn na dno.
 
 Zhoda s plánom znamená zhodu dvoch výpočtov, nie skúšku na vode.
 

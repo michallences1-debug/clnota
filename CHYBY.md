@@ -6,7 +6,10 @@ Zapisuje Claude od Michala. Každú novú verziu preskúša `nastroje/strazca.mj
 
 | Č. | Chyba | Kto | Stav |
 |---|---|---|---|
-| 16 | Test `stred-view` neprejde na Windows, hľadá `/city.js` a cesta má spätnú lomku. Na hru nemá vplyv | Codex | otvorené |
+| 17 | Čln sa ráta vodorovne, nezáleží, kto kde sedí. Vo dvojici vzadu je zrkadlo o 5 cm nižšie | výpočet hotový v `FYZ.cln`, zapojí Codex | otvorené |
+| 18 | Motor ťahá 400 N pri každej rýchlosti, namerané je 550 až 610 N na mieste a s rýchlosťou menej | `FYZ.tahMotora`, zapojí Codex | otvorené |
+| 19 | Kývanie má asi o 20 % vysokú zotrvačnosť, čln sa hojdá príliš lenivo | `B.zotr`, zapojí Codex | otvorené |
+| 16 | Test `stred-view` neprejde na Windows, hľadá `/city.js` a cesta má spätnú lomku. Na hru nemá vplyv | Codex | opravené v 93abec2 |
 | 13 | LED lišta neosvetlí stromy ani kríky, ich materiál nereaguje na svetlo. V noci sú preto aj bez lampy príliš svetlé | Codex | opravené, overené v noci |
 | 14 | Lúč lišty je odrezaný na 180 m, pri 51 000 cd má byť 0,25 lx až v 450 m. V 150 m je v hre 0,6 lx namiesto 2,3 | Codex | opravené |
 | 15 | Príkon lišty nemení svetlo: aj pri 35 W dáva plných 11 500 lm | Codex | opravené, 35 W dá 3 727 lm |

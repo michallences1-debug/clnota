@@ -14,7 +14,7 @@ const kes = o => { const c = {}; return kg => { const i = Math.min(14, Math.roun
 const vlna = U => F.vlny(U, 400).H;
 function posud(uprava) {
   const o = rozvin(uprava), l = kes(o), B = l(0), P = F.cln(G, { ...o, plachta: 2 }); let voda = 0, naklon = 0, fb = 9, koniec = '';
-  for (const uh of [45, 90, 135]) { const r = F.plavba(l, { ...BURKA, uhol: uh * F.RAD, tah: 1 }); voda = Math.max(voda, r.voda); naklon = Math.max(naklon, r.naklon); fb = Math.min(fb, r.fb); koniec ||= r.koniec; }
+  for (const uh of [0, 45, 90, 135, 180]) for (const semeno of [0, 1, 2]) { const r = F.plavba(l, { ...BURKA, uhol: uh * F.RAD, tah: 1, semeno }); voda = Math.max(voda, r.voda); naklon = Math.max(naklon, r.naklon); fb = Math.min(fb, r.fb); koniec ||= r.koniec; }
   const p5 = F.pevnost(B, .5, 1.8, 0, NEISTOTA), p1 = F.pevnost(B, 1, 1.8, 0, NEISTOTA);
   return { o: uprava, trup: B.trup, v: B.maxRychlost(B.tah) * 3.6, ponor: B.ponor, volny: B.volny, vietor: F.hranica(P, .45, vlna) * 3.6, voda, naklon, fb, koniec, dvaja: B.naklon(2 * 90 * 9.81 * .45), vyst5: p5.vystuhy, vyst: p1.vystuhy, dno5: p5.dno, dno: p1.dno };
 }
@@ -34,7 +34,7 @@ Vytvoril \`node nastroje/optimalizuj.js\`. Prešlo ${vsetky.length} kombinácií
 
 **Je to výpočet, nie skúška.** Tlak vody na dno a pevnosť dreva sú odhad. Preto sa pevnosť posudzuje prísne: tlak je horná hranica, asi 1,5 až 2-krát nad nezávislým odhadom, a drevo sa berie o 20 % slabšie. Laty sa rátajú ako voľne podopreté pri laviciach a dno ako päťvrstvová preglejka ohýbaná naprieč vláknam. Nad 100 % znamená, že diel pri takej prísnosti nevyhovie.
 
-**Požiadavky:** trup do ${LIMITY.trup} kg, najviac 5 % straty rýchlosti, dno a výstuhy pod 100 % pri metrovej vlne, v búrke najviac ${LIMITY.voda} l vody. Búrka je vietor 43 km/h s nárazmi a vlny 80 cm. Limit vetra je priemer, náraz je o 45 % silnejší.
+**Požiadavky:** trup do ${LIMITY.trup} kg, najviac 5 % straty rýchlosti, dno a výstuhy pod 100 % pri metrovej vlne, v búrke najviac ${LIMITY.voda} l vody. Búrka je vietor 43 km/h s nárazmi a vlny 80 cm. Každá verzia prejde 15 plavieb: päť smerov a tri rôzne poradia vĺn, počíta sa najhoršia. Limit vetra je priemer, náraz je o 45 % silnejší.
 
 ## Najlepšie zostavy
 
@@ -53,6 +53,6 @@ ${jedna.map(([n, r]) => riadok(n, r)).join('\n')}
 - lepené spoje a chyby pri stavbe
 - lámajúce sa vlny a náraz do kmeňa alebo skaly
 - únavu materiálu a navlhnuté drevo
-- skutočný odpor trupu a ťah posádky
+- presný odpor trupu a ťah posádky: odpor je z trenia podľa ITTC-57 a odhadu vĺn, čln nikto neťahal na váhe
 `;
 fs.writeFileSync(path.join(root, 'plan', 'optimalizacia.md'), text); console.log(text);

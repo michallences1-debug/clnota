@@ -25,7 +25,7 @@ const vys = V.half.map(h => Math.max(...h.b.map(p => p[1]))), dlz = V.half.map(h
 over(dlz.every(v => v <= 2486), 'bok sa nezmestí na dĺžku tabule'); over(vys.every(v => 2 * v + 30 <= 1250), 'dva boky sa nezmestia na šírku tabule');
 
 const DNO = { vystuha: .04 }, trup = Math.round(F.cln(G, { ...DNO, vyska: .05 }).trup), o = { ...DNO, trupKg: trup }, B = F.cln(V, o), N = F.cln(V, { ...o, kanistre: false }), P0 = F.cln(G, {});
-V.hull = trup; V.m = Math.round(B.m); V.wl = Math.round(B.ponor * 1000); V.dd = B.ponor * 1000; V.fb = Math.round(B.volny * 1000);
+V.hull = trup; V.m = Math.round(B.m); V.wl = Math.round(B.ponor * 1000); V.dd = B.ponor * 1000; V.fb = Math.round(B.volnyBok * 1000);
 V.heel = Array.from({ length: 36 }, (_, d) => [d, r1(N.krivka[d].zw * 1000), Math.round(N.krivka[d].M), r1(B.krivka[d].zw * 1000), Math.round(B.krivka[d].M)]);
 const zal = [Math.floor(N.zaliatie(0)), Math.floor(B.zaliatie(0))]; V.flood = { bez: zal[0], s: zal[1] }; V.M = G.M.map(m => m[0] === 'trup' ? ['trup', trup] : m);
 V.B1 = { ...G.B1, sy: r1(at(V.S, 3700, 1)), sz: r1(at(V.S, 3700, 2)) }; V.mid = { ...G.mid, sy: 696, sz: 487 };
@@ -55,7 +55,7 @@ s = s.slice(0, a) + `pg([[${sx}-430,${10 + zv}],[${sx}+430,${10 + zv}],[${10 + z
 // texty
 z('504 kg', V.m + ' kg', s.split('504 kg').length - 1); z('~110 kg', `~${trup} kg`); z('Prázdny trup má 110 kg', `Prázdny trup má ${trup} kg`);
 const spec = (t, n) => { const r = new RegExp('<b>[^<]*</b>(\\s*<span>' + t + ')'); over(r.test(s), 'údaj ' + t); s = s.replace(r, (_, k) => `<b>${n}</b>${k}`); };
-spec('dĺžka', (loa / 1000).toFixed(2).replace('.', ',') + ' m'); spec('šírka, s kanistrami', (sir / 1000).toFixed(2).replace('.', ',') + ' m'); spec('ponor s plným', cm(V.wl) + ' cm'); spec('bok nad vodou v najnižšom bode', cm(V.fb) + ' cm'); z('bok nad vodou v najnižšom bode', `bok nad vodou, vo výreze pre motor ${cm(420 - V.wl)} cm`);
+spec('dĺžka', (loa / 1000).toFixed(2).replace('.', ',') + ' m'); spec('šírka, s kanistrami', (sir / 1000).toFixed(2).replace('.', ',') + ' m'); spec('ponor s plným', cm(V.wl) + ' cm'); spec('bok nad vodou v najnižšom bode', cm(V.fb) + ' cm'); z('bok nad vodou v najnižšom bode', `bok nad vodou, vo výreze pre motor ${cm(B.zrkadlo * 1000)} cm`);
 z('Zrkadlo je 385 mm vysoké a sklonené o 10°', 'Zrkadlo má v strede výrez široký 420 mm, v ňom je vysoké 385 mm ako v prvej verzii, aby motor s krátkou nohou siahal do vody. Po bokoch je o 50 mm vyššie. Je sklonené o 10°');
 z('S tromi latami v rozostupe 250 mm je to pod milimeter.', `S tromi latami v rozostupe 250 mm je to pod milimeter. Laty sú teraz 45 × 40 mm, položené na 45 mm stranu. V prvej verzii mali výšku 20 mm a vo vlnách boli najslabším miestom člna. Do kokpitu medzi ne vlož laťkovú rohož, aby sa o ne nezakopávalo.`);
 z('Vlep tri laty na dno', 'Vlep na dno tri laty 45 × 40 mm, konce opri o priečky a lavice a zalep ich zo všetkých strán'); z('rozrež na 2 100 mm od zrkadla', 'rozrež na 2 100 mm od zrkadla');
@@ -66,9 +66,10 @@ s = s.slice(0, sek) + `<section><h2>Čo je nové oproti prvej verzii</h2><div cl
 ${r('Laty dna', '45 × 20 mm', '45 × 40 mm', `Namáhanie pri polmetrovej vlne klesne z ${pev(P0, .5)} % na ${pev(B, .5)} % dovoleného.`)}
 ${r('Boky', '439 mm v strede', `${Math.round(at(V.S, 1370, 2))} mm v strede`, `O 5 cm viac nad vodou, pri prove o 2 cm. Voda sa cez bok preleje až pri náklone ${zal[1]}°, predtým pri 28°.`)}
 ${r('Zrkadlo', '1 200 / 860 × 391', `${sk(zs)} / 860 × ${zv}, výrez 420 × ${hv}`, 'Bok je vyšší, no motor ostáva v pôvodnej výške.')}
+${r('Doska do výrezu', 'nebola', '12 mm, asi 480 × 100', 'Odnímateľná, z odrezku tabule 6. Keď motor nie je nasadený, zastaví vlnu zozadu. Pri polmetrových vlnách ňou podľa výpočtu nevojde nič, bez nej pár litrov.')}
 ${r('Predná priečka', '906 / 456 × 452', `${ps} / 456 × ${ph}`, 'Nadväzuje na vyšší bok.')}
 ${r('Preglejka na dno', '9 mm', '9 mm, aspoň 5 vrstiev', 'Trojvrstvová by medzi latami podľa výpočtu nestačila.')}
 ${r('Prázdny trup', '110 kg', trup + ' kg', 'Hrubšie laty a vyššie boky.')}
-</tbody></table></div><p>Dno, lavice, sedadlo zadáka, zadná priečka a bočná doska sú bez zmeny. Preglejky treba stále šesť tabúľ.</p><p><b>Kanistre o 10 cm ďalej som nechal len ako možnosť.</b> Limit vetra s celou plachtou by stúpol asi o 1 km/h a náklon s dvoma ľuďmi na boku by klesol asi o 1,5°. Čln by však bol s kanistrami široký 2,35 m a pevnejšie držiaky by pridali asi 5 kg.</p><p><b>Percentá sú prísny odhad.</b> Tlak vlny na dno a pevnosť dreva nie sú zmerané. Pred lepením zaťaž kúsok dna s latou a zmeraj priehyb.</p></section>\n` + s.slice(sek);
+</tbody></table></div><p>Dno, lavice, sedadlo zadáka, zadná priečka a bočná doska sú bez zmeny. Preglejky treba stále šesť tabúľ.</p><p><b>Kam si sadnúť vo dvojici.</b> Jeden dozadu a druhý celkom dopredu. Keď sedíte zadák a stred, zadok klesne a zrkadlo je len asi 24 cm nad vodou. Keď jazdíš sám, sadni si do stredu, čln pôjde rovnejšie aj rýchlejšie.</p><p><b>Kanistre o 10 cm ďalej som nechal len ako možnosť.</b> Limit vetra s celou plachtou by stúpol asi o 1 km/h a náklon s dvoma ľuďmi na boku by klesol asi o 1,5°. Čln by však bol s kanistrami široký 2,35 m a pevnejšie držiaky by pridali asi 5 kg.</p><p><b>Percentá sú prísny odhad.</b> Tlak vlny na dno a pevnosť dreva nie sú zmerané. Pred lepením zaťaž kúsok dna s latou a zmeraj priehyb.</p></section>\n` + s.slice(sek);
 fs.writeFileSync(path.join(root, 'plan', 'cln-v2.html'), s);
 console.log(JSON.stringify({ trup, m: V.m, ponor: V.wl, bok: V.fb, loa: r1(loa), sir: r1(sir), zaliatie: zal, vysky: vys.map(r1), dlzky: dlz, zrkadlo: [zs, zv, hv], priecka: [ps, ph], hrot, laty: [pev(P0, .5), pev(B, .5)], limit: [P0, B].map((_, i) => (F.hranica(F.cln(i ? V : G, { ...(i ? o : {}), plachta: 2 }), .45, U => F.vlny(U, 400).H) * 3.6).toFixed(1)) }));
