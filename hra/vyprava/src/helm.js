@@ -34,7 +34,9 @@ const hud=()=>`<div class="hud">
  ${button('pause','Spustiť alebo pozastaviť · P','play')}
  </nav>
  <div class="instrument" id="peers" hidden aria-label="Spoločná posádka">
- <span id="count">Pripájam…</span>
+ <span id="count" role="status">Pripájam…</span>
+ <button data-act="trial" hidden title="Pokračovať samostatne bez vplyvu na spoločný čln">Hrať sám</button>
+ <button data-act="returnCrew" hidden title="Vrátiť sa k spoločnému člnu a ukončiť samostatnú skúšku">Späť k posádke</button>
  ${button('seat0','Sadnúť si dozadu','','Zadák')+button('seat1','Sadnúť si dopredu','','Predák')+button('observe','Uvoľniť miesto a sledovať','close')}
  </div><button id="lock" data-act="lock" hidden></button>
  <div class="meters"><span>${icon('wind')}<b id="wind"></b></span><span id="currentBox">${icon('water')}<b id="flow"></b></span><span id="watch"></span></div>
@@ -81,7 +83,7 @@ export class Helm {
   this.sound.set(this.settings);
   await this.progress?.('Načítavam oblohu a vodnú hladinu…');
   this.world.draw(this.sim.time,1/60);
-  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.pilot=new Pilot(this);this.instruments=new Instruments(this);this.workshop=new Workshop(this);this.touch=new Touch(this);this.connect();if(this.online)this.net=new CrewLink(this);this.updateUI();
+  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.pilot=new Pilot(this);this.instruments=new Instruments(this);this.workshop=new Workshop(this);this.touch=new Touch(this);this.connect();if(this.online)this.link=this.net=new CrewLink(this);this.updateUI();
   requestAnimationFrame(this.frame);
   setTimeout(()=>this.world.force=true,400);
   return this;
@@ -201,6 +203,8 @@ export class Helm {
  }
  action(c){
   const w=this.world,s=this.town,l=this.level,n=this.sim;
+  if(c==='trial'){this.link?.trial();return}
+  if(c==='returnCrew'){this.link?.returnToCrew();return}
   if(this.pilot.handle(c)||this.instruments.handle(c)||this.workshop.command(c))return;
   if(this.excursion){
    if(['next','boat'].includes(c)){this.pilot.board();return}

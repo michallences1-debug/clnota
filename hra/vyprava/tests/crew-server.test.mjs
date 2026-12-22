@@ -161,3 +161,19 @@ test('spam sa obmedzí, posledný vstup prejde a binárna správa odpojí', opti
   a.ws.send(Buffer.from([1, 2, 3]));
   assert.equal((await closed)[0], 1003);
 });
+
+test('Stratená odpoveď pri obnove miesta, pôvodný kľúč po potvrdení zanikne',options,async t=>{
+ const {connect,calls}=await start(t);
+ const a=await connect();
+ a.send({type:'join',seat:0});
+ const key=(await a.next('seat')).key;
+ a.ws.terminate();await until(()=>calls.presence.length===2);
+ const b=await connect();b.send({type:'join',seat:0,key});
+ await b.next('seat');b.ws.terminate();await until(()=>calls.presence.length===4);
+ const c=await connect();c.send({type:'join',seat:0,key});
+ assert.equal((await c.next('seat')).seat,0);
+ c.send({type:'input',steer:0});await until(()=>calls.handle.length===1);
+ c.ws.terminate();await until(()=>calls.presence.length===6);
+ const d=await connect();d.send({type:'join',seat:0,key});
+ assert.equal((await d.next('busy')).seat,0);
+});

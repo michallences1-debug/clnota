@@ -314,3 +314,10 @@ button svg,svg{flex-shrink:0;display:block}button span{pointer-events:none}butto
 @media(max-height:699px),(max-width:925px){#shipDev{top:113px;max-height:calc(100% - 290px)}}
 @media(max-width:540px){#shipDev{top:146px;max-height:calc(100% - 350px)}#ui .hud:has(#shipDev.slim) #compassMap{top:192px}#ui .hud:has(#shipDev:not(.slim)) #compassMap,#ui .hud:has(#shipDev:not(.slim)) #traces{display:none}#shipDev:not(.slim){width:100%}}
 @media(max-height:460px){#shipDev{top:86px;max-height:calc(100% - 179px)}}
+
+#peers [data-act=trial],#peers [data-act=returnCrew]{color:#102121;background:var(--gold);font-weight:700}
+
+@media(min-width:541px) and (max-width:925px),(min-width:541px) and (max-height:699px){
+ #ui .hud:has(#shipDev.slim) #compassMap{top:160px}
+ #ui .hud:has(#shipDev:not(.slim)) #compassMap{display:none}
+}

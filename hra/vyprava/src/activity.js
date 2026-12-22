@@ -37,6 +37,6 @@ export function livePanel(app){
  setInterval(()=>{
    if(document.hidden||detail.hidden)return;
    const n=app.net,tick=n?.queue?.at(-1)?.data?.tick;
-   stats.textContent=`${document.documentElement.dataset.version} · ${n?.ready?'pripojené':'obnovujem spojenie'} · ${fmt(app.sim.elapsed)} s · krok ${tick??'…'}`;
+   stats.textContent=`${document.documentElement.dataset.version} · ${app.link?.solo?'samostatná skúška':n?.connected?'pripojené':'obnovujem spojenie'} · ${fmt(app.sim.elapsed)} s · krok ${tick??'…'}`+((n?.connected&&app.sim.running)?` · rezerva ${Math.round(n.playback.delay)} ms · rozptyl ${Math.round(n.playback.jitter)} ms`:'');
  },600);
 }

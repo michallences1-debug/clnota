@@ -3,17 +3,19 @@ const storageKey='clnota-seat-v1';
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(storageKey))||{}}catch{return {}}};
 const store=v=>{try{sessionStorage.setItem(storageKey,JSON.stringify(v))}catch{}};
 const labels=['Zadák','Predák'];
-const lerp=(a,b,f)=>a+(b-a)*f;
-const blendKeys=['x','z','y','roll','speed','steer','boom','lean','stroke','draft','freeboard','margin','throttle','splash'];
+import {Playback,animateBoat} from './playback.js';
 export class CrewLink{
  constructor(app){
   this.app=app;this.seat=-1;this.present=[false,false];this.occupied=[false,false];this.status='Pripájam…';
-  this.queue=[];this.serial=null;this.no=0;this.forced='#pozorovatel'===location.hash;
+  this.playback=new Playback();this.queue=this.playback.frames;this.serial=null;this.no=0;this.forced='#pozorovatel'===location.hash;
   this.firstState=new Promise(done=>this.finish=done);
+  this.lostAt=performance.now();
   this.connect();
+  this.watch=setInterval(()=>this.check(),500);
+  addEventListener('online',()=>{if(!this.connected&&![0,1].includes(this.ws?.readyState))this.connect()});
   this.timer=setInterval(()=>this.input(false),140);
   addEventListener('pagehide',()=>{this.away=true;this.clear();this.ws?.close()});
-  addEventListener('pageshow',e=>{if(e.persisted){this.away=false;this.connect()}});
+  addEventListener('pageshow',e=>{if(e.persisted){this.away=false;this.offline();this.connect()}});
  }
  send(x){
   if(this.ws?.readyState!==1||this.ws.bufferedAmount>32000)return false;
@@ -21,36 +23,54 @@ export class CrewLink{
  }
  connect(){
   if(this.away)return;
-  clearTimeout(this.retry);
+  clearTimeout(this.retry);this.lastSignal=performance.now();
+  this.connected=false;
   const u=new URL('./posadka',location.href);u.protocol=location.protocol==='https:'?'wss:':'ws:';
-  const ws=this.ws=new WebSocket(u);
+  let ws;
+  try{ws=this.ws=new WebSocket(u)}
+  catch{this.offline();this.later();return}
   ws.addEventListener('message',e=>{
    if(this.ws!==ws)return;
    let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='hello'){
-    this.occupied=m.occupied;this.no=0;this.serial=null;this.revision=null;
-    const saved=read();
-    const desired=location.hash==='#predak'?1:location.hash==='#zadak'?0:undefined;
+    this.occupied=m.occupied;this.serial=null;this.revision=null;
+    this.stale=false;
     if(m.version!==document.documentElement.dataset.version){
      if(!this.stale)this.app.note('Na serveri je iná verzia. Skontrolujem aktualizáciu.');
      this.stale=true;
     }
-    const savedSeat=saved.seat===0||saved.seat===1;
-    const seat=this.forced||saved.observe?-1:savedSeat?saved.seat:desired??m.occupied.indexOf(false);
-    this.join(seat,seat===saved.seat?saved.key:undefined);
+    if(this.solo)this.send({type:'join',seat:-1});
+    else this.savedSeat();
+   }else if(this.solo){
+    // A disconnected trial may watch for recovery, but never takes a seat,
+    // transmits inputs, replaces the stored key or consumes shared telemetry.
+    if(m.type==='state'){
+     this.lastSignal=performance.now();this.connected=true;this.no=0;
+     this.occupied=m.present;this.paint();
+    }else if(m.type==='crew')this.occupied=m.occupied;
    }else if(m.type==='seat'){
     this.seat=m.seat;
-    store({seat:this.seat,key:m.key,observe:this.forced});
+    // A server-side hold may still be expiring. Keep the requested seat and
+    // its one-use recovery token while temporarily watching.
+    if(this.seat>=0)this.waiting=null;
+    if(this.seat>=0||this.waiting==null)store({seat:this.seat,key:m.key,observe:this.forced});
     this.status='';this.ready=true;
     this.app.town.seat=Math.max(0,this.seat);
     this.app.world.center();this.app.world.force=true;
     if(this.seat<0&&!this.forced)this.app.level.view=1;
     this.paint();
    }else if(m.type==='busy'){
-    if(this.seat<0)this.join(-1);
+    if(this.seat<0){
+      const old=read();
+      this.waiting=old.seat===m.seat&&!old.observe&&!this.forced?m.seat:null;
+      this.join(-1);
+    }
     this.app.note('Toto miesto už niekto obsadil. Voľné miesto si vyber hore.');
    }else if(m.type==='crew'){
     this.occupied=m.occupied;this.paint();
+    if(this.waiting!=null&&!this.occupied[this.waiting]&&this.seat<0){
+     const wanted=this.waiting;this.waiting=null;this.join(wanted,read().key);
+    }
    }else if(m.type==='history'){
      const rec=this.app.sim.record;rec.reset();this.recordEpoch=m.epoch;
      for(const row of m.rows||[])rec.push(row);
@@ -59,18 +79,81 @@ export class CrewLink{
   });
   ws.addEventListener('close',()=>{
    if(this.ws!==ws||this.away)return;
-   this.ready=false;this.status='Obnovujem spojenie…';this.seat=-1;this.queue=[];
-   this.app.sim.running=false;this.app.keys.clear();this.paint();this.app.world.force=true;
-   this.retry=setTimeout(()=>this.connect(),Math.min(8000,600*1.6**this.no++));
+   this.offline();this.later();
   });
  }
+ check(){
+  if(this.away)return;
+  const now=performance.now();
+  if(this.ws&&this.ws.readyState<2&&now-this.lastSignal>5700){
+    // A silent socket can remain OPEN for minutes after losing Wi-Fi.
+    const dead=this.ws;this.ws=null;dead.close();
+    this.offline();this.later();
+  }
+  if(!this.solo&&!this.connected&&!this.offer&&now-this.lostAt>=10000){
+   this.offer=true;this.paint();
+  }
+ }
+ later(){clearTimeout(this.retry);this.retry=setTimeout(()=>this.connect(),Math.min(6000,600*1.6**this.no++))}
+ offline(){
+  if(this.connected)this.lostAt=this.lastSignal;
+  this.connected=false;this.ready=false;this.status='Obnovujem spojenie…';this.seat=-1;
+  this.present=[false,false];this.occupied=[false,false];
+  if(!this.solo){
+    const a=this.app;
+    a.sim.running=false;this.clear();
+    const last=this.queue.at(-1)?.data;
+    if(last)this.apply(last);
+    this.playback.reset();a.world.force=true;
+  }
+  this.paint();
+ }
+ savedSeat(){
+  const saved=read();
+  const desired=location.hash==='#predak'?1:location.hash==='#zadak'?0:undefined;
+  const known=saved.seat===0||saved.seat===1;
+  const seat=this.forced||saved.observe?-1:known?saved.seat:desired??this.occupied.indexOf(false);
+  this.join(seat,seat===saved.seat?saved.key:undefined);
+ }
+ trial(){
+  if(this.solo||this.connected||!this.offer)return;
+  const a=this.app;
+  if(a.page)a.action('close');
+  if(a.excursion)a.pilot.board();
+  this.clear();
+  const dead=this.ws;this.ws=null;dead?.close();
+  this.solo=true;this.ready=false;this.seat=-1;a.net=null;
+  a.sim.running=false;a.town.seat=0;a.town.crewInput=null;a.town.throttle=0;
+  a.sim.record.reset();a.sim.readout();
+  a.world.center();a.world.force=true;
+  this.paint();a.updateUI();this.connect();
+  a.note('Samostatná skúška · tvoje zmeny zostanú len tu. W spustí jazdu.',5300);
+ }
+ returnToCrew(){
+  if(!this.solo)return;
+  const a=this.app;
+  if(!this.connected||this.ws?.readyState!==1){
+    a.note('Server je zatiaľ nedostupný. Skúška pokračuje.');
+    if(this.ws?.readyState!==0&&this.ws?.readyState!==1)this.connect();
+    return;
+  }
+  if(a.page)a.action('close');
+  this.clear();
+  this.solo=false;this.offer=false;this.ready=false;this.connected=false;
+  this.lostAt=this.lastSignal=performance.now();this.status='Nastupujem…';
+  this.serial=null;this.revision=null;this.playback.reset();
+  a.net=this;a.sim.running=false;a.sim.record.reset();
+  a.town.soloInput=null;
+  a.level.view=0;a.world.force=true;
+  this.savedSeat();this.paint();
+ }
  join(seat,key){
-  this.app.keys.clear();this.sent='';
+  this.app.keys.clear();this.app.touch?.clear();this.sent='';
   this.send({type:'join',seat,key});
  }
  choose(i){
   if(i===this.seat)return;
-  this.forced=i===-1;
+  this.forced=i===-1;this.waiting=null;
   this.join(i);
  }
  control(){
@@ -85,10 +168,10 @@ export class CrewLink{
    if(this.control())this.send({type:'set',key,value});
  }
  clear(){
-  this.app.keys.clear();this.input(true);
+  this.app.keys.clear();this.app.touch?.clear();this.input(true);
  }
  input(changed=true){
-   if(!this.ready||this.seat<0)return;
+   if(!this.ready||this.solo||this.seat<0)return;
    const a=this.app;
    const {boost,brake,hand,steer,lean,gas=0}=a.page||a.excursion||document.hidden?{boost:false,brake:false,hand:false,steer:0,lean:0}:a.input();
    const v={type:'input',boost,brake,hand,steer,lean,gas},sig=JSON.stringify(v);
@@ -97,19 +180,20 @@ export class CrewLink{
  }
  receive(m){
    if(!this.ready)return;
+   this.lastSignal=performance.now();this.connected=true;this.no=0;this.offer=false;
    const a=this.app,n=a.sim,s=a.town;
    const first=this.serial===null,teleport=this.epoch!==m.epoch;
    this.epoch=m.epoch;
+   if(first||teleport){s.mode='boat';s.power=m.boat.power;s.x=m.boat.x;s.z=m.boat.z;s.yaw=m.boat.yaw}
    if(this.revision!==m.revision){
     this.revision=m.revision;n.configure(m.config,false);
     a.refreshPanel?.();a.world.force=true;
    }
    if(this.recordEpoch!==m.epoch){n.record.reset();this.recordEpoch=m.epoch}
    if(m.samples)for(const r of m.samples)n.record.push(r);
-   if(first||teleport||!n.record.last)n.record.sample(m.boat,m.elapsed,true);
+   if(!n.record.last)n.record.sample(m.boat,m.elapsed,true);
    this.present=m.present;this.paint();
    n.running=m.running;n.loss=m.loss;n.stats=m.stats;n.length=m.length;
-   if(!n.running||teleport||!this.queue.length)this.queue=[];
    if(teleport)a.world.center();
    if(!first){
     for(const ev of m.changes)if(ev.n>this.serial){
@@ -124,8 +208,7 @@ export class CrewLink{
    }
    if(m.changes.length)this.serial=m.changes.at(-1).n;else this.serial=0;
    if(first||teleport||s.power!==m.boat.power||s.motorOn!==m.boat.motorOn||s.paddleOn!==m.boat.paddleOn||s.beam!==m.boat.beam||n.elapsed!==m.elapsed&&!n.running||s.litres!==m.boat.litres&&!n.running)a.world.force=true;
-   this.queue.push({at:performance.now(),data:m});
-   if(this.queue.length>8)this.queue.shift();
+   this.playback.push(m,this.lastSignal);
    if(!n.running||first||teleport)this.apply(m);
    if(first)this.finish();
  }
@@ -135,42 +218,35 @@ export class CrewLink{
    n.boat=s.vah.models[s.power];n.elapsed=n.time=m.elapsed;
  }
  interpolate(now){
-   const q=this.queue;
-   if(!q.length||!this.app.sim.running)return;
-   const target=now-94;
-   while(q.length>1&&q[1].at<=target)q.shift();
-   const a=q[0],b=q[1]||a;
-   this.apply(a.data);
-   if(a===b)return;
-   const f=Math.max(0,Math.min(1,(target-a.at)/Math.max(1,b.at-a.at)));
-   const x=a.data.boat,y=b.data.boat,s=this.app.town;
-   this.app.sim.elapsed=this.app.sim.time=lerp(a.data.elapsed,b.data.elapsed,f);
-   for(const k of blendKeys)if(Number.isFinite(x[k])&&Number.isFinite(y[k]))s[k]=lerp(x[k],y[k],f);
-   s.yaw=x.yaw+Math.atan2(Math.sin(y.yaw-x.yaw),Math.cos(y.yaw-x.yaw))*f;
-   if(x.hydro&&y.hydro)s.hydro={...x.hydro,pitch:lerp(x.hydro.pitch,y.hydro.pitch,f),heave:lerp(x.hydro.heave,y.hydro.heave,f)};
-   if(x.crewInput&&y.crewInput)s.crewInput=x.crewInput.map((p,i)=>{
-     const next=y.crewInput[i];
-     const delta=next.phase-p.phase;
-     return {...p,phase:(p.phase+(delta<-.5?delta+1:delta)*f+1)%1,stroke:lerp(p.stroke,next.stroke,f),lean:lerp(p.lean,next.lean,f)};
-   });
+   if(!this.app.sim.running)return;
+   const sample=this.playback.sample(now);
+   if(!sample)return;
+   const {a,b,f,time}=sample;
+   this.apply(f===1?b:a);
+   this.app.sim.elapsed=this.app.sim.time=time;
+   animateBoat(this.app.town,sample);
  }
  paint(){
    const peer=document.getElementById('peers');
    if(!peer)return;
-   const state=[this.status,this.seat,...this.present,...this.occupied].join('/');
+   const state=[this.status,this.seat,this.solo,this.connected,this.offer,...this.present,...this.occupied].join('/');
    if(this.painted===state)return;
    this.painted=state;
    peer.hidden=false;
    peer.dataset.seat=String(this.seat);
    const p=this.present.filter(Boolean).length;
-   peer.querySelector('#count').textContent=this.status||'Posádka '+p+'/2';
+   peer.querySelector('#count').textContent=this.solo?(this.connected?'Sám · server dostupný':'Samostatná skúška'):this.status||'Posádka '+p+'/2';
+   peer.querySelector('[data-act=trial]').hidden=this.solo||!this.offer||this.connected;
+   const back=peer.querySelector('[data-act=returnCrew]');
+   back.hidden=!this.solo;back.textContent=this.connected?'Späť k posádke':'Skúsiť spojenie';
+   const hide=this.solo||!this.ready;
    for(const [i,name] of labels.entries()){
     const btn=peer.querySelector('[data-act=seat'+i+']');
-    const mine=i===this.seat;
+    btn.hidden=!!hide;const mine=i===this.seat;
     btn.setAttribute('aria-pressed',String(mine));
     btn.disabled=!this.ready||(!mine&&!!this.occupied[i]);
     btn.textContent=name+(mine?' · ty':this.present[i]?' ●':this.occupied[i]?' …':' +');
    }
-   peer.querySelector('[data-act=observe]').hidden=this.seat<0;
+   peer.querySelector('[data-act=observe]').hidden=!!hide||this.seat<0;
  }
 }

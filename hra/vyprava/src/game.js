@@ -15,7 +15,7 @@ function syncBuild(){
  const version=document.documentElement.dataset.version;
  let pending=false,running=false,changed=false;
  const update=async()=>{
-  if(document.hidden||running)return;
+  if(document.hidden||running||app.link?.solo)return;
   running=true;
   try{
    if(!pending){

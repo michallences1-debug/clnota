@@ -92,7 +92,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     if (changed) sendCrew();
   }
 
-  function takeSeat(peer, index) {
+  function takeSeat(peer, index, recoveryKey) {
     vacate(peer);
     const held = seats[index];
     if (held) clearTimeout(held.timer);
@@ -101,7 +101,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
       held.peer.ws.terminate();
       room.presence(index, false); // pustí klávesy zo starého spojenia
     }
-    seats[index] = { peer, key: randomBytes(24).toString('base64url'), timer: null };
+    seats[index] = { peer, key: randomBytes(24).toString('base64url'), recoveryKey, timer: null };
     peer.seat = index;
     room.presence(index, true);
   }
@@ -111,10 +111,14 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
       observe(peer);
     } else if (index === 0 || index === 1) {
       const held = seats[index];
-      if (held && held.peer !== peer && !sameKey(held.key, key)) {
+      // If the connection died before the new seat response arrived, the
+      // previous key may reattach to that otherwise empty reservation only.
+      // It never replaces a live peer or survives the first confirmed input.
+      const recover=held&&!held.peer&&held.recoveryKey&&sameKey(held.recoveryKey,key);
+      if (held && held.peer !== peer && !sameKey(held.key, key) && !recover) {
         return send(peer, { type: 'busy', seat: index });
       }
-      if (peer.seat !== index) takeSeat(peer, index);
+      if (peer.seat !== index) takeSeat(peer, index, held?key:undefined);
       send(peer, { type: 'seat', seat: index, key: seats[index].key });
       sendCrew();
     } else return;
@@ -155,6 +159,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     } else if (msg.type === 'join') {
       if (allowed) join(peer, msg);
     } else if (peer.seat >= 0 && ['input', 'set', 'action'].includes(msg.type)) {
+      seats[peer.seat].recoveryKey=undefined;
       if (msg.type === 'input') peer.late = allowed ? null : msg; // posledný vstup (pustenie šípky) sa nestratí
       if (allowed) deliver(peer, msg);
     }

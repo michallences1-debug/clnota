@@ -30,6 +30,10 @@ Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kód
 
 Pri **T → Obnoviť nastavenia** sa vrátia pôvodné parametre obom. Čln sa nepremiestni, čas a voda v člne zostanú. **R** vráti čln na začiatok a zachová parametre. Dve osoby sú na spoločnej plavbe aj pri jednom pripojení. Voľný člen nepádluje. Pri motore obsluhuje zadák kormidlo a predák môže pokračovať v pádlovaní. Pri otvorenej mape si presun spoločného člna vyžiada potvrdenie.
 
+Po strate spojenia sa miesto na chvíľu rezervuje. Ak spoločná plavba zostane nedostupná približne 10 sekúnd, po načítaní hry sa objaví **Hrať sám**. Skúšaš vtedy lokálnu kópiu. **Späť k posádke** ukončí skúšku a načíta aktuálnu polohu aj nastavenia zo servera. Samostatnou jazdou sa spoločný stav neprepíše.
+
+Obraz sa prehráva podľa času simulácie s rezervou 108 až 245 ms podľa kolísania siete. Pri výpadku medzi snímkami sa poloha odhaduje najviac ďalších 125 ms reálneho času. Merania a CSV používajú výhradne potvrdené dáta. V lokálnej skúšobnej miestnosti na porte 8827 overíš odpojenie a návrat cez `npm run test:reconnect`.
+
 V prehliadači si zvoľ miesto hore vpravo alebo pridaj do odkazu `#zadak`, `#predak` či `#pozorovatel`. Na mobile ovládaj smer a pohon podržaním šípok. Kvalitu obrazu, pohyb kamery a zvuk si každý volí sám v nastaveniach. Pridaním `?vyvoj=1` pred značku miesta sa na tej istej plavbe zobrazí aj panel vývoja. Správy sú krátke oznamy k hre, ktoré jej správca výslovne zverejní cez `node tools/progress.mjs "Text oznamu"`.
 
 ## Overenie
