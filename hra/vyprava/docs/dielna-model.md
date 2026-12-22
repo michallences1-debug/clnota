@@ -12,6 +12,8 @@ V projekte `plan/cln.html` sú v stavebnom reze tri **pozdĺžne laty** zvnútra
 
 Pre 3D zobrazenie sú vnútorné laty dlhé 3,10 m medzi stanicami 0,60 a 3,70 m. Ližiny s menovitou dĺžkou 3,60 m sa začínajú na zrkadle. Ich presné začiatky a zakončenia sú modelovým predpokladom. Laty aj ližiny v pozdĺžnom smere sledujú zakrivenie dna.
 
+Podľa [pôdorysu plánu](https://github.com/michallences1-debug/clnota/blob/732e6d1/plan/cln.html#L215) sa krajné laty od stanice 3,16 m k stanici 3,69 m lineárne zbiehajú na 80 % menovitého rozstupu. Pri pôvodnom rozstupe 250 mm je teda pri prove v reze 3,69 m každá krajná lata 200 mm od stredu. Rovnaké zbiehanie ližín po ich koniec v 3,60 m je predpoklad modelu. Náhľad uvádza miestny rozstup v zvolenom reze.
+
 Pri presune rezu k prove klesá miestna šírka dna. Náhľad ukazuje najväčší presah krajnej laty alebo ližiny v zvolenom reze. Napríklad v stanici 1,75 m pri rozšírení trupu o 200 mm, rozstupe 650 mm a šírke laty 120 mm siaha lata približne 109 mm za hranu dna. V 3D sa zobrazí iba časť, ktorá leží na preglejke. Hmotnosť v samostatnom výpočte vychádza z troch menovitých lát.
 
 ## Vstupy modelu

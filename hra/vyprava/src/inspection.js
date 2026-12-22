@@ -79,8 +79,13 @@ export function hullProfile(dims=standardDimensions){
 // Plan cln.html, cross section and bill of materials. The three inner laths
 // and two 40 x 40 mm runners are longitudinal. All five members are laid out
 // from transverse centres. Input dimensions are mm, geometry is in metres.
-export function ribStations(dims=standardDimensions){
-  const pitch=dims.ribSpace*.001;
+// The plan view in plan/cln.html draws each outer centreline from
+// 3.16 m to 3.69 m at 80% of its original spacing. Use the same
+// projected centreline under the plywood for the paired runners.
+const taperStart=3.16,taperEnd=3.69;
+const pitchFactor=x=>1-.2*clamp((x-taperStart)/(taperEnd-taperStart),0,1);
+export function ribStations(dims=standardDimensions,x=0){
+  const pitch=dims.ribSpace*.001*pitchFactor(x);
   return [-pitch,0,pitch];
 }
 export function timbers(dims=standardDimensions){
@@ -94,14 +99,15 @@ export function timbers(dims=standardDimensions){
   return [...centres.map(y=>piece(y,false)),piece(centres[0],true),piece(centres[2],true)];
 }
 function fitted(piece,section){
-  const {offset,half,runner}=piece;
+  const {half,runner}=piece;
+  const offset=piece.offset*pitchFactor(section.x);
   const left=offset-half,right=offset+half;
   const edge=section.bottom;
   // Show nominal edges in the drawing. In 3D only material with actual
   // support on the plywood is modelled. Trim a colliding outer lath too.
   const lo=clamp(!runner&&offset>0?max(half,left):left,-edge,edge);
   const hi=clamp(!runner&&offset<0?min(-half,right):right,-edge,edge);
-  return {...piece,x:section.x,y:section.base,left,right,lo,hi,
+  return {...piece,offset,x:section.x,y:section.base,left,right,lo,hi,
     over:max(0,abs(offset)+half-edge),
     overlap:runner||!offset?0:max(0,half*2-abs(offset))};
 }
@@ -112,23 +118,36 @@ export function bottomMembers(section,dims=standardDimensions){
 export function timberProfiles(dims=standardDimensions){
   const xs=reference().bottom.map(a=>a[0]);
   return timbers(dims).map(piece=>{
-    // Split at both edges of an outer lath, including a taper to zero
-    // width at the stem. 3.43 m is the start of the width modification.
-    const axis=[piece.from,...xs.filter(x=>x>piece.from&&x<piece.to),piece.to];
-    if(dims.widthExtra)axis.push(3.43);
+    // Every change of slope needs a ring in the mesh, including the
+    // point where a wide outer lath would start to overlap the middle one.
+    const knots=[...xs,taperStart,taperEnd];
+    if(dims.widthExtra)knots.push(3.43);
+    const pitch=abs(piece.offset),half=piece.half;
+    if(!piece.runner&&pitch>2*half&&.8*pitch<2*half){
+      knots.push(taperStart+(1-2*half/pitch)*(taperEnd-taperStart)/.2);
+    }
+    const axis=[piece.from,...knots.filter(x=>x>piece.from&&x<piece.to),piece.to];
     axis.sort((a,b)=>a-b);
-    const sections=axis.map(x=>hullSection(x,dims)),run=[];
+    const sections=axis.filter((x,i)=>!i||x-axis[i-1]>1e-9).map(x=>hullSection(x,dims));
+    const run=[];
+    // On each interval the chine and both sides of the timber are linear.
+    // Insert the exact roots of their signed gaps. This keeps the 3D
+    // profile and the section drawing identical between sampled stations.
+    const gap=(s,inner)=>{
+      const d=pitch*pitchFactor(s.x);
+      return s.bottom-(inner?max(d-half,piece.runner?0:half):d+half);
+    };
     for(let i=0;i<sections.length;i++){
       const a=sections[i-1],b=sections[i];
-      if(i&&piece.offset!==0){
-        const inner=max(abs(piece.offset)-piece.half,piece.half);
-        const outer=abs(piece.offset)+piece.half;
-        const limits=b.bottom>a.bottom?[inner,outer]:[outer,inner];
-        for(const z of limits){
-          if((a.bottom-z)*(b.bottom-z)>=0)continue;
-          const x=mix(a.x,b.x,(z-a.bottom)/(b.bottom-a.bottom));
-          run.push(fitted(piece,hullSection(x,dims)));
+      if(i&&pitch){
+        const cuts=[];
+        for(const inner of [false,true]){
+          const ga=gap(a,inner),gb=gap(b,inner);
+          if(ga*gb>=0)continue;
+          const x=mix(a.x,b.x,ga/(ga-gb));
+          if(x-a.x>1e-9&&b.x-x>1e-9)cuts.push(x);
         }
+        for(const x of cuts.sort((u,v)=>u-v))run.push(fitted(piece,hullSection(x,dims)));
       }
       run.push(fitted(piece,b));
     }
@@ -339,13 +358,13 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
   const start=split+pad,end=W-pad,mid=(start+end)/2;
   const zoom=min((end-start)/.171,(low-top-19)/.156);
   const slip=over>.0001||overlap>.0001;
-  const centreOffset=members.length?dims.ribSpace*.001:0;
+  const centreOffset=abs(members[0]?.offset||0);
   const leftEdge=max(start,mid-(centreOffset+current.bottom)*zoom);
   const rightEdge=mid+(current.bottom-centreOffset)*zoom;
   const supported=clamp(rightEdge,start,end);
   const base=(top+low-16)/2+.035*zoom;
   const label=over>.0001?'Mimo dna '+mm(over)+' mm':overlap>.0001?
-    'Prekrytie '+mm(overlap)+' mm':members.length?'Rozstup '+dims.ribSpace+' mm':'Mimo výstuh';
+    'Prekrytie '+mm(overlap)+' mm':members.length?'Rozstup '+mm(centreOffset)+' mm':'Mimo výstuh';
   text('Dno',start,titleY,large,c.ink,'left',660);
   text(sk(zoom/frontScale,1)+'×',end,titleY,small,c.dim,'right',560);
   const outline=(a,b,y,h,stroke,fill,dashed=false)=>{
@@ -375,7 +394,7 @@ export function drawInspection(ctx,W,H,dims,station=1.75) {
     line(limit,top-1,limit,low-15,over>.0001?warn:c.dim,.9,true);
   }
   const refMembers=bottomMembers(original,standardDimensions);
-  const oldCentre=refMembers.length?.25:0;
+  const oldCentre=abs(refMembers[0]?.offset||0);
   const refEdge=clamp(mid+(original.bottom-oldCentre)*zoom,start,end);
   outline(max(start,mid-(oldCentre+original.bottom)*zoom),refEdge,base-.009*zoom,.009*zoom,c.ref,null,true);
   for(const p of refMembers){

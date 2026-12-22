@@ -3,6 +3,30 @@
 // the groove across changes in rendering frame rate.
 const TAU = Math.PI * 2;
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, Number.isFinite(x) ? x : a));
+const value = (x, fallback = 0) => Number.isFinite(x) ? x : fallback;
+const seats = [0, 2, 1];  // Physics order (stern, bow, middle) to boat mesh order.
+const stations = [1.96, -0.72, 0.53]; // Metres aft of the boat origin.
+
+// Project a local source onto camera right. Subtract the translations first
+// so that centimetres remain significant even at the far end of the Danube.
+// Soften distance loss for the chase camera and the bird's-eye view.
+function source(frame, x, z, y = 0) {
+  const b = frame.boat?.root?.matrixWorld?.elements;
+  const c = frame.camera?.matrixWorld?.elements;
+  if (!b || !c) return {side: clamp(x * 0.72, -0.9, 0.9), level: 1};
+  const dx = (b[12] - c[12]) + b[0]*x + b[4]*y + b[8]*z;
+  const dy = (b[13] - c[13]) + b[1]*x + b[5]*y + b[9]*z;
+  const dz = (b[14] - c[14]) + b[2]*x + b[6]*y + b[10]*z;
+  const r = Math.hypot(dx, dy, dz), right = dx*c[0] + dy*c[1] + dz*c[2];
+  return {
+    side: 0.92 * Math.tanh(right / (0.61 + 0.38*r)),
+    level: 1 / Math.sqrt(1 + 0.18 * Math.max(0, r - 1.1)),
+  };
+}
+
+function oarState() {
+  return {depth:0, wet:false, next:0, mix:0, load:0, pan:0, volume:0, remaining:0, stage:0};
+}
 const hz = note => 440 * 2 ** ((note - 69) / 12);
 const rng = seed => () => {
   seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
@@ -196,11 +220,11 @@ const FOCUS = {
 export class Sound {
   constructor() {
     this.ctx = null;
-    this.opts = {volume: 0.82, music: 0.65, muted: false};
+    this.opts = {volume: 0.82, music: 0, muted: true};
     this.frame = {scene: 'menu'};
     this.hidden = false;
     this.paddle = 0;
-    this.blades = [0, 0, 0];
+    this.blades = [oarState(), oarState(), oarState()];
     this._hide = () => this._visibility(true);
     this._show = () => this._visibility(!!globalThis.document?.hidden);
   }
@@ -275,6 +299,7 @@ export class Sound {
     this.ctx = this.master = this.surf = this.music = this.cues = this.focus = null;
     this.score = this.ambience = this.steel = null;
     this.loops = this.strings = this.noise = this.liquid = this.notes = null;
+    this.frame = {scene:'menu'};
   }
 
   _setup() {
@@ -287,7 +312,7 @@ export class Sound {
     this.nextBar = 0; this.bar = 0; this.lastScene = '';
     this.gateStep = 0; this.lastGate = -10; this.lastHit = -10;
     this.nextMix = 0; this.lastDrive = '';
-    this.paddle = 0; this.blades.fill(0);
+    this.paddle = 0; this.blades = [oarState(), oarState(), oarState()];
 
     // The soft ceiling remains strictly below full scale even during a
     // collision, a thunderclap and a horn at once.
@@ -344,12 +369,28 @@ export class Sound {
 
   _loop(id, buffer, type, frequency, q, side, rate) {
     const c = this.ctx, src = c.createBufferSource();
-    const level = gain(c, pan(c, this.ambience, side), 0);
+    const stereo = pan(c, this.ambience, side);
+    const level = gain(c, stereo, 0);
     const tone = filter(c, level, type, frequency, q);
     src.buffer = buffer; src.loop = true; src.playbackRate.value = rate;
     src.connect(tone);
     src.start(c.currentTime, this.random() * buffer.duration);
-    this.loops[id] = {level: level.gain, freq: tone.frequency, rate: src.playbackRate};
+    this.loops[id] = {level: level.gain, freq: tone.frequency, rate: src.playbackRate, pan: stereo.pan};
+  }
+
+  _layer(t, id, amount, frequency, smoothing = 0.14, side) {
+    const o = this.loops[id];
+    if (amount !== o.val) {
+      o.level.setTargetAtTime(amount, t, smoothing);
+      o.val = amount;
+    }
+    if (frequency && Math.abs(frequency - (o.f || 0)) > 1) {
+      o.freq.setTargetAtTime(frequency, t, smoothing); o.f = frequency;
+    }
+    if (o.pan && Number.isFinite(side) && (o.side == null || Math.abs(side - o.side) > 0.012)) {
+      o.pan.setTargetAtTime(side, t, smoothing);
+      o.side = side;
+    }
   }
 
   // Shared transient envelope for percussion, water and short acoustic cues.
@@ -582,10 +623,10 @@ export class Sound {
 
   // Separate nearby impacts from the continuous, wide stereo rain bed.
   // Rain on glass or a roof sounds shorter and darker than on open water.
-  _drops(t, {scene, rain, drive}) {
+  _drops(t, {scene, rain, covered}) {
     if (rain < 0.008 || t < this.clocks.drop) return;
     this.clocks.drop = t + (0.36 + this.random() * 1.33) / (0.37 + rain * 7.3);
-    const inside = scene === 'car' || drive === 'roof';
+    const inside = scene === 'car' || covered;
     const side = (this.random() * 2 - 1) * (inside ? 0.68 : 0.97);
     const pitch = (inside ? 510 : 1470) * (0.74 + this.random() * 1.22);
     const level = Math.sqrt(rain) * (0.047 + this.random() * 0.083);
@@ -599,8 +640,8 @@ export class Sound {
   }
 
   _water(t, state) {
-    const {scene, drive, storm, rain, wind, night, speed} = state;
-    const river = scene === 'river', v = speed / 18;
+    const {scene, drive, storm, rain, wind, night, flow, waves, impact} = state;
+    const river = scene === 'river';
     const due = (key, min, max) => {
       if (this.clocks[key] > t) return false;
       this.clocks[key] = t + min + this.random() * (max - min);
@@ -614,8 +655,11 @@ export class Sound {
       }
       if (due('gull', 8, 14)) this._gull(t + 1.64);
     }
-    if (due('wash', river ? 0.36 : 0.92, river ? 1.3 : 2.49)) {
-      this._splash(t, 0.087 + v * 0.18 + storm * 0.048, this.random() * 1.74 - 0.87, this.ambience);
+    if (due('wash', river ? 0.56 - 0.31 * flow : 0.92, river ? 2.25 - 1.08 * flow : 2.49)) {
+      const side = this.random() * 1.74 - 0.87;
+      const p = river ? source(state, side, -1.87) : {level:1, side};
+      const level = river ? 0.044 + flow * 0.139 + waves * 0.101 : 0.087;
+      this._splash(t, (level + storm * 0.048) * p.level, p.side, this.ambience);
     }
     if (Math.max(storm, rain) < 0.28 && wind < 39 && scene !== 'fail' && scene !== 'win' && due('birds', night ? 1.5 : 6, night ? 4 : 14)) {
       this._birds(t + 0.35, night);
@@ -624,57 +668,133 @@ export class Sound {
       this._hiss(this.ambience, t, 0.092, 1900, 480, 0.072 + this.random() * 0.12, -0.58, 0.8, 0.001);
     }
     if (!river) return;
-    if (drive === 'sail' || drive === 'reef' || drive === 'roof') {
+    if (impact > 0.11 && due('wave', 0.29, 0.49)) {
+      const h = state.state?.hydro;
+      const side = Math.sign(value(h?.rightWave) - value(h?.leftWave));
+      const p = source(state, side * 0.54, -2.13);
+      this._wood(this.ambience, t, 0.087 * impact * p.level, p.side, 81 + this.random() * 32);
+      this._splash(t + 0.025, 0.47 * impact * p.level, p.side, this.ambience);
+    }
+    if (state.grounded && flow > 0.04 && due('gravel', 0.063, 0.243)) {
+      const p = source(state, (this.random() - 0.5) * 0.62, -0.65);
+      const k = p.level * state.shallow * Math.sqrt(flow);
+      this._wood(this.ambience, t, 0.078 * k, p.side, 113 + 130 * this.random());
+      this._hiss(this.ambience, t, 0.235, 891, 198, 0.21 * k, p.side);
+    }
+    if (drive === 'sail' || drive === 'reef' || state.covered) {
       if (wind > 0.9 && due('canvas', 0.51, Math.max(0.82, 2.4 - wind * 0.037))) {
-        const strength = (state.breeze + 0.14) * (drive === 'reef' ? 0.69 : 1);
-        const side = this.random() * 0.9 - 0.45;
+        const boat = state.state, tension = clamp(Math.abs(boat?.reactions?.sail) / 160);
+        const rig = source(state, Math.sin(value(boat?.boom)) * 0.64, -0.27, 1.68);
+        const strength = (state.breeze + 0.14) * (drive === 'reef' ? 0.69 : 1) *
+          rig.level * (state.covered ? 0.36 : 1 - 0.47 * tension);
+        const side = rig.side + (this.random() - 0.5) * 0.28;
         this._hiss(this.ambience, t, 0.324, 500, 2170, 0.37 * strength, side, 1, 0.052);
         this._hiss(this.ambience, t + 0.113, 0.203, 265, 147, 0.58 * strength, side, 0.71);
         this._wood(this.ambience, t + 0.146, 0.045 * strength, side, 133);
       }
     }
     this._rowing(t, state, true);
+    this._bailing(t, state, true);
   }
 
-  _rowing(t, {paddleOn, motorOn, crew, people, effort, dt}, audible) {
-    if (!paddleOn) {
-      this.paddle = 0; this.blades.fill(0);
-      return;
-    }
-    // The local and network crews have independent stroke rates. Remember
-    // phases by value because the simulation updates the same objects.
-    if (crew) {
-      const count = Math.min(people, crew.length, 3);
-      for (let i = 0; i < 3; i++) {
-        const rower = i < count && !(motorOn && i === 0) ? crew[i] : null;
-        const strength = clamp(rower?.stroke);
-        const phase = strength > 0.014 && !rower.bailing ? clamp(rower.phase) : 0;
-        const prev = this.blades[i];
-        this.blades[i] = phase;
-        if (!audible || !phase || (phase - prev + 1) % 1 > 0.5) continue;
-        const side = i === 0 ? -0.74 : i === 1 ? (count === 3 ? -0.46 : 0.53) : 0.69;
-        this._blade(t, prev, phase, strength, side);
+  _rowing(t, frame, audible) {
+    const {paddleOn, motorOn, crew, people, effort, boat, dt, state} = frame;
+    const cfg = state?.config;
+    // A legacy replay without mesh or input data still has a stroke clock.
+    this.paddle = paddleOn && effort > 0.014 ? (this.paddle + dt * (0.62 + effort * 0.49)) % 1 : 0;
+    for (let i = 0; i < 3; i++) {
+      const oar = this.blades[i], rower = crew?.[i], mesh = seats[i];
+      const strength = clamp(rower?.stroke ?? effort);
+      const active = paddleOn && i < people && !(motorOn && i === 0) &&
+        strength > 0.014 && !rower?.bailing && (!crew || !!rower);
+      const phase = value(rower?.phase, this.paddle);
+      // The tip plane in crew.js includes the actual reach, heel, pitch,
+      // draft and the wave under this side. Never sound a stroke in air.
+      const depth = active ? clamp(value(boat?.paddleDepths?.[mesh],
+        0.24 * Math.sin(TAU * phase)), 0, 0.75) : 0;
+      const wet = depth > (oar.wet ? 0.003 : 0.012);
+      if (audible && (wet || oar.wet)) {
+        const tip = boat?.paddleTips?.[mesh];
+        const port = i === 0 || (i === 1 && people === 3);
+        const {side, level} = source(frame, tip?.x ?? (port ? -1 : 1), tip?.z ?? stations[i], tip?.y);
+        const nominal = value(i === 0 ? cfg?.forceA : i === 1 ? cfg?.forceB : null, 85);
+        const pull = Math.abs(value(rower?.pull, nominal * strength * Math.max(0, Math.sin(TAU * phase))));
+        const force = Math.sqrt(clamp(pull / 85, 0, 2.8));
+        const speed = clamp((depth - oar.depth) / Math.max(dt, 0.012) / 1.32);
+        const id = 'blade' + i;
+        if (wet && !oar.wet && t >= oar.next) {
+          const splash = 0.047 + 0.112 * speed + 0.093 * force + 0.037 * strength;
+          this._splash(t, splash * level, side, this.ambience);
+          oar.next = t + 0.126;
+        }
+        // Keep the wash in the pull proportional to the instantaneous
+        // newtons. A trailing blade in the water can be almost silent.
+        if (wet && (t >= oar.mix || !oar.wet)) {
+          if (!this.loops[id]) this._loop(id, this.liquid, 'lowpass', 1600, 0.79, 0.01, 0.72 + i * 0.037);
+          const power = clamp(depth / 0.151) * (0.036 + 0.208 * force);
+          this._layer(t, id, power * level, 1180 + 1570 * force, 0.032, side);
+          oar.mix = t + 0.042;
+          oar.load = Math.max(oar.load, power);
+          oar.pan = side;
+        }
+        if (!wet) {
+          if (this.loops[id]) this._layer(t, id, 0, null, 0.026);
+          const amount = (0.025 + 0.48 * oar.load) * level;
+          this._bubbles(this.ambience, t, 0.3, 0.94 + i * 0.041, amount, oar.pan);
+          this._hiss(this.ambience, t + 0.042, 0.215, 984, 2890, 0.5 * amount, oar.pan, 0.89, 0.037);
+          oar.load = 0;
+        }
+      } else if (this.loops['blade' + i]?.val && !wet) {
+        this._layer(t, 'blade' + i, 0, null, 0.025);
       }
-    } else {
-      const prev = this.paddle;
-      this.paddle = effort > 0.014 ? (prev + dt * (0.62 + effort * 0.49)) % 1 : 0;
-      if (audible && this.paddle) {
-        this._blade(t, prev, this.paddle, effort, 0.56);
-        if (!motorOn) this._blade(t + 0.048, prev, this.paddle, effort, -0.69);
-      }
+      oar.depth = depth;
+      oar.wet = wet;
     }
   }
 
-  _blade(t, prev, phase, effort, side) {
-    const crossed = q => prev <= phase ? prev < q && phase >= q : prev < q || phase >= q;
-    const weight = (0.29 + effort * 0.71) * (0.97 - Math.abs(side) * 0.053);
-    if (crossed(0.039)) {
-      this._splash(t, 0.298 * weight, side, this.ambience);
-      this._hiss(this.ambience, t + 0.062, 0.47, 368, 165, 0.247 * weight, side * 0.7, 1.15, 0.128);
-    }
-    if (crossed(0.49)) {
-      this._bubbles(this.ambience, t, 0.357, 0.98, 0.133 * weight, side);
-      this._hiss(this.ambience, t + 0.04, 0.219, 932, 2600, 0.063 * weight, side, 0.89, 0.044);
+  _bailing(t, frame, audible) {
+    const {state, crew, people} = frame;
+    if (!state) return;
+    const size = value(state.config?.bailSize, 4);
+    // The animation lasts 0.86 simulation seconds. Follow its progress
+    // directly so accelerated time and two separate buckets stay in sync.
+    for (let i = 0; i < 3; i++) {
+      const pail = this.blades[i];
+      const fallback = i === people - 1 ? state.bailing : 0;
+      const remaining = i < people ? clamp(crew?.[i]?.bailing ?? fallback, 0, 0.86) : 0;
+      const previous = pail.remaining;
+      pail.remaining = remaining;
+      if (!remaining && !previous) continue;
+      const start = remaining > 0 && (!previous || remaining > previous + 0.24);
+      if (start) {
+        const amount = Math.max(0, frame.previousLitres - frame.litres);
+        pail.stage = 0;
+        pail.volume = Math.sqrt(clamp(Math.min(amount || size, size) / 4, 0.008, 2.75));
+      }
+      if (!audible) {
+        pail.stage = remaining <= 0.274 ? 2 : remaining <= 0.493 ? 1 : 0;
+        continue;
+      }
+      const sign = i === 0 ? -1 : 1;
+      const z = stations[i] - (i === 0 ? 0.19 : 0.384);
+      if (start) {
+        const p = source(frame, sign * 0.37, z, 0.13);
+        this._wood(this.ambience, t, 0.065 * p.level, p.side, 157);
+        this._bubbles(this.ambience, t, 0.246, 0.63, 0.21 * pail.volume * p.level, p.side);
+        this._hiss(this.ambience, t, 0.244, 238, 1410, 0.27 * pail.volume * p.level, p.side, 0.78, 0.053);
+      }
+      // The bucket tips at f=0.423. The first droplets strike the river
+      // at f≈0.7 (crew.js), on opposite sides for the two network seats.
+      if (pail.stage < 1 && remaining <= 0.493) {
+        pail.stage = 1;
+        const p = source(frame, sign * 0.84, z, 0.56);
+        this._hiss(this.ambience, t, 0.309, 1440, 492, 0.33 * pail.volume * p.level, p.side, 0.79, 0.054);
+      }
+      if (pail.stage < 2 && remaining <= 0.274) {
+        pail.stage = 2;
+        const p = source(frame, sign * 1.29, z);
+        this._splash(t, 0.48 * pail.volume * p.level, p.side, this.ambience);
+      }
     }
   }
 
@@ -739,59 +859,93 @@ export class Sound {
     layer('car', 0.079 + load * 0.067 + Math.min(crank / 146000, 0.042), 580 + crank * 0.138 + load * 825, 0.078);
   }
 
-  _mix(t, state) {
-    // Smooth parameter changes at 20 Hz instead of enqueueing AudioParams
-    // every render frame. These figures are intentionally independent of FPS.
-    const {scene, storm, rain, breeze, speed, effort, throttle, hull} = state;
+  _outboard(t, s, active) {
+    if (!active) {
+      if (this.loops.motor) this._layer(t, 'motor', 0, null, 0.075);
+      this._layer(t, 'prop', 0, null, 0.11);
+      return;
+    }
+    const boat = s.state, p = source(s, 0.106, 2.46, 0.14);
+    if (!this.loops.motor) this._loop('motor', engine(this.ctx, false), 'lowpass', 1450, 0.7, -0.1, 0.45);
+    const motor = this.loops.motor;
+    if (this.lastDrive !== 'motor') {
+      this._wood(this.ambience, t, 0.11 * p.level, p.side, 119);
+      this._hiss(this.ambience, t, 0.39, 670, 230, 0.39 * p.level, p.side);
+      motor.rate.setValueAtTime(0.35, t);
+    }
+    // Estimate greater load while starting from rest. As the hull picks
+    // up speed at the same throttle, the propeller gradually unloads.
+    // Motor thrust is separate from the sail and paddles.
+    const gas = boat?.lock?.active ? 0 : s.throttle;
+    const thrust = gas ? value(boat?.reactions?.motorN, gas * value(boat?.config?.motorThrust, 400)) : 0;
+    const direction = Math.sign(value(boat?.throttle, thrust));
+    const advance = direction * value(boat?.ship?.u, s.speed);
+    const slip = clamp(1 - advance / (0.65 + 4.7 * Math.sqrt(gas)), 0, 1.35);
+    const load = clamp(Math.sqrt(Math.abs(thrust) / 400) * (0.24 + 0.76 * slip), 0, 1.45);
+    // The sample has 64 combustion pulses per second at unity playback.
+    const rev = 0.3 + 1.12 * gas ** 0.81 * (1 - 0.118 * load);
+    const ripple = 0.01 * Math.sin(4.6*t) + 0.014 * Math.sin(1.91*t);
+    const rate = rev * (1 + ripple * (1 - 0.58 * gas));
+    motor.rate.setTargetAtTime(rate, t, gas > (motor.gas || 0) ? 0.21 : 0.134);
+    motor.gas = gas;
+    this._layer(t, 'motor', (0.071 + rev * 0.041 + load * 0.029) * p.level,
+      819 + rev * 825 + 295 * load, 0.093, p.side);
+    this._layer(t, 'prop', (0.009 + gas * 0.115 + load * 0.092) * p.level,
+      276 + rev * 234 + load * 178, 0.113, p.side);
+  }
+
+  _mix(t, s) {
+    // Smooth sustained layers at 20 Hz. Transients follow blade and water
+    // contact on the render frame even between these updates.
+    const {scene, storm, rain, breeze, speed, effort, hull, waves} = s;
     const river = scene === 'river', menu = scene === 'menu', car = scene === 'car';
     const fly = scene === 'fly', city = car || fly || scene === 'walk';
-    const v = river ? speed / 18 : (car || fly) ? speed / 31 : 0;
+    const v = river ? s.flow : (car || fly) ? speed / 31 : 0;
     const u = river ? breeze : fly ? 0.17 + v * 0.41 + 0.42 * breeze :
       car ? 0.085 + 0.14 * breeze + 0.19 * v : 0.085 + 0.48 * breeze;
-    const ambient = scene === 'pause' ? 0.17 : scene === 'fail' ? 0.27 : 1;
+    const ambient = scene === 'pause' ? 0.11 : scene === 'fail' ? 0.27 : 1;
     this.ambience.gain.setTargetAtTime(ambient, t, 0.08);
     this.score.gain.setTargetAtTime(scene === 'pause' ? 0.26 : scene === 'fail' ? 0.09 : 1, t, 0.1);
     const gust = 0.8 + 0.13 * Math.sin(t * 0.72) + 0.12 * Math.sin(t * 1.87 + 1.3);
     const swell = 0.87 + 0.17 * Math.sin(t * 1.4) + 0.09 * Math.sin(t * 2.19);
     const flow = city ? 0.064 + v * (car ? 0.134 : 0.046) :
-      0.066 + (menu ? 0.001 : 0) + v * 0.142 + storm * 0.059;
-    const layer = (id, value, frequency, smoothing = 0.14) => {
-      const o = this.loops[id];
-      if (value !== o.val) {
-        o.level.setTargetAtTime(value, t, smoothing);
-        o.val = value;
-      }
-      if (frequency && Math.abs(frequency - (o.f || 0)) > 1) {
-        o.freq.setTargetAtTime(frequency, t, smoothing); o.f = frequency;
-      }
-    };
+      (river ? 0.044 + 0.057 * waves : menu ? 0.067 : 0.066) + v * 0.129 + storm * 0.051;
+    const layer = (id, amount, frequency, smoothing, side) => this._layer(t, id, amount, frequency, smoothing, side);
     layer('left', flow * swell, (city ? 164 : 315) + 128 * swell + 132 * v);
     layer('right', flow * (1.7 - 0.87 * swell), (city ? 406 : 665) - 154 * swell + 171 * v);
-    layer('foam', ((city ? 0.006 : 0.009) + v * (car ? 0.055 : 0.038)) * swell, 2240 + v * 570);
-    layer('wind', (0.059 + u * 0.293 + storm * 0.17) * gust, 141 + gust * 126 + u * 95);
-    layer('gust', (0.011 + u * 0.057 + storm * 0.056) * gust, 527 + gust * 557);
+    layer('foam', ((city ? 0.006 : 0.009) + v * (car ? 0.055 : 0.047)) * swell, 2240 + v * 570);
+    const from = s.windPan;
+    layer('wind', (0.056 + u * 0.263 + storm * 0.17) * gust, 141 + gust * 126 + u * 95, 0.17, -0.23 + from * 0.43);
+    layer('gust', (0.011 + u * 0.057 + storm * 0.056) * gust, 527 + gust * 557, 0.17, 0.34 + from * 0.51);
     const wet = rain ** 0.82 * (car ? 0.047 : 0.065);
-    layer('rainL', wet * (0.89 + 0.13 * gust), (car ? 1180 : 4170) + 580 * rain);
-    layer('rainR', wet * (1.11 - 0.15 * gust), (car ? 1840 : 5330) + 480 * rain);
-    const wash = city ? 0 : (0.034 + v * 0.086 + rain * 0.043 + storm * 0.022);
+    layer('rainL', wet * (0.89 + 0.13 * gust), (car ? 1180 : s.covered ? 2670 : 4170) + 580 * rain);
+    layer('rainR', wet * (1.11 - 0.15 * gust), (car ? 1840 : s.covered ? 3330 : 5330) + 480 * rain);
+    const wash = city ? 0 : (0.028 + v * (0.093 + 0.029 * s.shallow) + rain * 0.043 + storm * 0.022 + waves * 0.026);
     layer('rippleL', wash * swell, 2260 + 998 * v);
     layer('rippleR', wash * (1.7 - 0.82 * swell), 3240 + 991 * v);
+    if (river) {
+      const h = s.state?.hydro;
+      const stream = Math.sqrt(clamp(value(h?.inflow) / 23));
+      const slosh = clamp(s.litres / 25) * clamp(Math.abs(value(h?.slopeRate)) * 0.51);
+      if (stream > 0 || this.loops.intake) {
+        if (!this.loops.intake) this._loop('intake', this.liquid, 'lowpass', 1990, 0.68, 0.11, 0.84);
+        const p = source(s, 0.73 * Math.sign(value(h?.impact)), -0.46);
+        layer('intake', 0.205 * stream * p.level, 1250 + 1400 * stream, 0.055, p.side);
+      }
+      if (slosh > 0 || this.loops.bilge) {
+        if (!this.loops.bilge) this._loop('bilge', this.liquid, 'lowpass', 915, 0.91, -0.1, 0.405);
+        const p = source(s, value(h?.slosh), 0.26);
+        layer('bilge', 0.167 * slosh * p.level, 619 + 402 * slosh, 0.087, p.side);
+      }
+    } else {
+      for (const id of ['intake', 'bilge', 'blade0', 'blade1', 'blade2']) {
+        if (this.loops[id]?.val) layer(id, 0, null, 0.046);
+      }
+    }
     if (car) this._car(t, speed, effort, layer);
     else if (this.loops.car) layer('car', 0);
-    const motor = river && state.motorOn;
-    if (motor && this.lastDrive !== 'motor') {
-      if (!this.loops.motor) this._loop('motor', engine(this.ctx, false), 'lowpass', 1450, 0.7, -0.1, 0.45);
-      this._wood(this.ambience, t, 0.11, -0.07, 119);
-      this._hiss(this.ambience, t, 0.39, 670, 230, 0.39);
-      this.loops.motor.rate.setValueAtTime(0.35, t);
-    }
-    // The propeller must idle even while sail or oars carry the hull.
-    // The 64 Hz buffer spans about 1,150–5,450 rpm at these ratios.
-    const rev = 0.3 + 1.12 * throttle ** 0.81;
-    const rate = rev * (1 + 0.008 * Math.sin(4.6 * t) + 0.014 * Math.sin(t * 1.91));
-    if (motor) this.loops.motor.rate.setTargetAtTime(rate, t, 0.138);
-    if (this.loops.motor) layer('motor', motor ? 0.076 + rev * 0.051 : 0, motor ? 946 + rev * 810 : 680, 0.083);
-    layer('prop', motor ? 0.012 + throttle * 0.19 : 0, 288 + rev * 247, 0.106);
+    const motor = river && s.motorOn;
+    this._outboard(t, s, motor);
     if (scene !== 'pause') this.lastDrive = motor ? 'motor' : car ? 'car' : '';
     if (river && hull < 25 && this.clocks.leak < t) {
       this._wood(this.ambience, t, 0.081, -0.49, 94);
@@ -802,11 +956,30 @@ export class Sound {
 
   update({scene = 'menu', dt = 0, speed = 0, drive = 'paddle', wind = 0,
           storm = 0, rain, night = false, effort = 0, hull = 100,
-          motorOn, paddleOn, throttle, crew, people} = {}) {
+          motorOn, paddleOn, throttle, crew, people, state, boat, camera} = {}) {
     const s = this.frame;
+    s.state = state; s.boat = boat; s.camera = camera;
     s.scene = scene; s.drive = drive; s.night = !!night;
     s.dt = clamp(dt, 0, 0.25); s.speed = clamp(Math.abs(speed), 0, scene === 'walk' ? 7 : scene === 'river' ? 18 : 31);
-    s.wind = clamp(Math.abs(wind), 0, 171);
+    const river = scene === 'river', h = state?.hydro, forces = state?.reactions;
+    // Speed relative to water (m/s) suppresses a fictitious wake while
+    // drifting with the current. Apparent wind includes the boat motion.
+    const relative = Math.hypot(value(state?.ship?.u, s.speed), value(state?.ship?.s));
+    s.flow = river ? clamp(Math.log1p(relative) / Math.log(7)) : 0;
+    s.waves = river ? clamp(value(state?.wave) * 1.24 + Math.abs(value(h?.heaveRate)) * 0.31) : 0;
+    s.impact = river ? clamp(value(forces?.impact) / 1.49) : 0;
+    const clearance = value(state?.depth, 10) - value(h?.groundDraft, value(state?.draft, 0.15));
+    s.shallow = river ? clamp(1 - clearance / 0.16) : 0;
+    s.grounded = river && clearance <= 0;
+    s.previousLitres = value(s.litres);
+    s.litres = river ? clamp(state?.litres, 0, 1500) : 0;
+    s.covered = river && (drive === 'roof' || !!state?.config?.canopy && drive !== 'sail' && drive !== 'reef');
+    s.wind = clamp(river ? value(forces?.apparent, Math.abs(wind)) : Math.abs(wind), 0, 171);
+    const angle = value(forces?.apparentSide, value(forces?.rel)) * Math.PI / 180;
+    const m = boat?.root?.matrixWorld?.elements, c = camera?.matrixWorld?.elements;
+    const across = Math.sin(angle), fore = -Math.cos(angle);
+    s.windPan = !river ? 0 : m && c ?
+      (m[0]*across + m[8]*fore)*c[0] + (m[1]*across + m[9]*fore)*c[1] + (m[2]*across + m[10]*fore)*c[2] : across;
     s.breeze = Math.min(1, s.wind / 32) + 0.22 * Math.log1p(Math.max(0, s.wind - 32) / 23);
     s.storm = clamp(storm); s.rain = clamp(rain ?? storm);
     s.effort = clamp(effort); s.hull = clamp(hull, 0, 100);
@@ -818,6 +991,10 @@ export class Sound {
     if (!this.ctx || this.hidden || this.ctx.state !== 'running') return;
     const t = this.ctx.currentTime;
     if (scene !== this.lastScene) {
+      if (scene !== 'river' && scene !== 'pause') {
+        this.paddle = 0;
+        this.blades = [oarState(), oarState(), oarState()];
+      }
       if (scene === 'win' || scene === 'menu' && this.lastScene !== 'pause') {
         this.bar = 0;
         this.nextBar = t + (scene === 'win' ? 1.8 : 0.08);
@@ -829,7 +1006,10 @@ export class Sound {
     }
     if (this.opts.muted || !this.opts.volume) {
       // Continue the rowing phase even with the sound off.
-      if (scene === 'river') this._rowing(t, s, false);
+      if (river) {
+        this._rowing(t, s, false);
+        this._bailing(t, s, false);
+      }
       return;
     }
     this._flush(t);
@@ -845,8 +1025,11 @@ export class Sound {
     }
   }
 
-  fx(type, side = 0) {
+  fx(type, side = 0, detail) {
     if (!this.ctx || this.hidden || this.opts.muted || !this.opts.volume) return;
+    // The animation carries a separate timer for each bucket. The event
+    // is still used for callers without simulation state.
+    if (type === 'bail' && this.frame.state) return;
     const t = this.ctx.currentTime + 0.003, bus = this.cues, p = clamp(side, -1, 1);
     if (t < this.cueTimes[type]) return;
     this.cueTimes[type] = t + (INTERVAL[type] || 0.035);
@@ -894,32 +1077,52 @@ export class Sound {
         this._bell(t + 0.138, 76, 0.067, p * 0.6);
         break;
       case 'crash':
-        if (t - this.lastHit < 0.125) return;
+      case 'scrape': {
+        if (t - this.lastHit < 0.19) return;
         this.lastHit = t;
-        this._tone(bus, t, 0.68, 148, 42, 0.36, p, 0.003);
-        this._tone(bus, t, 0.46, 91, 48, 0.22, -p, 0.006);
-        this._hiss(bus, t, 0.35, 1830, 97, 0.86, p, 0.51, 0.002);
-        this._wood(bus, t + 0.031, 0.237, p, 216);
-        this._wood(bus, t + 0.129, 0.154, -p, 173);
-        this._splash(t + 0.059, 0.91, p);
-        this._splash(t + 0.144, 0.68, -p);
+        const frame = this.frame, s = frame.state;
+        const river = frame.scene === 'river', car = frame.scene === 'car';
+        const gravel = type === 'scrape' || detail === 'Plytčina' || detail === 'Dno';
+        const bank = detail === 'Breh';
+        const speed = Math.max(value(frame.speed), Math.abs(value(s?.speed)));
+        const mass = river ? value(s?.hydro?.mass, 310) : 310;
+        const k = frame.scene === 'menu' ? 1 :
+          clamp(0.13 + Math.sqrt(Math.max(0, mass) / 310) * speed / (car ? 11 : 4.1), 0.13, 1.13);
+        const point = river ? source(frame, Math.tanh(value(s?.ship?.s)) * 0.65,
+          value(s?.ship?.u) < 0 ? 1.96 : -2.13) : {side:0, level:1};
+        const direction = p || point.side, amount = k * point.level;
+        if (gravel) {
+          this._hiss(bus, t, 0.58, 580, 188, 0.71 * amount, direction, 0.7);
+          this._hiss(bus, t + 0.061, 0.43, 2820, 620, 0.37 * amount, direction, 1.6);
+          for (let i = 0; i < 5; i++) this._wood(bus, t + i * 0.063 + this.random() * 0.038,
+            (0.081 + this.random() * 0.052) * amount, direction, 112 + this.random() * 131);
+        } else {
+          this._tone(bus, t, 0.54, bank ? 106 : 158, 44, 0.31 * amount, direction, 0.003);
+          this._hiss(bus, t, bank ? 0.53 : 0.32, bank ? 728 : 1860, 96,
+            (bank ? 0.58 : 0.78) * amount, direction, 0.55, 0.002);
+          this._wood(bus, t + 0.033, 0.206 * amount, direction, bank ? 121 : 225);
+          if (!bank) {
+            this._tone(bus, t + 0.014, 0.28, 297, 189, 0.085 * amount, direction, 0.005);
+            this._wood(bus, t + 0.104, 0.136 * amount, direction, 174);
+          }
+        }
+        if (river) this._splash(t + 0.049, amount * (gravel ? 0.36 : bank ? 0.85 : 0.64), direction);
         break;
-      case 'scrape':
-        if (t - this.lastHit < 0.25) return;
-        this.lastHit = t;
-        this._hiss(bus, t, 0.57, 580, 188, 0.77, p, 0.7);
-        this._hiss(bus, t + 0.061, 0.42, 2820, 620, 0.38, p, 1.6);
-        for (let i = 0; i < 5; i++) this._wood(bus, t + i * 0.063 + this.random() * 0.038,
-          0.081 + this.random() * 0.052, p, 112 + this.random() * 131);
-        break;
+      }
       case 'bail':
         this._wood(bus, t, 0.097, -0.13, 118);
-        this._hiss(bus, t, 0.39, 258, 1670, 0.67, -0.15, 0.78, 0.117);
-        this._splash(t + 0.176, 0.61, p || 0.83);
+        this._hiss(bus, t, 0.39, 258, 1670, 0.53, -0.15, 0.78, 0.117);
+        this._splash(t + 0.57, 0.54, p || 0.83);
         break;
-      case 'splash':
-        this._splash(t, 0.62, p);
+      case 'splash': {
+        const s = this.frame.state, h = s?.hydro;
+        if (s && detail === 'Voda cez bok') {
+          const point = source(this.frame, Math.sign(value(h?.impact, s.roll)) * 0.73, -0.51);
+          const level = Math.sqrt(clamp(value(h?.inflow) / 19));
+          this._splash(t, point.level * (0.105 + 0.49 * level), p || point.side);
+        } else this._splash(t, 0.62, p);
         break;
+      }
       case 'rescue':
         this._splash(t, 0.56, p);
         for (const [i,n] of [62,69,74].entries()) this._bell(t + i * 0.165, n, 0.093, p * (1 - 0.4 * i));
