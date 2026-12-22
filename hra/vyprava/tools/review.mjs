@@ -1,0 +1,98 @@
+// Isolated QA port. Do not send test manoeuvres to the live server.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {WebSocket} from 'ws';
+import {catalog} from '../src/readings.js';
+import {chromium} from 'playwright-core';
+import {existsSync,mkdirSync} from 'node:fs';
+const executablePath=[process.env.BROWSER_PATH,'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+ '/usr/bin/chromium','/usr/bin/google-chrome','C:/Program Files/Google/Chrome/Application/chrome.exe'].find(p=>p&&existsSync(p));
+mkdirSync('test-results',{recursive:true});
+const b=await chromium.launch({executablePath,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
+const errors=[];
+let peer;
+try{
+ const p=await b.newPage({viewport:{width:1360,height:855},acceptDownloads:true});
+ const sleep=n=>p.waitForTimeout(n);
+ p.setDefaultTimeout(105000);
+ p.on('pageerror',e=>{errors.push(e.message);console.error(e.message,e.stack?.slice(0,200))});
+ p.on('console',m=>{if(m.type()==='error'){const e=m.text().slice(0,360);errors.push(e);console.error(e)}});
+ let last;
+ p.on('websocket',w=>w.on('framereceived',d=>{const m=JSON.parse(d.payload);if(m.type==='state')last=m}));
+ const snap=async id=>p.screenshot({path:'test-results/review-'+id+'.jpg',quality:94});
+ const action=k=>p.locator('[data-act="'+k+'"]').click();
+ const wait=async cond=>{for(let i=0;i<100;i++){if(cond())return;await sleep(100)}throw Error('Chýba odpoveď '+String(cond))};
+ await p.addInitScript(()=>{localStorage.setItem('clnota.local.v1',JSON.stringify({prefs:{quality:'low',muted:true}}))});
+ await p.goto('http://127.0.0.1:8827/#zadak',{waitUntil:'domcontentloaded'});
+ await p.waitForSelector('#startup',{state:'detached'});
+ await p.waitForSelector('#peers[data-seat="0"]');
+ await p.keyboard.press('r');await sleep(400);
+ await p.keyboard.press('t');await action('defaults');await action('applyDefaults');
+ await p.waitForFunction(()=>document.querySelector('#changeBy')?.textContent.includes('obnovené'));
+ await p.keyboard.press('Escape');
+ await sleep(400);
+ if(!last.boat.paddleOn){await p.keyboard.press('1');await wait(()=>last.boat.paddleOn);await sleep(300)}
+ if(last.boat.motorOn){await p.keyboard.press('3');await wait(()=>!last.boat.motorOn);await sleep(300)}
+ peer=new WebSocket('ws://127.0.0.1:8827/posadka',{origin:'http://127.0.0.1:8827'});
+ const send=o=>peer.send(JSON.stringify(o));
+ peer.on('open',()=>send({type:'join',seat:1}));
+ await wait(()=>last.present[1]);
+ await p.keyboard.down('w');await wait(()=>last.running);
+ const start=last.elapsed;
+ await wait(()=>last.elapsed>start+.6);
+ await p.keyboard.down('e');await wait(()=>last.elapsed>start+1.6);
+ await p.keyboard.up('e');await p.keyboard.down('q');await wait(()=>last.elapsed>start+2.6);
+ await p.keyboard.up('q');await p.keyboard.up('w');
+ await p.keyboard.press('p');await wait(()=>!last.running);
+ const base=last;
+ await p.keyboard.press('y');
+ await p.waitForSelector('.tripMarker');await snap('live');
+ const seek=p.locator('[data-r="seek"]');
+ const end=Number(await seek.inputValue());
+ assert.ok(end>=15);
+ await seek.press('Home');
+ assert.equal(await seek.inputValue(),'0');
+ await p.locator('[data-r="speed"]').selectOption('.5');
+ await p.locator('[data-r="play"]').click();await sleep(730);
+ const pos=Number(await seek.inputValue());assert.ok(pos>0);
+ if(await p.locator('[data-r="play"]').innerText()==='Zastaviť')await p.locator('[data-r="play"]').click();
+ const graph=p.locator('.tripGraph').first(),box=await graph.boundingBox();
+ await graph.click({position:{x:box.width*.63,y:24}});
+ const ratio=Number(await seek.inputValue())/end;
+ assert.ok(Math.abs(ratio-.63)<.12);
+ const markers=await p.locator('.tripMarker').evaluateAll(nodes=>nodes.map(el=>el.style.left));
+ assert.equal(markers.length,4);assert.equal(new Set(markers).size,1);
+ await p.locator('[data-r="group"]').selectOption({label:'Pádlovanie'});
+ await p.locator('select[data-key="2"]').selectOption('speed');
+ await snap('paddles');
+ assert.equal(last.tick,base.tick);assert.equal(last.epoch,base.epoch);
+ assert.equal(last.boat.x,base.boat.x);
+ await p.keyboard.press('Escape');
+ send({type:'action',name:'reset'});await wait(()=>last.epoch>base.epoch);
+ await sleep(500);
+ await p.keyboard.press('i');
+ await p.locator('.recordFoot [data-act="review"]').click();
+ await p.waitForSelector('.tripMarker');
+ const previous=p.locator('[data-r="previous"]');
+ assert.equal(await previous.getAttribute('aria-pressed'),'true');
+ assert.equal(Number(await seek.inputValue()),end);
+ await p.locator('.tripPoints button').first().click();
+ await p.setViewportSize({width:390,height:844});await sleep(420);
+ await snap('phone');
+ assert.ok(await p.locator('#sheet .drawer').evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+ const [exported]=await Promise.all([p.waitForEvent('download'),p.locator('[data-r="export"]').click()]);
+ await exported.saveAs('test-results/review.csv');
+ const rows=readFileSync('test-results/review.csv','utf8').trim().split('\r\n');
+ assert.equal(rows.length,end+2);
+ assert.ok(rows.every(r=>r.split(';').length===catalog.length+1));
+ await p.reload({waitUntil:'domcontentloaded'});
+ await p.waitForSelector('#startup',{state:'detached'});
+ await p.waitForSelector('#peers[data-seat="0"]');
+ await p.keyboard.press('y');await p.waitForSelector('.tripMarker');
+ assert.equal(await previous.getAttribute('aria-pressed'),'true');assert.equal(Number(await seek.inputValue()),end);
+ assert.equal(last.tick,base.tick);assert.deepEqual(errors,[]);
+ console.log('Súbežné grafy, prehrávanie, presun kurzora, reset druhým hráčom, CSV, mobil a obnova OK',rows.length-1,'riadkov');
+}finally{
+ if(peer?.readyState===WebSocket.OPEN){peer.send(JSON.stringify({type:'leave'}));peer.close()}
+ await b.close();
+}

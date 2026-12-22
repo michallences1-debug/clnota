@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+test-results/
+*.log
+.DS_Store
+*.app/
+*.zip
+
+__pycache__/
+*.pyc
+
+.codex/
+.claude/

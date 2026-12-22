@@ -4,6 +4,12 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 
 **Všetko je vypočítané, nie odskúšané.**
 
+## Spoločná plavba v prehliadači
+
+Obaja hráči použijú rovnaký odkaz zo spoločného vlákna. Miesto zadáka a predáka, poloha člna aj nastavenia fyziky sa zdieľajú na jednom serveri. Pokyny na vývoj a zoznam ovládacích prvkov sú v [návode simulátora](hra/vyprava/README.md).
+
+Samostatnú skúšku bez pripojenia spustíš po stiahnutí súboru [hra/vyprava/index.html](hra/vyprava/index.html). Pôvodná ukážka v `hra/index.html` zostáva prístupná osobitne.
+
 ## Čo je kde
 
 | Súbor | Obsah |
