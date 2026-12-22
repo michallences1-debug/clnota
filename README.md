@@ -15,7 +15,39 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `model/cln-plachta.obj` | Čln s postavenou plachtou |
 | `model/cln-strecha.obj` | Čln s plachtou ako strechou |
 | `model/cln-data.json` | Hmotnosti, rozmery, stabilita a limity vetra |
+| `hra/index.html` | **Hrateľná ukážka:** čln na 10 km Váhu, prúd, vietor, plachta, vyhodnotenie. Otvor dvojklikom, internet netreba. |
+| `hra/fyzika.js` | Výpočty prúdu, vetra, vĺn a stability bez grafiky |
+| `mapa/vah-sala.json` | Brehy, mosty, cesty, budovy, stromy a hrádze v metroch |
+| `mapa/vah-sala-vyska.png` | 16-bitová výšková mapa, 5 m na bod |
+| `nastroje/skuska.js` | Rýchla skúška pred zlúčením zmien |
 | `nastroje/export-model.js` | Znova vytvorí `model/` z plánu |
+| `nastroje/priprav-vah.js` | Znova vytvorí `mapa/` a `hra/data.js` z OpenStreetMap |
+
+## Spolupráca
+
+Robíme naraz viacerí, každý vo svojej vetve, a spájame to cez pull requesty do `main`. Pravidlá pre ľudí aj AI sú v [AGENTS.md](AGENTS.md).
+
+```
+git clone https://github.com/michallences1-debug/clnota.git
+```
+
+## Rieka
+
+Úsek má 10 km. Začína 300 m pod hrádzou Kráľová, ide cez Dlhú nad Váhom a Šaľu a končí asi 2,5 km za železničným mostom.
+
+- **Skutočné, z OpenStreetMap:** tok, brehy, ostrovy, mosty, cesty, trate, pôdorysy budov, lesy a zakreslené hrádze.
+- **Odhadnuté:** hĺbka, výška brehov, hrádzí a väčšiny budov, piliere mostov, sklon hladiny. Na navigáciu sa to použiť nedá.
+- Súradnice: X východ, Y hore, Z juh. Nula je stred Šale, Y = 0 je hladina pri prietoku 150 m³/s. Čln má rovnakú mierku.
+- Výšková mapa: čierna je −10 m, biela +20 m. Prvý bod leží na `x0`, `z0` z `vah-sala.json`.
+
+## Simulácia
+
+- **Prúd:** prietok sa v každom reze rozdelí podľa hĺbky (Manningov vzťah), hladina podľa neho stúpa a klesá. Prietok 150 m³/s ako bežný stav je približný.
+- **Vietor:** pôsobí na trup, posádku a plachtu, počíta sa zdanlivý vietor aj nárazy. Vlny vychádzajú z dĺžky rozbehu po vode.
+- **Náklon:** počíta sa z tvaru trupu a kanistrov. Od tabuľky stability v pláne sa líši najviac o 2 %, ťažisko nákladu je podľa nej doladené.
+- **Odhadnuté:** ťah posádky 27 N na človeka, motor 400 N, odpor trupu a plachty.
+
+Zhoda s plánom znamená zhodu dvoch výpočtov, nie skúšku na vode.
 
 ## Pre hru
 
@@ -35,3 +67,7 @@ Tvar je v `plan/cln.html` v konštante `G`. Po úprave spusti:
 ```
 node nastroje/export-model.js
 ```
+
+## Licencie
+
+Údaje v `mapa/` a `hra/data.js`: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencia ODbL 1.0. V hre musí byť tento zdroj uvedený. Knižnica `hra/three.js` má licenciu MIT.

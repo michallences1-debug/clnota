@@ -1,1 +1,7 @@
 * text=auto eol=lf
+# vytvára ich skript, pri konflikte ich treba vytvoriť znova (AGENTS.md)
+hra/data.js -diff -merge linguist-generated
+mapa/*.json -diff -merge linguist-generated
+model/* -merge linguist-generated
+hra/three.js -diff linguist-vendored
+*.png binary
