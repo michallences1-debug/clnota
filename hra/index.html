@@ -41,7 +41,7 @@ label{display:grid;grid-template-columns:1fr auto;font-size:14px;margin-top:7px}
 <div id="ovl" class="p">
 <div class="r" id="pohon"><button data-p="padla">Pádla</button><button data-p="motor">Motor</button><button data-p="plachta">Plachta</button><button data-p="mala">Zmenšená plachta</button><button data-p="strecha">Strecha</button></div>
 <div class="r" id="miesta"></div>
-<div class="r"><button id="domov">Menu</button><button id="zvuk" aria-pressed="true">Zvuk</button><span>Čas</span><button data-t="1" aria-pressed="true">1×</button><button data-t="5" aria-pressed="false">5×</button><button data-t="20" aria-pressed="false">20×</button></div>
+<div class="r"><button id="domov">Menu</button><button id="zvuk" aria-pressed="false">Zvuk</button><span>Čas</span><button data-t="1" aria-pressed="true">1×</button><button data-t="5" aria-pressed="false">5×</button><button data-t="20" aria-pressed="false">20×</button></div>
 <div class="r" id="dot"><button data-k="a">◀</button><button data-k="w">Vpred</button><button data-k="s">Späť</button><button data-k="d">▶</button></div>
 <div class="r" id="keys">W/S alebo šípky: pádluj. A/D: zatáčaj. Myš: pohľad.</div><div id="osm2">© OpenStreetMap</div></div>
 <div id="osm">Mapa © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a></div>
@@ -267,7 +267,7 @@ for (const b of document.querySelectorAll('[data-p]')) b.onclick = () => { pohon
 $('zn').onclick = () => { S.koniec = false; $('kon').hidden = true; S.r = S.rw = S.u = S.s = S.w = S.voda = S.p = 0; };
 
 // ---------- zvuk z hra/vyprava, spustí sa prvým kliknutím
-let zvuk = null; { const Z = new window.VYPRAVA.Sound(), b = $('zvuk'); let zap = true; Z.set({ volume: .7, music: 0 }); const start = () => { if (!zap) return; Z.init(); zvuk = Z; }; addEventListener('pointerdown', start); addEventListener('keydown', start); b.onclick = () => { zap = !zap; Z.set({ muted: !zap }); if (zap) start(); b.setAttribute('aria-pressed', zap); b.blur(); }; }
+let zvuk = null; { const Z = new window.VYPRAVA.Sound(), b = $('zvuk'); let zap = false; Z.set({ volume: .7, music: 0, muted: true }); const start = () => { if (!zap) return; Z.init(); zvuk = Z; }; addEventListener('pointerdown', start); addEventListener('keydown', start); b.onclick = () => { zap = !zap; Z.set({ muted: !zap }); if (zap) start(); b.setAttribute('aria-pressed', zap); b.blur(); }; }
 
 // ---------- nastavenia a vyhodnotenie
 const fmt = (v, n = 1) => v.toFixed(n).replace('.', ','), STR = ['severu', 'severovýchodu', 'východu', 'juhovýchodu', 'juhu', 'juhozápadu', 'západu', 'severozápadu'];
