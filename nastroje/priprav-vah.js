@@ -211,7 +211,7 @@ function inside(p, R) {
     zdroj: '© OpenStreetMap contributors, ODbL 1.0, stav ' + map.osm3s.timestamp_osm_base,
     suradnice: 'metre, X východ, Y hore, Z juh; nula je ' + LAT0 + ' N ' + LON0 + ' E, Y = 0 je hladina',
     dno: 'Plytčiny a prekážky: ' + letecky.zdroj + '. Poloha je zo snímky, hĺbka je odhad z farby vody. Ostatná hĺbka je odhad.',
-    vymyslene: 'hĺbka mimo plytčín, výška brehov, hrádzí a väčšiny budov, piliere mostov, rýchlosť prúdu', prekazky: letecky.prekazky,
+    vymyslene: 'hĺbka mimo plytčín, výška brehov, hrádzí a väčšiny budov, piliere cestného mosta, rýchlosť prúdu', prekazky: letecky.prekazky, material_dna: letecky.material_dna,
     mriezka: meta, os_rieky: axis.map(p => p.map(r1)), voda: water.filter(r => r.some(inBox)).map(r => r.filter((p, i) => !i || dist(p, r[i - 1]) > .2).map(p => p.map(r1))),
     hradze: lines.map(g => g.map(p => p.map(r1))), hradza_kralova: dam, mosty: bridges, cesty: roads, miesta: places, budovy: buildings, stromy: trees
   };
