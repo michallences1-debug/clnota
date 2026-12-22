@@ -256,7 +256,11 @@ function hull(parts,mat,width){
     g.block([s*.418,.331,2.351],[.132,.014,.025],0x938776);
     for(const k of [-1,1])g.rod([s*.421+k*.057,.236,2.338],[s*.421+k*.057,.236,2.36],.011,0x343435,7);
   }
+  // Keep the vertex ranges so the offline GLB can unpack the fittings
+  // without introducing draw calls in the game.
+  const tankStart=g.pos.length/3;
   floatTanks(g,parts.kanistre);
+  const tankEnd=g.pos.length/3;
   luggage(g,.353,.068,1.077,.127,.218,0x636749);
   luggage(g,-.356,.067,-.287,.124,.188,0x8e783e);
   // Transverse tarp roll, bound to the bow.
@@ -276,10 +280,13 @@ function hull(parts,mat,width){
     }
   }
   // Short, raked ensign staff. The cloth is animated separately.
+  const staffStart=g.pos.length/3;
   g.rod([-.513,.167,2.19],[-.568,1.055,2.426],.014,0x86572d,7,.011);
   g.rod([-.55,.797,2.358],[-.57,1.053,2.426],.012,0xd3a85e,7);
   g.ball([-.57,1.059,2.427],[.023,.022,.023],0xe9b657,7,3);
-  return g.mesh(mat,'Člnota • trup a výstroj');
+  const mesh=g.mesh(mat,'Člnota • trup a výstroj');
+  mesh.userData.fittings={tankStart,tankEnd,tankCount:parts.kanistre.length/4,staffStart};
+  return mesh;
 }
 
 function motor(parts,mat) {

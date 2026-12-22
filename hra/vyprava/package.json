@@ -9,7 +9,8 @@
     "test": "node --test tests/*.test.mjs",
     "check": "npm run test && npm run build && node tools/smoke.mjs",
     "mac": "npm run build && bash mac/build.sh",
-    "glb": "node tools/export-boat.mjs"
+    "glb": "node tools/export-boat.mjs",
+    "dev": "node tools/live.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
