@@ -1,10 +1,12 @@
 # Fyzika a porovnanie člnov
 
-## Rovnaká plavba v oboch prehliadačoch
+## Rovnaká plavba pre celú posádku
 
 Server používa jednu polohu, jednu zostavu a krok 1/60 s. Prenáša stav 15-krát za sekundu. Prehliadače interpolujú polohu a kameru medzi prijatými vzorkami. Vzorky grafov vznikajú na serveri, nezávisle od snímkovej frekvencie displeja. Režimy mimo člna a porovnanie v Dielni sú lokálne. Pri prechádzke mestom sa držané klávesy prestanú posielať ako povely pre čln.
 
-**U** rozbalí grafy priamo na palube. V prehľade vidíš naraz rýchlosť voči brehu, rýchlosť otáčania, náklon, bok nad vlnou, množstvo vody, odhad hĺbky, ťah motora a pádiel a zaťaženie. Zoznamom prepneš na celú skupinu veličín a zvolíš okno 15, 30, 60 alebo 180 sekúnd. Na nižšom displeji sa dá v grafoch posúvať. Voľba zostane uložená na tomto zariadení. Ďalšie **U** vráti tvoje pripnuté grafy.
+Základná posádka má dve krajné miesta. Stred povoľujú obaja cez **Posádku**. Zmena zachováva čas aj priebeh vĺn. Mení sa výtlak, ťažisko a rozmiestnenie pádiel. Pri troch ľuďoch pádlujú krajní zľava, stredný sprava. Každý hráč ovláda vlastný záber aj náklon a môže samostatne vylievať vodu. Tretí záber sa v grafoch pri dvoch osobách nezobrazuje ako falošná nula.
+
+**U** rozbalí grafy priamo na palube. V 82 meraniach sú aj údaje o [plytčine a bočnej doske](doska.md), svietivosti LED lišty a odhade výdrže batérie. V prehľade vidíš naraz rýchlosť voči brehu, rýchlosť otáčania, náklon, bok nad vlnou, množstvo vody, odhad hĺbky, ťah motora a pádiel a zaťaženie. Zoznamom prepneš na celú skupinu veličín a zvolíš okno 15, 30, 60 alebo 180 sekúnd. Na nižšom displeji sa dá v grafoch posúvať. Voľba zostane uložená na tomto zariadení. Ďalšie **U** vráti tvoje pripnuté grafy.
 
 V nastaveniach **T** môžeš zobraziť len zmenené parametre a každý obnoviť osobitne. Tlačidlo **Obnoviť nastavenia** po potvrdení obnoví konštrukciu, posádku a počasie naraz. Zachová polohu člna, prejdenú trasu a vodu na dne. Odznova od štartu začneš cez **R**.
 
@@ -40,4 +42,4 @@ Tlačidlo **Porovnať varianty** prejde šírky navyše 0, 10 a 20 cm, výšky b
 
 `npm run test:passage` riadi čln cez povely pre smer, plyn a žiadosť o komoru bez vykresľovania. Nepoužíva živý server. V profili bez vetra, s motorom a plným plynom, s výpočtom prúdu a kolízií, test po oprave vedenia čiary pri železničnom moste a Seliciach prešiel zo Šale až po cieľ pri Suline. Čln sa počas skúšky nepremiestňuje priamo. Preplavil sa komorami Selice, Železné vráta I a II. Kráľová je proti prúdu od štartu.
 
-Zaznamenaný priebeh mal 28 041 635 krokov, približne 1 829,5 km po osi a 467 360,58 sekundy simulovaného času bez kontaktu s prekážkou. Test sleduje priechodnosť hernej scény. Ignoruje palivo, prestávky, lodnú premávku a reálne prevádzkové pravidlá. Čas nepredstavuje odhad trvania skutočnej cesty.
+Zaznamenaný priebeh mal 28 041 548 krokov, približne 1 829,5 km po osi a 467 359,13 sekundy simulovaného času bez kontaktu s prekážkou. Test sleduje priechodnosť hernej scény. Ignoruje palivo, prestávky, lodnú premávku a reálne prevádzkové pravidlá. Čas nepredstavuje odhad trvania skutočnej cesty.

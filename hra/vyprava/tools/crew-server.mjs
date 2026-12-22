@@ -1,6 +1,6 @@
-// tools/crew-server.mjs: dvojmiestna posádka Člnoty cez WebSocket (Node 22+, npm ws).
+// tools/crew-server.mjs: posádka Člnoty s voliteľným tretím miestom cez WebSocket (Node 22+, npm ws).
 //
-// Klient → server: {type:'join',seat:0|1|-1,key?,take?}, {type:'leave'} a od posádky input / set / action.
+// Klient → server: {type:'join',seat:0|1|2|-1,key?,take?}, {type:'leave'} a od posádky input / set / action.
 // Server → klient: hello, seat, busy, crew, state a prípadná odpoveď z room.handle().
 //
 // Kľúč platí na jedno obnovenie, potom server vydá nový. Platný kľúč prevezme sedadlo aj vtedy,
@@ -53,7 +53,11 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
   function availability(peer) {
     const occupied=seats.map(Boolean);
     const mine=seats.map(s=>own(s,peer));
-    return mine.some(Boolean)?{occupied,own:mine}:{occupied};
+    const votes=seats.slice(0,2).map(s=>!!s?.accepted);
+    const msg={occupied};
+    if(mine.some(Boolean))msg.own=mine;
+    if(votes.some(Boolean))msg.votes=votes;
+    return msg;
   }
 
   function push(peer, text) {
@@ -92,9 +96,45 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     return true;
   }
 
+  // The decision belongs to the two seated paddlers, not to the boat
+  // configuration or to an individual connection. A brief reconnect keeps
+  // both consents; an explicit departure or expired reservation clears them.
+  function closeMiddle() {
+    for(const seat of seats.slice(0,2))if(seat)seat.accepted=false;
+    if(seats.length<3)return;
+    const held=seats.pop();
+    if(held)clearTimeout(held.timer);
+    if(held?.peer){
+      held.peer.seat=-1;held.peer.late=null;
+      send(held.peer,{type:'seat',seat:-1,key:'',closed:true});
+      room.presence(2,false);
+    }
+    room.setMiddle(false);
+  }
+
+  function consent(peer,requested) {
+    const i=peer.seat;
+    const tell=text=>send(peer,{type:'warn',text});
+    if(i!==0&&i!==1)return tell('Stred povoľujú len zadák a predák.');
+    if(typeof requested!=='boolean'||typeof room.setMiddle!=='function')return;
+    if(requested){
+      if(!seats[0]?.peer||!seats[1]?.peer)return tell('Počkaj, kým budú na palube zadák aj predák.');
+      if(seats[0].device&&sameKey(seats[0].device,seats[1].device))
+        return tell('Každý potvrďte zo svojho profilu prehliadača.');
+      if(seats[i].accepted)return;
+      seats[i].accepted=true;
+      if(seats[1-i].accepted){
+        room.setMiddle(true);seats.push(null);
+      }else send(seats[1-i].peer,{type:'warn',text:'Spoluhráč navrhuje tretie miesto. Rozhodni cez Posádku.'});
+    }else if(seats.length===3)closeMiddle();
+    else seats[i].accepted=false;
+    sendCrew();sendState(JOIN_SLACK,true);
+  }
+
   function vacate(peer) {
     const index = peer.seat;
     if (index < 0) return false;
+    if(index<2)closeMiddle();
     seats[index] = null;
     peer.seat = -1;
     peer.late = null;
@@ -123,7 +163,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
       else room.presence(index, false);
     }
     const continuing=transfer && held?.peer && room.release;
-    seats[index] = { peer, device:peer.device, key: randomBytes(24).toString('base64url'), recoveryKey, timer: null };
+    seats[index] = { peer, device:peer.device, accepted:!!held?.accepted, key: randomBytes(24).toString('base64url'), recoveryKey, timer: null };
     peer.seat = index;
     if (!continuing) room.presence(index, true);
   }
@@ -131,7 +171,9 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
   function join(peer, { seat: index, key, take }) {
     if (index === -1) {
       observe(peer);
-    } else if (index === 0 || index === 1) {
+    } else if (index === 0 || index === 1 || index === 2) {
+      if(index===2&&(seats.length<3||peer.seat===0||peer.seat===1))
+        return send(peer,{type:'busy',seat:2,locked:true});
       const held = seats[index];
       // If the connection died before the new seat response arrived, the
       // previous key may reattach to that otherwise empty reservation only.
@@ -184,7 +226,8 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     } else if (peer.seat >= 0 && ['input', 'set', 'action'].includes(msg.type)) {
       seats[peer.seat].recoveryKey=undefined;
       if (msg.type === 'input') peer.late = allowed ? null : msg; // posledný vstup (pustenie šípky) sa nestratí
-      if (allowed) deliver(peer, msg);
+      if (allowed && msg.type==='action' && msg.name==='middle') consent(peer,msg.on);
+      else if (allowed) deliver(peer, msg);
     }
   }
 
@@ -194,7 +237,10 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
     if (index < 0) return;
     peer.seat = -1;
     seats[index].peer = null;
+    const held=seats[index];
     seats[index].timer = setTimeout(() => {
+      if(seats[index]!==held)return;
+      if(index<2)closeMiddle();
       seats[index] = null;
       sendCrew();
     }, GRACE_MS);

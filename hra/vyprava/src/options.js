@@ -1,3 +1,4 @@
+import {illuminance,lightOutput} from './optics.js';
 import {groups,params,valid,defaults} from './config.js';
 import {button,esc,fmt,icon} from './icons.js';
 function row(a,p,online){
@@ -35,21 +36,27 @@ export function controls(app){
  const s=app.town,p=s.config;
  const online=!!app.net;
  const changed=Object.keys(defaults).filter(k=>(k!=='people'||!online)&&p[k]!==defaults[k]).length;
- const title=online?(app.net.seat<0?'Sleduješ plavbu. Na úpravy si vyber miesto alebo vlastnú skúšku.':'Zmeny platia pre oboch. Každý môže upravovať fyziku.'):app.link?.solo?'Samostatná skúška zostáva len v tejto karte.':'Model člna má dĺžku 4,70 m a šírku 1,35 m.';
+ const title=online?(app.net.seat<0?'Sleduješ plavbu. Na úpravy si vyber miesto alebo vlastnú skúšku.':'Zmeny platia pre celú posádku.'):app.link?.solo?'Samostatná skúška zostáva len v tejto karte.':'Model člna má dĺžku 4,70 m a šírku 1,35 m.';
  return `<div class="summary"><div><small>Celkom</small><span><b id="weight">${fmt(s.hydro?.mass??app.sim.boat.m,1)}</b> kg</span></div>
   <div><small>Ponor</small><span><b id="depthNow"></b> cm</span></div><div><small>Voda dnu</small><span><b id="floodNow"></b> l</span></div></div>
   <div class="resetBar">
   ${button('defaults','Obnoviť pôvodné nastavenia','reset','Obnoviť nastavenia')}
   ${button('log','Prístroje a záznam skúšky · I','graph','Grafy a sily')}
-  </div><div id="confirmDefaults" hidden><p>Obnoviť všetky parametre člna a počasia${online?' obom hráčom':''}? Poloha, prejdená trasa a voda v člne zostanú zachované.</p>
+  </div><div id="confirmDefaults" hidden><p>Obnoviť všetky parametre člna a počasia${online?' celej posádke':''}? Poloha, prejdená trasa a voda v člne zostanú zachované.</p>
   ${button('applyDefaults','Obnoviť pôvodné hodnoty','reset','Obnoviť','primary')} ${button('cancelDefaults','Ponechať nastavenia','','Zrušiť')}</div>
   ${button('work','Porovnať dva člny · O','boat','Dielňa · porovnať dva člny','openWork')}
   <div class="crewSet"><p id="changeBy" role="status">${title}</p>
+   ${online?button('seats','Posádka a tretie miesto','','Posádka'):''}
    ${online?button('localRide','Uvoľníš miesto a spustíš samostatnú skúšku na tomto zariadení','boat','Hrať sám'):''}
   </div><div class="filterParams"><input type="search" id="physFilter" aria-label="Hľadať parameter" placeholder="Parameter alebo jednotka…" autocomplete="off"><button type="button" data-act="modified" aria-pressed="false" ${changed?'':'disabled'}>Zmenené · ${changed}</button></div>
   <div id="noField" hidden>Nenašiel som taký parameter.</div>
-  <fieldset id="fields">${groups.map(([name,rows],i)=>`<details class="params" ${i===(online?0:2)?'open':''}><summary>${name}</summary>
-    ${rows.map(a=>parameter(a,p,online)).join('')}</details>`).join('')}</fieldset>
+  <fieldset id="fields">${groups.map(([name,rows],i)=>`<details class="params" ${(online?i===Math.max(0,app.net.seat):rows[0][0]==='people')?'open':''}><summary>${name}</summary>
+    ${rows.map(a=>parameter(a,p,online)).join('')}
+    ${rows[0][0]==='lightbar'?`<section class="lampReport" hidden>
+      <header><strong id="lampState"></strong>${button('lights','Prepnúť LED lištu · L','','Prepnúť · L')}</header>
+      <div>${[50,100,180,250].map(m=>`<span>${m} m<b id="lamp${m}"></b></span>`).join('')}</div>
+      <p>Model v osi lúča na kolmej ploche bez hmly. Od 108 W je tok obmedzený na 11 500 lm. Priklonenie sa pripočíta ku sklonu držiaka.</p>
+    </section>`:''}</details>`).join('')}</fieldset>
   <details id="prefs"><summary>Obraz a zvuk · len pre teba</summary>
    <label class="rule">Kvalita obrazu<select data-local="quality">${[['high','Vysoká'],['medium','Stredná'],['low','Úsporná']].map(([v,n])=>`<option value="${v}" ${app.settings.quality===v?'selected':''}>${n}</option>`).join('')}</select></label>
    <label class="rule">Pohyb kamery na vlnách<input data-local="motion" type="checkbox" ${app.settings.motion?'checked':''}></label>
@@ -70,6 +77,16 @@ export function updateFields(app){
  put(document.getElementById('weight'),fmt(s.hydro?.mass??app.sim.boat.m,1));
  put(document.getElementById('depthNow'),fmt(s.draft*100));
  put(document.getElementById('floodNow'),fmt(s.litres));
+ const lamp=document.querySelector('.lampReport');
+ if(lamp){
+   const cfg=s.config;
+   lamp.hidden=cfg.lightbar==='off';
+   if(!lamp.hidden){
+    const planned=lightOutput(cfg.lampW);
+    put(document.getElementById('lampState'),(s.beam?'Svieti':'Po zapnutí')+' · '+fmt(planned,0)+' lm');
+    for(const d of [50,100,180,250])put(document.getElementById('lamp'+d),fmt(illuminance(planned,cfg.lampAngle,d),2)+' lx');
+   }
+ }
  put(document.getElementById('energy'),s.config.lightbar!=='off'||s.config.white?'Batéria '+fmt((s.battery??1)*100)+' % · '+fmt(s.drawW||0,0)+' W · L zapne alebo vypne LED lištu.':'');
 }
 export function mirror(app){

@@ -12,7 +12,7 @@ const until = async (check) => { while (!check()) await new Promise(setImmediate
 const crewIs = (...occupied) => (msg) => isDeepStrictEqual(msg.occupied, occupied);
 
 async function start(t) {
-  const calls = { handle: [], presence: [], dt: [] };
+  const calls = { handle: [], presence: [], dt: [], decisions:[] };
   let flow = 1;
   const room = {
     handle(index, msg) {
@@ -21,6 +21,7 @@ async function start(t) {
       flow = msg.flow;
       return { type: 'ok', flow };
     },
+    setMiddle: open => calls.decisions.push(open),
     presence: (index, on) => calls.presence.push([index, on]),
     advance: (dt) => calls.dt.push(dt),
     snapshot: () => ({ type: 'state', flow }),
@@ -227,4 +228,72 @@ test('Dočasná značka prehliadača iba v ceste hry, bez prepisu existujúcej',
  assert.equal(make('HEAD'),undefined);
  assert.notEqual(make('GET'),value);
  assert.ok(!make('GET',null,false).includes('Secure'));
+});
+
+test('Stred vyžaduje dve odlišné potvrdenia, odvolanie okamžite ukončí ovládanie',options,async t=>{
+ const {connect,calls}=await start(t);
+ const [a,b,c,watcher]=await Promise.all([connect(),connect(),connect(),connect()]);
+ const vote={type:'action',name:'middle',on:true};
+ const stand=async(p,i)=>{p.send({type:'join',seat:i});assert.equal((await p.next('seat')).seat,i)};
+ await stand(a,0);
+ a.send(vote);await a.next('warn');
+ await stand(b,1);
+ c.send(vote);
+ c.send({type:'join',seat:2});
+ assert.equal((await c.next('busy')).locked,true);
+ a.send(vote);a.send(vote);
+ assert.deepEqual((await b.next('crew',m=>m.votes?.[0])).votes,[true,false]);
+ c.send({type:'join',seat:2});await c.next('busy');
+ assert.deepEqual(calls.decisions,[]);
+ b.send(vote);
+ assert.deepEqual((await c.next('crew',crewIs(true,true,false))).votes,[true,true]);
+ assert.deepEqual(calls.decisions,[true]);
+ a.send({type:'join',seat:2});assert.equal((await a.next('busy')).locked,true);
+ await stand(c,2);c.send({...vote,on:false});await c.next('warn');
+ c.send({type:'set',flow:4});await c.next('ok');
+ watcher.send({type:'join',seat:2,take:true});await watcher.next('busy');
+ a.send({...vote,on:false});
+ assert.ok((await c.next('seat')).closed);
+ c.send({type:'set',flow:7});
+ c.send({type:'join',seat:2});await c.next('busy');
+ assert.deepEqual(calls.handle,[[2,{type:'set',flow:4}]]);
+ assert.deepEqual(calls.decisions,[true,false]);
+ a.send(vote);await b.next('crew',m=>m.votes?.[0]&&!m.votes?.[1]);
+ c.send({type:'join',seat:2});await c.next('busy');
+});
+
+test('Dočasný výpadok drží hlas, nový človek po uvoľnení ho nezdedí',options,async t=>{
+ const {connect,calls}=await start(t);
+ const [a,b,c]=await Promise.all([connect(),connect(),connect()]);
+ const vote={type:'action',name:'middle',on:true};
+ const sit=async(p,seat,key)=>{p.send({type:'join',seat,key});return (await p.next('seat')).key};
+ const key=await sit(a,0);await sit(b,1);
+ a.send(vote);await b.next('crew',m=>m.votes?.[0]);b.send(vote);
+ await c.next('crew',crewIs(true,true,false));await sit(c,2);
+ a.ws.terminate();await until(()=>calls.presence.some(([i,on])=>i===0&&!on));
+ const back=await connect();
+ assert.deepEqual((await back.next('hello')).votes,[true,true]);
+ await sit(back,0,key);assert.deepEqual(calls.decisions,[true]);
+ back.send({type:'leave'});await back.next('seat');
+ assert.ok((await c.next('seat')).closed);
+ assert.deepEqual(calls.decisions,[true,false]);
+ const newcomer=await connect();
+ const info=await newcomer.next('hello');
+ assert.equal(info.votes,undefined);assert.deepEqual(info.occupied,[false,true]);
+ await sit(newcomer,0);newcomer.send(vote);
+ c.send({type:'join',seat:2});await c.next('busy');
+});
+
+test('Dve karty jedného profilu nepotvrdia stred za oboch hráčov',options,async t=>{
+ const {connect,calls}=await start(t);
+ const seat=async i=>{
+  const p=await connect(undefined,undefined,'clnota_tabs_v1='+'c'.repeat(32));
+  p.send({type:'join',seat:i});await p.next('seat');return p;
+ };
+ const a=await seat(0),b=await seat(1);
+ for(const p of [a,b]){
+  p.send({type:'action',name:'middle',on:true});
+  assert.match((await p.next('warn')).text,/profilu/);
+ }
+ assert.deepEqual(calls.decisions,[]);
 });

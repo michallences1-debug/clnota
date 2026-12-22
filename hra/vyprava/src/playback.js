@@ -16,7 +16,7 @@ export class Playback{
  push(m,at){
   const next=newSpeed(m);
   const old=this.frames.at(-1)?.data;
-  if(!old||!old.running||!m.running||old.epoch!==m.epoch||next!==this.speed||
+  if(!old||!old.running||!m.running||old.epoch!==m.epoch||old.config?.people!==m.config?.people||next!==this.speed||
      m.elapsed<old.elapsed-1e-8||at-this.lastAt>1250||(m.elapsed-old.elapsed)/next>1.25){
     this.reset();this.speed=next;this.origin=at-m.elapsed*1000/next;
   }

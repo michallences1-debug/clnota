@@ -2,14 +2,14 @@
 const storageKey='clnota-seat-v1';
 const read=()=>{try{return JSON.parse(sessionStorage.getItem(storageKey))||{}}catch{return {}}};
 const store=v=>{try{sessionStorage.setItem(storageKey,JSON.stringify(v))}catch{}};
-const labels=['Zadák','Predák'];
+import {labels,anchors,crewDrawer} from './seating.js';
 const address=hash=>{try{history.replaceState(history.state,'',location.pathname+location.search+hash)}catch{}};
 import {Playback,animateBoat} from './playback.js';
 export class CrewLink{
  constructor(app){
   this.app=app;this.seat=-1;this.present=[false,false];this.occupied=[false,false];this.status='Pripájam…';
   this.playback=new Playback();this.queue=this.playback.frames;this.serial=null;this.no=0;this.forced='#pozorovatel'===location.hash;
-  this.solo=location.hash==='#sam';this.own=[false,false];
+  this.votes=[false,false];this.solo=location.hash==='#sam';this.own=[false,false];
   // Duplicating a tab can copy sessionStorage, including an old seat key.
   // Reserve automatic takeover for a reload or a reconnect in this tab.
   this.fresh=performance.getEntriesByType('navigation')[0]?.type==='navigate';
@@ -38,7 +38,7 @@ export class CrewLink{
    if(this.ws!==ws)return;
    let m;try{m=JSON.parse(e.data)}catch{return}
    if(m.type==='hello'||m.type==='crew'){
-    this.occupied=m.occupied;this.own=m.own||[false,false];
+    this.occupied=m.occupied;this.own=m.own||[false,false];this.votes=m.votes||[false,false];
    }
    if(m.type==='hello'){
     this.serial=null;this.revision=null;
@@ -57,7 +57,13 @@ export class CrewLink{
      this.present=m.present;this.paint();
     }
    }else if(m.type==='seat'){
+    const previous=this.seat;
     this.seat=m.seat;
+    if(this.seat>=0&&previous<0&&!this.app.excursion)this.app.level.view=0;
+    if(m.closed){
+      this.forced=true;this.waiting=null;this.clear();address('#pozorovatel');
+      this.app.note('Stred sa zatvoril. Ďalej môžeš sledovať posádku.',4900);
+    }
     if(m.moved){
      this.forced=true;this.waiting=null;this.clear();address('#pozorovatel');
      this.app.note('Ovládanie si prevzal v inej karte. Tu sleduješ plavbu.',4800);
@@ -66,21 +72,21 @@ export class CrewLink{
     // its one-use recovery token while temporarily watching.
     if(this.seat>=0){
      this.waiting=null;this.forced=false;
-     address(this.seat===0?'#zadak':'#predak');
+     address(anchors[this.seat]);
     }else if(this.forced)address('#pozorovatel');
     if(this.seat>=0||this.waiting==null)store({seat:this.seat,key:m.key,observe:this.forced});
     this.status='';this.ready=true;
     this.app.town.seat=Math.max(0,this.seat);
     this.app.world.center();this.app.world.force=true;
-    if(this.seat<0&&(!this.forced||m.moved))this.app.level.view=1;
+    if(this.seat<0&&(!this.forced||m.moved||m.closed))this.app.level.view=1;
     this.paint();
    }else if(m.type==='busy'){
     if(this.seat<0){
       const old=read();
-      this.waiting=old.seat===m.seat&&!old.observe&&!this.forced&&!this.own[m.seat]?m.seat:null;
+      this.waiting=!m.locked&&old.seat===m.seat&&!old.observe&&!this.forced&&!this.own[m.seat]?m.seat:null;
       this.join(-1);
     }
-    this.app.note('Toto miesto už niekto obsadil. Voľné miesto si vyber hore.');
+    this.app.note(m.locked?'Stred otvoria zadák a predák cez Posádku.':'Toto miesto už niekto obsadil. Voľné miesto si vyber hore.');
    }else if(m.type==='crew'){
     this.paint();
     if(this.waiting!=null&&!this.occupied[this.waiting]&&this.seat<0){
@@ -113,7 +119,7 @@ export class CrewLink{
  offline(){
   if(this.connected)this.lostAt=this.lastSignal;
   this.connected=false;this.ready=false;this.status='Obnovujem spojenie…';this.seat=-1;
-  this.present=[false,false];this.occupied=[false,false];this.own=[false,false];
+  this.present=[false,false];this.occupied=[false,false];this.own=[false,false];this.votes=[false,false];
   if(!this.solo){
     const a=this.app;
     a.sim.running=false;this.clear();
@@ -125,13 +131,13 @@ export class CrewLink{
  }
  savedSeat(){
   const saved=read();
-  const desired=location.hash==='#predak'?1:location.hash==='#zadak'?0:undefined;
-  const known=saved.seat===0||saved.seat===1;
+  const desired=anchors.includes(location.hash)?anchors.indexOf(location.hash):undefined;
+  const known=Number.isInteger(saved.seat)&&!!anchors[saved.seat];
   const fresh=this.fresh;this.fresh=false;
   const preferred=desired??(known?saved.seat:undefined);
   const duplicate=this.own.some(Boolean)&&(preferred==null||this.own[preferred]&&(fresh||!known));
   const observer=this.forced||duplicate||(saved.observe&&desired==null);
-  const seat=observer?-1:preferred??this.occupied.indexOf(false);
+  const seat=observer?-1:preferred??this.occupied.slice(0,2).indexOf(false);
   this.join(seat,seat===saved.seat?saved.key:undefined);
  }
  trial(){
@@ -161,7 +167,7 @@ export class CrewLink{
   if(a.page)a.action('close');
   this.clear();
   const previous=read();
-  address(this.forced||previous.observe?'#pozorovatel':previous.seat===0?'#zadak':previous.seat===1?'#predak':'');
+  address(this.forced||previous.observe?'#pozorovatel':anchors[previous.seat]||'');
   this.solo=false;this.offer=false;this.ready=false;this.connected=false;
   this.lostAt=this.lastSignal=performance.now();this.status='Nastupujem…';
   this.serial=null;this.revision=null;this.playback.reset();
@@ -252,7 +258,7 @@ export class CrewLink{
  paint(){
    const peer=document.getElementById('peers');
    if(!peer)return;
-   const state=[this.status,this.seat,this.solo,this.connected,this.offer,...this.present,...this.occupied,...this.own].join('/');
+   const state=[this.status,this.seat,this.solo,this.connected,this.offer,...this.present,...this.occupied,...this.own,...this.votes,this.app.town.config?.massC].join('/');
    if(this.painted===state)return;
    this.painted=state;
    peer.hidden=false;
@@ -260,7 +266,11 @@ export class CrewLink{
    const p=this.present.filter(Boolean).length;
    const observer=this.seat<0&&this.ready;
    const own=observer&&this.own.some(Boolean);
-   peer.querySelector('#count').textContent=this.solo?(this.connected?'Sám · server dostupný':'Samostatná skúška'):this.status||(own?'Tvoja iná karta':'Posádka '+p+'/2');
+   const count=peer.querySelector('#count'),third=this.occupied.length===3;
+   count.textContent=this.solo?(this.connected?'Sám · server dostupný':'Samostatná skúška'):this.status||(own?'Tvoja iná karta':'Posádka '+p+'/'+this.occupied.length);
+   count.disabled=this.solo||!this.ready;
+   count.dataset.request=String(!third&&this.votes.some(Boolean)&&!this.votes[this.seat]&&this.seat>=0);
+   peer.dataset.size=String(this.occupied.length);
    peer.dataset.own=String(own);
    peer.querySelector('[data-act=trial]').hidden=this.solo||!(observer||this.offer&&!this.connected);
    const back=peer.querySelector('[data-act=returnCrew]');
@@ -268,14 +278,15 @@ export class CrewLink{
    const hide=this.solo||!this.ready;
    for(const [i,name] of labels.entries()){
     const btn=peer.querySelector('[data-act=seat'+i+']');
-    btn.hidden=!!hide;const mine=i===this.seat;
+    btn.hidden=!!hide||i>=this.occupied.length;const mine=i===this.seat;
     btn.setAttribute('aria-pressed',String(mine));
     const transfer=!mine&&this.own[i];
-    btn.disabled=!this.ready||(!mine&&!!this.occupied[i]&&!transfer);
+    btn.disabled=!this.ready||(i===2&&!mine&&this.seat>=0)||(!mine&&!!this.occupied[i]&&!transfer);
     btn.dataset.transfer=String(transfer);
     btn.title=transfer?name+' · Ovládaš v inej karte. Prevziať sem':mine?name+' · tvoje miesto':btn.disabled?name+' · obsadené':name+' · sadnúť si';
     btn.textContent=name+(mine?' · ty':transfer?' · prevziať':this.present[i]?' ●':this.occupied[i]?' …':' +');
    }
    peer.querySelector('[data-act=observe]').hidden=!!hide||this.seat<0;
+   if(this.app.page==='seats'&&!this.solo)crewDrawer(this);
  }
 }

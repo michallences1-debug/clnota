@@ -121,13 +121,14 @@ const detailField=(k,title)=>`<div><small>${title}</small><b data-stat="${k}">�
 const peak=(label,key)=>`<div class="rule">${label}<b data-stat="${key}"></b></div>`;
 const directions='Kladný náklon je doprava. Smer vetra k prove je 0° spredu, ±90° z boku a ±180° zozadu.';
 const captions={
+ Plytčina:'Ponor je vzdialenosť od hladiny po najnižší bod. Pri spustenej doske ukazuje, koľko vody by pod ňou zostalo vo zvislej polohe. Mínus znamená, že sa musela odklopiť. Účinok dosky je odhad zostávajúceho bočného odporu. Bez dosky sú jej grafy prázdne. Hĺbka dna je modelová.',
  Plavba:'Rýchlosti rozlišujú pohyb voči vode a voči brehu. Hĺbka a prúd sú odhady. Neznáma hĺbka zostáva prázdna.',
  Stabilita:'Voľný bok sa meria od pokojnej hladiny. Bok nad vlnou zohľadňuje aj okamžitú vlnu a pohyb člna. '+directions,
  'Vietor a vlny':'Hs je významná výška vĺn. Zdanlivý vietor zahŕňa pohyb člna. '+directions,
  Sily:'Ťah spolu je súčet motora, pádiel a pozdĺžnej zložky sily plachty. Pozdĺžny vietor zahŕňa aj trup. Kladná bočná sila smeruje doprava.',
  Stáčanie:'Kladný moment otáča provu doprava. Na udržanie kurzu pri údajoch nad ±100 % nestačí ani plná výchylka kormidla. Poloha síl aj odpor sú odhady.',
  Momenty:'Kladná hodnota nakláňa čln doprava. Vratný moment a tlmenie sú zobrazené so znamienkom, s ktorým pôsobia na čln.',
- Elektrina:'Príkon je súčet zapnutých svetiel. Zostávajúca kapacita vychádza z príkonu a času plavby pri nominálnom napätí 12,8 V.',
+ Elektrina:'Príkon je súčet zapnutých svetiel. Osvetlenosť je odhad v osi na kolmej ploche bez hmly. Batéria pri odbere vyjadruje, koľko hodín by vydržala pri súčasnom príkone a 12,8 V.',
  Konštrukcia:'Zaťaženie vyjadruje najvyšší pomer napätia k zadanej referencii. Viac podrobností je v záložke Namáhanie.'
 };
 function curve(el,s){
@@ -195,7 +196,7 @@ export class Instruments{
  event(ev){
   const at=Number.isFinite(ev.at)?ev.at:this.app.sim.elapsed;
   if(ev.event==='move')this.events=[];
-  const who=['Zadák','Predák'][ev.seat];
+  const who=['Zadák','Predák','Stred'][ev.seat];
   const msg=(who?who+' · ':'')+ev.text;
   this.events.unshift({at,msg});
   this.events.length=min(this.events.length,80);
@@ -217,11 +218,14 @@ export class Instruments{
   const alert=$('#warning');
   let why=a.sim.loss||planWarning(s);
   if(!why&&s.margin<=0)why='Voda dosahuje po okraj člna';
-  if(!why&&s.litres>=5)why='Voda v člne · '+fmt(s.litres,0)+' l · B na vylievanie';
   if(!why&&s.structure?.peak>=1){
    const {mast,rib,bottom,peak}=s.structure;
    why=(peak===mast.ratio?'Sťažeň':peak===rib.ratio?'Výstuha':'Dno')+' · '+round(peak*100)+' % referencie';
   }
+  const board=s.hydro?.board;
+  if(!why&&board?.tankConflict)why='Sklopená doska môže naraziť do kanistra';
+  if(!why&&board?.contact)why='Doska sa zdvíha pri dne · účinok '+round(100*board.effect)+' %';
+  if(!a.sim.loss&&s.litres>=5)why=(why?why+' · ':'Voda v člne · ')+fmt(s.litres,0)+' l · B na vylievanie';
   alert.hidden=!why;txt(alert,why);
   if(!force&&this.lastN===rec.n&&this.last===now)return;
   this.lastN=rec.n;this.last=now;

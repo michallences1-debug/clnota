@@ -59,12 +59,13 @@ try{
  await a.locator('[data-act="tab.curve"]').click();await snap(a,'curve');
  await a.locator('[data-act="tab.load"]').click();await snap(a,'load');
  await a.locator('[data-act="tab.journal"]').click();
- const dl=a.waitForEvent('download');await a.locator('[data-act=recordCSV]').click();
- await (await dl).saveAs('test-results/merania.csv');
+ const [download]=await Promise.all([a.waitForEvent('download'),a.locator('.recordFoot [data-act=recordCSV]').click()]);
+ await download.saveAs('test-results/merania.csv');
  await a.keyboard.press('Escape');
  await a.waitForSelector('#traces');
  await a.keyboard.press('t');await c.keyboard.press('t');
- await c.locator('details').nth(1).locator('summary').click();
+ const front=c.locator('details:has(input[data-option=massB])');
+ if(!await front.evaluate(el=>el.open))await front.locator('summary').click();
  await c.locator('input[type=number][data-option="massB"]').fill('76');
  await c.locator('input[type=number][data-option="massB"]').press('Tab');
  await a.waitForFunction(()=>document.querySelector('input[type=range][data-option=massB]')?.value==='76');

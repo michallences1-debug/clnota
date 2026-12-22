@@ -1,1 +1,1 @@
-U otvorí skupiny živých grafov priamo na palube, I všetky merania a export CSV. V nastaveniach T môžeš cez Zmenené vrátiť aj jediný parameter. N zapne priestorový zvuk.
+V Posádke môžu zadák aj predák povoliť stred. U zobrazí grafy vrátane pádiel, plytčín a elektriny. V nastaveniach T otvor Svetlá a batéria, L prepína lištu.

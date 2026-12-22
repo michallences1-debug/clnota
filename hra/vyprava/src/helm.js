@@ -3,6 +3,7 @@ import {Workshop} from './workshop.js';
 import {arrangement,driveText,engine,paddles,rig,single} from './drives.js';
 import {Pilot,mapHUD} from './navigation.js';
 import {Instruments,instrumentsHUD} from './instruments.js';
+import {crewDrawer,seatingAction,labels} from './seating.js';
 import {CrewLink} from './online.js';
 import {controls,changeOption,mirror,updateFields,resetControls,filterOptions} from './options.js';
 import {Stage} from './stage3d.js';
@@ -34,10 +35,10 @@ const hud=()=>`<div class="hud">
  ${button('pause','Spustiť alebo pozastaviť · P','play')}
  </nav>
  <div class="instrument" id="peers" hidden aria-label="Spoločná posádka">
- <span id="count" role="status">Pripájam…</span>
+ <button type="button" id="count" data-act="seats" aria-live="polite" title="Posádka a tretie miesto" disabled>Pripájam…</button>
  <button data-act="trial" hidden title="Pokračovať samostatne bez vplyvu na spoločný čln">Hrať sám</button>
  <button data-act="returnCrew" hidden title="Vrátiť sa k spoločnému člnu a ukončiť samostatnú skúšku">Späť k posádke</button>
- ${button('seat0','Sadnúť si dozadu','','Zadák')+button('seat1','Sadnúť si dopredu','','Predák')+button('observe','Uvoľniť miesto a sledovať','close')}
+ ${button('seat0','Sadnúť si dozadu','','Zadák')+button('seat1','Sadnúť si dopredu','','Predák')+button('seat2','Stredné miesto','','Stred')+button('observe','Uvoľniť miesto a sledovať','close')}
  </div><button id="lock" data-act="lock" hidden></button>
  <div class="meters"><span>${icon('wind')}<b id="wind"></b></span><span id="currentBox">${icon('water')}<b id="flow"></b></span><span id="watch"></span></div>
  <div class="corner sw instrument measure">
@@ -184,6 +185,7 @@ export class Helm {
      if(this.page){
        if(['close',this.page].includes(cmd))this.action('close');
        else if(['log','tools','fold','work'].includes(cmd))this.action(cmd);
+       else if(this.page==='tools'&&cmd==='lights')this.action(cmd);
        else if(this.page==='log'&&cmd==='pause'){this.action(cmd);if(!this.net)this.resume=this.sim.running}
        return;
      }
@@ -229,7 +231,13 @@ export class Helm {
    return;
   }
   if(this.net){
-   if(['seat0','seat1','observe'].includes(c)){this.net.choose(c==='observe'?-1:Number(c.at(-1)));return}
+   if(seatingAction(this.net,c))return;
+   if(c==='seats'){this.show('seats');return}
+   if(['seat0','seat1','seat2','observe'].includes(c)){
+    this.net.choose(c==='observe'?-1:Number(c.at(-1)));
+    if(this.page==='seats')this.action('close');
+    return;
+   }
    if(c==='pause'){this.net.action(n.running?'pause':'start');this.net.input(false);return}
    if(['motor','sail','paddle','bail','horn','lights','lock','reset'].includes(c)){this.net.action(c);return}
    if(c==='next'){this.show('map');return}
@@ -242,7 +250,7 @@ export class Helm {
    n.running=!n.running;
    this.keys.clear();
   }else if(c==='ui')$('.hud').classList.toggle('hidden');
-  else if(c==='camera'){l.changeView();this.note(l.view===0&&s.seat===1&&!this.excursion?'Predák':VIEWS[l.town.mode][l.view],1150)}
+  else if(c==='camera'){l.changeView();this.note(l.view===0&&s.mode==='boat'&&s.seat>0&&!this.excursion?labels[s.seat]:VIEWS[l.town.mode][l.view],1150)}
   else if(c==='full'){
    const d=document;
    if(d.fullscreenElement||d.webkitFullscreenElement)(d.exitFullscreen||d.webkitExitFullscreen)?.call(d);
@@ -265,7 +273,7 @@ export class Helm {
   }else if(c==='bail'){if(n.bail())this.emit('bail');else this.note('Vedro · v člne nie je voda.')}
   else if(c==='lock'){if(s.passLock())n.running=true;else this.note('Priplávaj bližšie ku komore.')}
   else if(c==='horn')this.sound.fx(s.mode==='car'?'carhorn':'horn');
-  else if(c==='lights')this.note(n.toggleLights());
+  else if(c==='lights'){this.note(n.toggleLights());if(s.mode==='boat')n.readout()}
   else if(['map','tools','help','log','work'].includes(c))this.show(c);
   this.updateUI();this.save();w.force=true;
  }
@@ -286,6 +294,7 @@ export class Helm {
   if(this.net)this.net.clear();else this.sim.running=name==='log'&&!!this.resume&&!this.sim.loss;
   this.keys.clear();
   const s=this.town,n=this.sim,p=s.config;
+  if(name==='seats'&&this.net){crewDrawer(this.net);return}
   if(name==='work'){this.workshop.begin();return}
   if(name==='log'){this.instruments.open();return}
   if(name==='tools'){
@@ -294,12 +303,12 @@ export class Helm {
    this.pilot.open();
   }else{
    const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Plná, skrátená, stiahnutá plachta','2 opakovane'],['Plyn motora · zadák','− / +'],['Strecha','4'],['LED lišta po pripojení','L'],['Plavebná komora','K'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale a trasy','M'],['Nastavenia fyziky','T'],['Dielňa · porovnanie člnov','O'],['Merania a grafy','I'],['Skupiny živých grafov','U'],['Zbaliť živé grafy','J'],['Zvuk','N'],['Signál','G'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
-   this.drawer('Ovládanie',`<p>Pádla, plachtu a motor môžeš zapnúť aj súčasne. Pri motore zadák drží kormidlo a mení plyn posuvníkom alebo klávesmi − a +. Predák pádluje pomocou W a S. Medzerník vráti motor do neutrálu.</p>${help.map(([a,b])=>`<div class="rule">${a}<kbd>${b}</kbd></div>`).join('')}<p>Simulátor vychádza z projektu Člnota. Výpočty a modelové údaje nenahrádzajú skúšku člna na vode.</p>`);
+   this.drawer('Ovládanie',`<p>Pádla, plachtu a motor môžeš zapnúť aj súčasne. Pri motore zadák drží kormidlo a mení plyn posuvníkom alebo klávesmi − a +. Predák a hráč v strede pádlujú pomocou W a S. Tretie miesto otvoria zadák aj predák cez Posádku. Medzerník vráti motor do neutrálu.</p>${help.map(([a,b])=>`<div class="rule">${a}<kbd>${b}</kbd></div>`).join('')}<p>Simulátor vychádza z projektu Člnota. Výpočty a modelové údaje nenahrádzajú skúšku člna na vode.</p>`);
   }
  }
  change(a){changeOption(this,a)}
- refreshPanel(){if(this.page==='tools')mirror(this);if(this.page==='work')this.workshop.refresh()}
- changedBy(ev){text('changeBy',(ev.seat===0?'Zadák':'Predák')+' · '+ev.text)}
+ refreshPanel(){if(this.page==='seats'&&this.net)crewDrawer(this.net);if(this.page==='tools')mirror(this);if(this.page==='work')this.workshop.refresh()}
+ changedBy(ev){text('changeBy',(labels[ev.seat]||'Posádka')+' · '+ev.text)}
  updateUI(){
    const s=this.excursion||this.town,b=s.mode==='boat',n=this.sim;
    const updateMode=this.oldMode!==s.mode;
@@ -333,7 +342,7 @@ export class Helm {
     text('sailName',s.power==='reef'?'Skrátená':'Plachta');
    }
    text('wind',fmt(s.wind)+' km/h');text('watch',clock(n.elapsed));
-   text('sailing',b?(engine(s)?(this.net?.seat===1?(paddles(s)?'W  Záber   ·   Q / E  Vyvážiť':'2  Plachta   ·   Q / E  Vyvážiť'):'− / +  Plyn   ·   A / D  Smer'):paddles(s)?'W  Záber   ·   A / D  Smer':rig(s)?modes[s.power]+'  ·  Q / E  Vyvážiť':'Voľný dojazd'):s.mode==='fly'?'Q / E  Výška   ·   ⇧  Rýchlejšie':'W / S  Pohyb   ·   A / D  Smer');
+   text('sailing',b?(engine(s)?(this.net?.seat>0?(paddles(s)?'W  Záber   ·   Q / E  Vyvážiť':'2  Plachta   ·   Q / E  Vyvážiť'):'− / +  Plyn   ·   A / D  Smer'):paddles(s)?'W  Záber   ·   A / D  Smer':rig(s)?modes[s.power]+'  ·  Q / E  Vyvážiť':'Voľný dojazd'):s.mode==='fly'?'Q / E  Výška   ·   ⇧  Rýchlejšie':'W / S  Pohyb   ·   A / D  Smer');
    $('#release').hidden=!!this.excursion||n.running||!!this.page||!!(this.net&&this.net.seat<0);
    if(!n.running)$('#release span').textContent=n.loss?'Nová skúška':n.time>0?'Pokračovať':'Spustiť simuláciu';
    if(!n.running){$('#release kbd').textContent=n.loss?'R':'W';$('#release').dataset.act=n.loss?'reset':'pause'}
@@ -367,7 +376,7 @@ export class Helm {
   this.redraw=now+(this.dev?1800:4500);
   w.draw(local?this.localTime:n.time,n.running||local?dt:0);
   const focus=local||s,playing=local?!this.page:n.running;
-  this.sound.update({scene:!playing?'pause':focus.mode==='boat'?'river':focus.mode,dt,speed:abs(focus.speed),drive:s.power,crew:s.crewInput??s.soloInput,people:s.crewInput?2:s.config.people,motorOn:engine(s),paddleOn:paddles(s),wind:s.wind,rain:s.config.rain,throttle:abs(s.throttle),
+  this.sound.update({scene:!playing?'pause':focus.mode==='boat'?'river':focus.mode,dt,speed:abs(focus.speed),drive:s.power,crew:s.crewInput??s.soloInput,people:s.config.people,motorOn:engine(s),paddleOn:paddles(s),wind:s.wind,rain:s.config.rain,throttle:abs(s.throttle),
     effort:focus.mode==='boat'?s.stroke:Number(this.input().boost),storm:0,hull:100,state:s,boat:w.boat,camera:w.camera});
  }
 }

@@ -1,6 +1,6 @@
 # Člnota · Šaľa a Váh
 
-Spoločná verzia beží z Macu mini v prehliadači. Rovnaký odkaz majú obidve strany v projektovom mailovom vlákne. Vpravo dole sa zobrazuje identifikátor zostavy odvodený z kódu a dát. Keď vyjde nová verzia, prehliadač ju pri najbližšej pauze načíta. Dve sedadlá zdieľajú polohu, čas aj fyziku jedného člna. Výpočet beží na serveri v krokoch po 1/60 s. Zadák a predák majú vlastné pádla, rozloženie hmotnosti a pohľady. Do odkazu možno na koniec doplniť `#zadak`, `#predak` alebo `#pozorovatel`. Samostatná offline kópia a vývojový náhľad majú vlastný čln.
+Spoločná verzia beží z Macu mini v prehliadači. Rovnaký odkaz majú obidve strany v projektovom mailovom vlákne. Vpravo dole sa zobrazuje identifikátor zostavy odvodený z kódu a dát. Keď vyjde nová verzia, prehliadač ju pri najbližšej pauze načíta. Posádka zdieľa polohu, čas aj fyziku jedného člna. Výpočet beží na serveri v krokoch po 1/60 s. Zadák a predák majú vlastné pádla, rozloženie hmotnosti a pohľady. Do odkazu možno na koniec doplniť `#zadak`, `#predak` alebo `#pozorovatel`. Samostatná offline kópia a vývojový náhľad majú vlastný čln.
 
 ## Spustenie
 
@@ -29,7 +29,15 @@ Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kód
 | 4, L, B, K | Strecha, LED lišta, vyliať vodu, požiadať o otvorenie komory |
 | P, R, H | Pauza, nová skúška a ovládanie |
 
-Pri **T → Obnoviť nastavenia** sa vrátia pôvodné parametre obom. Čln sa nepremiestni, čas a voda v člne zostanú. **R** vráti čln na začiatok a zachová parametre. Dve osoby sú na spoločnej plavbe aj pri jednom pripojení. Voľný člen nepádluje. Pri motore obsluhuje zadák kormidlo a predák môže pokračovať v pádlovaní. Pri otvorenej mape si presun spoločného člna vyžiada potvrdenie.
+Pri **T → Obnoviť nastavenia** sa vrátia pôvodné parametre celej posádke. Počet miest sa nemení. Čln sa nepremiestni, čas a voda v člne zostanú. **R** vráti čln na začiatok a zachová parametre. Dve osoby sú na spoločnej plavbe aj pri jednom pripojení. Voľný člen nepádluje. Pri motore obsluhuje zadák kormidlo a predák môže pokračovať v pádlovaní. Pri otvorenej mape si presun spoločného člna vyžiada potvrdenie.
+
+### Tretie miesto
+
+Predvolene sú v člne dvaja. Zadák a predák otvoria **Posádku** vpravo hore a každý vo svojom prehliadači zvolí **Povoliť stred**. Prvý súhlas ešte nič nemení. Druhý pridá do člna tretiu osobu. V základe stúpne hmotnosť zo 414 na 504 kg. Cez **Kopírovať odkaz** dostane tretí hráč adresu zakončenú `#stred`. Bez oboch súhlasov ostane pozorovateľom. Tretia osoba má vlastný pohľad, pádlo, náklon i vedro. Ak je miesto otvorené a neobsadené, počíta sa iba jej hmotnosť a nastavený posun.
+
+Zadák alebo predák môže potvrdiť **Zavrieť stred**. Tretí hráč prejde medzi pozorovateľov. Plavba pokračuje na rovnakom mieste. Súhlasy zaniknú aj po uvoľnení ktoréhokoľvek krajného miesta, po uplynutí desaťsekundovej rezervácie pri výpadku krajného hráča alebo po reštarte servera.
+
+### Vlastná jazda a karty prehliadača
 
 Samostatnú skúšku otvoríš cez **T → Hrať sám** alebo odkazom s `#sam`. Pri prechode z posádky sa uvoľní sedadlo a vyskúšaš si vlastnú kópiu. Pri otvorení prázdnej karty cez `#sam` začínaš pri Šali. V tej istej karte sa po obnovení načíta uložená samostatná jazda. Ak vypadne internet, pri načítanej hre dostaneš túto možnosť približne po desiatich sekundách. **Späť k posádke** načíta aktuálnu polohu aj nastavenia zo servera. Samostatnou jazdou sa spoločný stav neprepíše.
 
@@ -43,9 +51,10 @@ V prehliadači si zvoľ miesto hore vpravo alebo pridaj do odkazu `#zadak`, `#pr
 
 ## Overenie
 
+- `npm run test:lighting` porovná jas rovnakého brehu pri troch výkonoch svetlometu v izolovanom prehliadači.
 - `npm run test:passage` preplaví model zo Šale do ústia Dunaja bez grafiky. Trvá dlhšie než jednotkové testy a beží samostatne.
 - Pre kontroly rozhrania na porte 8827 treba oddelenú skúšobnú miestnosť. Po `npm run build` spusti v shelli `CLNOTA_PUBLIC="$HOME/.clnota/qa" node tools/publish.mjs` a `CLNOTA_PUBLIC="$HOME/.clnota/qa" PORT=8827 node tools/server.mjs`. Na kontrolu panela v mobilnom teste vlož do tejto kópie aspoň jeden oznam rovnakým nastavením priečinka.
-- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:gauges`, `npm run test:seats`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
+- V druhom termináli spúšťaj po jednom `npm run test:coop`, `npm run test:three`, `npm run test:gauges`, `npm run test:seats`, `npm run test:chart`, `npm run test:workshop`, `node tools/phone.mjs` a `node tools/scenes.mjs`. Overia oddelené profily, plavbu, mapu, úpravu člna a ovládanie. Skripty využívajú iba skúšobný server na porte 8827, pretože menia jeho stav.
 
 ## Rozsah a dáta
 
