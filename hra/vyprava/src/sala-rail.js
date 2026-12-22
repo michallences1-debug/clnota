@@ -1,7 +1,8 @@
 import * as T from 'three';
 import rails from '../assets/sala/rail.json' with {type:'json'};
 import {railDeck} from './sala-bridges.js';
-import {skin,weathering,workshop} from './landmarks.js';
+import {weathering,workshop} from './landmarks.js';
+import {stationModel} from './sala-station.js';
 import {rgb} from './geometry.js';
 import {crossingSpace} from './rail-grade.js';
 
@@ -10,7 +11,7 @@ import {crossingSpace} from './rail-grade.js';
 const {abs,min,max,sin,cos,hypot,sqrt,PI,atan2,round,floor,ceil}=Math;
 const signs=[-1,1],GAUGE=1.435,MAIN=2,BRANCH=4,ELECTRIC=1;
 const steel=0x535756,zinc=0xb9bdbb,iron=0x3e4444,concrete=0xa7a499,cream=0xe6e4d7;
-const red=0xb32827,navy=0x264f76,graphite=0x232e31,ochre=0xe4c252;
+const red=0xb32827,graphite=0x232e31,ochre=0xe4c252;
 const limit=(v,a=0,b=1)=>max(a,min(v,b));
 const ease=t=>t*t*(3-2*t);
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -404,21 +405,78 @@ function railwayProp(b,kind,p,dir,v){
     for(let k=0;k<3;k++)b.beam(point(p,v,.5+.74*k),point(p,v,.82+.74*k),.155,cream);
   }
 }
+
+const vertexId=p=>round(p.x*100)+','+round(p.z*100);
+const crossingWalks=new Set(),crossingTracks=new Set(),crossingIslands=new Set();
+for(const walk of rails.walks){
+  for(let i=0;i<walk.length;i+=2)crossingWalks.add(walk[i]+','+walk[i+1]);
+}
+for(const platform of rails.platforms){
+  for(let i=0;i<platform.length;i+=2){
+    const id=platform[i]+','+platform[i+1];
+    if(crossingWalks.has(id))crossingIslands.add(id);
+  }
+}
+for(const [,track] of rails.paths){
+  for(let i=0;i<track.length;i+=3){
+    const id=track[i]+','+track[i+1];
+    if(crossingWalks.has(id))crossingTracks.add(id);
+  }
+}
 function lowPlatform(batch,b,line,walk=false){
   const w=walk?.921:.451;
   const {nodes}=line;
-  for(let i=1;i<nodes.length;i++){
-    const a=nodes[i-1],c=nodes[i];
-    batch.strip(a,c,-w,0,w,0,walk?0x9b9d93:0xb8b5a8);
+  const local=sq(nodes[0].x-rails.station[0],nodes[0].z-rails.station[1])<215**2;
+  if(local&&walk){
+    // Crossing boards are just below the rail heads. The OSM walks share
+    // nodes with the tracks, so even the spur gets its own pair of grooves.
+    const cuts=nodes.map(p=>p.s);
+    for(const p of nodes){
+      if(!crossingTracks.has(vertexId(p)))continue;
+      for(const q of signs)cuts.push(p.s+q*(GAUGE/2-.121),p.s+q*(GAUGE/2+.102));
+    }
+    cuts.sort((a,c)=>a-c);
+    for(let i=1;i<cuts.length;i++){
+      const a=sample(line,cuts[i-1]),c=sample(line,cuts[i]);
+      // A mapped footway can end on the centre of its last island. Carry
+      // the board over the other half so the ramp has no exposed joint.
+      if(i===1&&crossingIslands.has(vertexId(a))){a.x-=.46*a.dx;a.z-=.46*a.dz;}
+      if(i===cuts.length-1&&crossingIslands.has(vertexId(c))){c.x+=.46*c.dx;c.z+=.46*c.dz;}
+      const joint=c.s-a.s<.26;
+      batch.strip(a,c,-w,0,w,0,joint?0x2d302f:0x9b9686);
+      if(!joint){
+        for(const v of [-.61,-.3,0,.3,.61])
+          batch.strip(a,c,v-.011,.002,v+.011,.002,0x676056);
+      }
+      for(const q of signs)batch.strip(a,c,q*w,0,q*w,-.118,0x737265);
+    }
+    return;
+  }
+  const crossings=local?nodes.filter(p=>crossingWalks.has(vertexId(p))).map(p=>p.s):[];
+  // A passenger crossing is 1.84 m wide. Each slab runs down to the
+  // level of the crossing on both sides, with its centre tucked under it.
+  const breaks=nodes.map(p=>p.s);
+  for(const s of crossings)for(const sign of signs)for(const d of [.94,2.38])breaks.push(s+sign*d);
+  const slab=s=>{
+    const p=sample(line,s);
+    for(const at of crossings)p.y-=.206*limit((2.38-abs(s-at))/1.44);
+    return p;
+  };
+  breaks.sort((a,c)=>a-c);
+  for(let i=1;i<breaks.length;i++){
+    const a=slab(breaks[i-1]),c=slab(breaks[i]);
+    const low=local&&a.y<.32&&c.y<.32;
+    batch.strip(a,c,-w,0,w,0,walk?0x9b9d93:local?0xa99883:0xb8b5a8);
     for(const q of signs){
-      batch.strip(a,c,q*w,-.016,q*w,walk?-.114:-.28,0x737265);
-      if(!walk)batch.strip(a,c,q*(w-.094),.009,q*w,.009,0xe3bd52);
+      batch.strip(a,c,q*w,0,q*w,walk?-.114:-.28,0x737265);
+      if(!walk&&!low)batch.strip(a,c,q*(w-.094),.006,q*w,.006,local?0xc0ad79:0xe3bd52);
     }
   }
   if(walk)return;
   for(let s=1.96;s<line.length;s+=1.96){
-    const p=sample(line,s);
-    b.face(0x918b7f,[along(p,.012,w,.005),along(p,.012,-w,.005),along(p,-.012,-w,.005),along(p,-.012,w,.005)]);
+    if(crossings.some(v=>abs(v-s)<1))continue;
+    const p=slab(s);
+    b.face(0x736b61,[along(p,.012,w,.008),along(p,.012,-w,.008),along(p,-.012,-w,.008),along(p,-.012,w,.008)]);
   }
 }
 function sectorMesh(cell,trackMat,steelMat){
@@ -437,193 +495,6 @@ function sectorMesh(cell,trackMat,steelMat){
   for(const line of cell.walks)lowPlatform(batch,props,line,true);
   root.add(batch.mesh(trackMat),props.finish('Trakčné vedenie a výhybky'));
   return root;
-}
-
-// The station stands at its surveyed centroid. In local space east is
-// +X down the tracks, passengers approach from -Z, platforms are at +Z.
-function stationName(b,x,y,z,side,scale=1){
-  const white=0xf1f0df;
-  b.coat(skin.paint);
-  b.box(x,y,z,2.41*scale,.82*scale,.065,0x183f69);
-  const mark=(u,v)=>[x+side*u*scale,y+v*scale,z+side*.046];
-  function lettering(strokes){
-    for(const line of strokes){
-      for(let i=2;i<line.length;i+=2){
-        const a=line[i-2],v=line[i-1],c=line[i],w=line[i+1];
-        const d=.037/hypot(c-a,w-v),h=d*(c-a),k=d*(w-v);
-        b.face(white,[mark(a-k-h*.4,v+h-k*.4),mark(a+k-h*.4,v-h-k*.4),
-                      mark(c+k+h*.4,w-h+k*.4),mark(c-k+h*.4,w+h+k*.4)]);
-      }
-    }
-  }
-  lettering([[-.614,.114,-.71,.19,-.878,.19,-.962,.121,-.95,.019,-.69,-.042,-.627,-.127,-.66,-.222,-.868,-.25,-.966,-.18],
-    [-.89,.322,-.806,.264,-.715,.322],[.103,.195,.103,-.24,.39,-.24],[.278,.206,.232,.087]]);
-  for(const u of [-.307,.724])lettering([[u-.194,-.25,u-.017,.19,u+.017,.19,u+.195,-.25],
-    [u-.121,-.094,u+.121,-.094]]);
-}
-function stationWindow(b,x,y,z,w,h,side,columns,ornament=false){
-  const face=z+side*.039;
-  b.coat(skin.plaster);
-  b.box(x,y,face,w+.19,h+.189,.125,0xe3e1cf);
-  b.box(x,y,face+side*.076,w,h,.032,b.glass(.64));
-  b.box(x,y-h*.5-.108,face,w+.314,.122,.28,0xadaea0);
-  b.coat(skin.paint);
-  for(let i=1;i<columns;i++)b.box(x+w*(i/columns-.5),y,face+side*.107,.069,h+.062,.073,cream);
-  b.box(x,y+h*(ornament?.24:.05),face+side*.107,w+.045,.079,.077,cream);
-  if(ornament){
-    const Y=y+h*.5+.18,Z=face+side*.097;
-    for(const q of signs)b.beam([x,Y+.181,Z],[x+q*(w*.5+.18),Y,Z],.221,0x5f798e,.17);
-    b.box(x,Y-.05,Z,w+.35,.155,.16,0x6a8292);
-  }
-}
-function gable(b,a,c,z,depth,base,h,sideGable=false){
-  b.coat(skin.tiles);
-  const tile=0xa8583c;
-  for(const q of signs){
-    const u=z+q*(depth*.5+.33);
-    b.face(tile,[[a-.33,base,u],[c+.33,base,u],[c+.33,h,z],[a-.33,h,z]]);
-    b.beam([a-.38,base-.035,u],[c+.38,base-.035,u],.17,0x796059);
-  }
-  b.beam([a-.36,h,z],[c+.36,h,z],.137,0x97472e);
-  for(const u of [a,c]){
-    b.coat(skin.plaster);
-    b.face(0xc8d6cf,[[u,base-.08,z-depth*.5],[u,h-.092,z],[u,base-.08,z+depth*.5]]);
-    if(sideGable){
-      for(const q of signs){
-        b.box(u,base+.58,z+q*.87,.104,1.12,.719,0xdddcca);
-        b.box(u+(u===a?-.08:.08),base+.58,z+q*.87,.031,.96,.584,b.glass(.4));
-      }
-    }
-  }
-}
-function barrel(b,a,c,z,depth,wall,arch,open=false){
-  const width=c-a,mid=(a+c)*.5;
-  if(!open){
-    b.coat(skin.plaster);
-    b.box(mid,wall*.5,z,width,wall,depth,0xa9bbc0);
-    b.box(mid,.434,z,width+.13,.7,depth+.13,0x868474);
-    for(const q of signs){
-      const edge=z+q*depth*.5;
-      for(let i=0;i<2;i++){
-        const X=mid+(i-.5)*width*.5;
-        stationWindow(b,X,2.35,edge,3.54,1.746,q,3);
-      }
-      for(let j=0;j<3;j++)b.box(a+.099+j*(width-.198)/2,wall*.5,edge,.24,wall,.29,0x677e91);
-    }
-  }else{
-    for(const u of [a+.24,c-.24])for(const q of signs){
-      b.drum(u,0,z+q*(depth/2-.16),.084,wall,.072,0x6d8d85,7);
-    }
-  }
-  b.coat(skin.sheet);
-  const R=depth*.5+.25;
-  for(let j=0;j<16;j++){
-    const path=(x,t)=>[x,wall+arch*(1-t*t),z+R*t];
-    const v=j/8-1,w=(j+1)/8-1;
-    b.face(0x687782,[path(a-.114,v),path(c+.114,v),path(c+.114,w),path(a-.114,w)]);
-    for(const u of [a,c]){
-      b.beam(path(u,v),path(u,w),.095,zinc);
-      if(!open)b.face(0x8eabb7,[[u,wall-.07,z+R*v],path(u,v),path(u,w),[u,wall-.07,z+R*w]]);
-    }
-  }
-}
-function stationModel(material){
-  const [x,z,height]=rails.station,b=workshop(true,material);
-  const yaw=-atan2(.36117832,.93249677),c=cos(yaw),s=sin(yaw);
-  const outline=[];
-  for(let i=0;i<rails.outline.length;i+=2){
-    const a=rails.outline[i]*.1-x,d=rails.outline[i+1]*.1-z;
-    outline.push(new T.Vector2(c*a-s*d,s*a+c*d));
-  }
-  b.coat(skin.concrete);
-  for(const indices of T.ShapeUtils.triangulateShape(outline,[])){
-    b.face(0x8e8d80,indices.map(i=>[outline[i].x,.191,outline[i].y]));
-  }
-  for(let i=0;i<outline.length;i++){
-    const p=outline[i],q=outline[(i+1)%outline.length];
-    b.face(0x797969,[[p.x,0,p.y],[q.x,0,q.y],[q.x,.19,q.y],[p.x,.19,p.y]]);
-  }
-  barrel(b,-38.06,-34.42,.16,8.1,3.44,1.17,true);
-  barrel(b,-34.4,-18.54,.6,9.79,4.52,1.379);
-  barrel(b,15.71,30.96,1.02,10.43,4.51,1.39);
-  barrel(b,31,37.46,.65,9.17,3.45,1.12,true);
-  b.coat(skin.plaster);
-  const core=0xc8d9d4,detail=0x657d8d,slate=0x8299ab;
-  b.box(-5.71,4.33,-.699,15.35,8.66,11.948,core);
-  b.box(-4.071,4.45,-.74,6.795,8.90,13.21,0xd4e1d9);
-  for(const [a,d] of [[-18.54,-13.37],[1.967,15.7]]){
-    const p=(a+d)*.5;
-    b.box(p,2.23,-.52,d-a,4.46,11.681,0xb7ccd0);
-    gable(b,a,d,-.52,11.681,4.46,6.83);
-    for(const side of signs){
-      const y=-.52+side*5.841;
-      for(let j=0;j<(d-a>6?4:1);j++){
-        stationWindow(b,d-a>6?a+1.73+3.44*j:p,2.37,y,1.56,2,side,2);
-      }
-    }
-  }
-  gable(b,-13.368,1.97,-.699,11.948,8.66,height,true);
-  for(const side of signs){
-    const Z=-.74+side*6.605;
-    b.coat(skin.plaster);
-    b.face(core,[[-7.46,8.864,Z],[-4.071,height-.127,Z],[-.673,8.864,Z]]);
-    for(const dir of signs){
-      const x=-4.071+dir*3.686;
-      b.coat(skin.tiles);
-      b.face(0xa34b35,[[x,8.86,Z+side*.265],[-4.071,height,Z+side*.265],[-4.071,height,-.69],[x,8.86,-.69]]);
-      b.beam([x,8.86,Z+side*.287],[-4.071,height,Z+side*.287],.136,0x673c30);
-    }
-    const front=-.699+side*5.975;
-    for(const X of [-13.134,-7.41,-.712,1.76]){
-      const v=X> -8&&X<0?Z:front;
-      b.box(X,4.34,v,.285,8.68,.243,slate);
-      b.box(X,8.483,v,.437,.243,.35,detail);
-      b.box(X,.48,v,.463,.96,.38,0x747c7c);
-    }
-    for(const X of [-11.195,-9.455,-5.27,-2.899,.683]){
-      const v=X> -8&&X<0?Z:front;
-      stationWindow(b,X,6.51,v,1.011,1.959,side,1,true);
-      if(v===Z)continue;
-      stationWindow(b,X,2.17,v,1.014,2.174,side,1,true);
-    }
-    for(const dir of signs){
-      const X=-4.071+dir*.728;
-      b.box(X,1.68,Z+side*.061,1.44,2.937,.157,detail);
-      b.box(X,2.055,Z+side*.152,1.23,1.802,.061,b.glass(.84));
-      b.box(X-dir*.39,1.38,Z+side*.207,.063,.389,.072,zinc);
-    }
-    if(side<0){
-      b.box(-4.071,3.573,Z-side*.15,5.08,.285,1.31,slate);
-      stationName(b,-4.071,4.427,Z+side*.181,side,1.33);
-    }
-  }
-  b.coat(skin.concrete);
-  b.box(-1.32,.174,7.63,98,.349,4.73,0xa9a89a);
-  b.box(-1.32,.316,10.011,98,.106,.235,cream);
-  b.box(-6.48,10.94,-1.69,.75,1.581,.71,0xd3c6a9);
-  b.box(-6.48,11.761,-1.69,.915,.137,.865,0x7d776d);
-  b.coat(skin.sheet);
-  b.face(0x797d74,[[-18.61,4.384,5.25],[15.65,4.384,5.25],[15.65,3.755,9.51],[-18.61,3.755,9.51]]);
-  b.beam([-18.62,3.682,9.535],[15.65,3.682,9.535],.147,zinc);
-  for(let i=0;i<=7;i++){
-    const u=-18.51+4.86*i;
-    b.beam([u,.318,9.22],[u,3.791,9.22],.101,0x53766b);
-    b.beam([u,3.11,9.22],[u,4.133,6.81],.084,0x456456);
-    b.beam([u,4.373,5.215],[u,3.74,9.5],.131,0x69736e);
-    if(i<7)b.box(u+2.42,3.784,8.168,1.47,.085,.173,b.light());
-  }
-  stationName(b,-4.15,3.92,9.62,1,.97);
-  stationName(b,-29.85,3.76,5.591,1,.84);
-  for(const u of [-12.17,3.02,9.35]){
-    b.coat(skin.timber);
-    for(let i=0;i<4;i++)b.box(u,.804,6.441+i*.131,2.68,.066,.117,0x806444);
-    for(let i=0;i<3;i++)b.box(u,.95+i*.132,6.408,2.68,.116,.061,0x79603e);
-    for(const d of signs)b.box(u+d*.972,.588,6.71,.122,.463,.38,iron);
-  }
-  const station=b.finish('Šaľa · výpravná budova');
-  station.position.set(x,0,z);
-  station.rotation.y=yaw;
-  return station;
 }
 
 // Class 671. The 26.4 m cars are positioned by pairs of bogie pivots,
@@ -949,7 +820,6 @@ export function trainLine(){
   root.name='Šaľa a železnica';
   const weather=weathering(root);
   const stationSurface=weather.layer('TOWN');
-  stationSurface.material.side=T.DoubleSide;
   const station=stationModel(stationSurface),trackMat=ballastMaterial();
   const propMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const paint=trainSurface(weather.darkness),train=rollingStock(paint);

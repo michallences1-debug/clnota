@@ -42,10 +42,13 @@ try{
   await press('m');await p.locator('#findPlace').fill(name);
   await p.locator('#mapList .mapItem').first().click();
   await click('explore.'+mode);
-  await p.waitForSelector('#board');await snap(id,1800);
+  await p.waitForSelector('#board');await snap(id,id.startsWith('station-')?3300:1800);
  };
  await visit('Kostol sv. Margity','fly','church');
  await visit('Železničná stanica','fly','station');
+ await visit('Železničná stanica','walk','station-front');
+ await visit('Autobusová stanica','walk','station-bus');
+ await visit('Autobusová stanica','fly','terminal');
  await visit('Lodenica','fly','club');
  await visit('Hlavná','car','car');
  await press('v');await snap('return');

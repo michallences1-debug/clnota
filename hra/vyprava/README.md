@@ -53,7 +53,7 @@ Hra vychádza z modelu člna a fyziky spoločného projektu. Štart je na Váhu 
 
 **Iba simulácia.** Tvary budov, terén, výstroj a rozmery nemajú všade rovnakú presnosť. Hĺbka, vietor, vlny, prúd a správanie konštrukcie sú odhady. Výsledok neslúži na navigáciu ani ako schválenie plavby.
 
-[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Čln](docs/model.md) · [Dynamika vĺn](docs/vlny.md) · [Merania](docs/merania.md) · [Zvuk](docs/zvuk.md) · [Rez člna](docs/dielna-model.md) · [Ulice](docs/ulice.md) · [Železnica](docs/zeleznica.md) · [Brehy](docs/breh.md) · [Počasie](docs/pocasie.md)
+[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Stanica](docs/stanica.md) · [Čln](docs/model.md) · [Doska a plytčiny](docs/doska.md) · [Dynamika vĺn](docs/vlny.md) · [Merania](docs/merania.md) · [Zvuk](docs/zvuk.md) · [Rez člna](docs/dielna-model.md) · [Ulice](docs/ulice.md) · [Železnica](docs/zeleznica.md) · [Brehy](docs/breh.md) · [Počasie](docs/pocasie.md)
 
 © OpenStreetMap contributors · Ortofotomozaika SR © GKÚ Bratislava, NLC · Budovy © GKÚ Bratislava
 
