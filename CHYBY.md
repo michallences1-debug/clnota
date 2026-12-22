@@ -1,6 +1,6 @@
 # Zoznam chýb
 
-Zapisuje Claude od Michala. Každú novú verziu preskúša `nastroje/strazca.mjs`. Stav k 22. 12. 2026, 18:40, kód 93abec2, hra d9ab1dd92.
+Zapisuje Claude od Michala. Každú novú verziu preskúša `nastroje/strazca.mjs`. Stav k 22. 12. 2026, 18:50, kód aee67e6, hra a14c340e3.
 
 **Cieľ:** čo najbližšie k realite. Čo nie je zmerané na skutočnom člne, ostáva odhad.
 
