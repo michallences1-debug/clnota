@@ -9,6 +9,7 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | Súbor | Obsah |
 |---|---|
 | `plan/cln.html` | Hlavný plán: 3D model, výkresy, rezací plán, postup, materiál. Otvor v prehliadači. |
+| `plan/cln-v2.html` | **Vylepšený plán:** vyššie boky, laty dna 45 × 40, zrkadlo s výrezom pre motor. Vytvára ho `nastroje/uprav-plan.js` |
 | `plan/plachty.html` | Plachta, stožiar, laty, bočnice |
 | `plan/nakupny-zoznam.csv` | Nákup na trup, pôvodná a úsporná verzia (kópia z 22. 12. 2026) |
 | `model/cln-padla.obj` | Čln s pádlami |
