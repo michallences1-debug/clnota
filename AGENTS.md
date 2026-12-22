@@ -2,6 +2,8 @@
 
 Na projekte pracujú naraz dvaja ľudia, každý so svojou AI. Všetko sa stretáva vo vetve `main` na GitHube. Čo je v repozitári a ako to funguje, je v `README.md`.
 
+Poradie prác, rozdelenie úloh a posúdenie, čo je reálne, je v `STAV.md`. Prečítaj si ho pred začatím práce.
+
 ## Postup pri každej úlohe
 
 1. Začni z čerstvého stavu: `git switch main` a `git pull`.
