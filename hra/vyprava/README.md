@@ -1,15 +1,33 @@
-# Člnota · Zo Šale do Čierneho mora
+# Člnota · Šaľa a Váh
 
-Trojica zo Šale ide po Váhu a Dunaji až do Čierneho mora. Slovenská 3D hra pre jedného hráča.
+Spoločná verzia beží z Macu mini v prehliadači. Rovnaký odkaz majú obidve strany v projektovom mailovom vlákne. Vpravo dole sa zobrazuje identifikátor zostavy odvodený z kódu a dát. Keď vyjde nová verzia, prehliadač ju pri najbližšej pauze načíta. Poloha, rozmiestnenie posádky a nastavenia sú uložené v danom prehliadači. Každý riadi vlastný čln.
 
-## Živá vývojová verzia
+## Spustenie
 
-V priečinku s týmto súborom spustite `npm ci` a `npm run dev`. Otvorte [živý náhľad](http://127.0.0.1:8807) v prehliadači s WebGL 2. Rozrobené súbory ostanú v počítači, server počúva výhradne na lokálnej adrese. Pri uložení zmien sa náhľad sám obnoví a pokračuje na rieke. Node.js 22.12 alebo novší.
+- Dvojklik na `index.html` v tomto priečinku otvorí poslednú priloženú zostavu bez internetu. Táto kópia sa sama neaktualizuje.
+- K vývoju treba Node.js 22 alebo novší. V tomto priečinku spusti `npm ci` a `npm run dev`. Adresa `http://127.0.0.1:8807/?vyvoj=1` ukáže rozrobenú verziu s prehľadom zmien. Zmeny vidno po uložení súborov.
+- `npm run check` spustí testy výpočtov, vytvorí `dist/Clnota.html` a v Chrome alebo Edge otestuje aj rozhranie. Umiestnenie prehliadača sa dá zvoliť cez `BROWSER_PATH`.
+- `npm run publish:local` skontroluje hotový súbor a sprístupní ho pre `npm run serve`. Server počúva iba na 127.0.0.1:8817. Vonku beží za HTTPS proxy. Verejná adresa ani prístupové údaje do repozitára nepatria.
 
-Vpravo hore vyberte etapu. Loď vedie autopilot, klávesami A a D alebo šípkami preberiete kormidlo. W zrýchli, S spomalí, C zmení kameru. 1 prepína na pádla, 2 na plachtu, ďalším stlačením ju skrátite. 3 naštartuje motor. P pozastaví hru. V tomto náhľade sa nemíňa palivo a čln sa nepotopí.
+Pri spoločnom vývoji priprav samostatnú vetvu. Aktualizácia zdrojového kódu na GitHube sama osebe nemení bežiaci server. Najprv sa nová zostava spustí a overí. Pri chybe sa dá znova nasadiť predchádzajúci overený súbor.
 
-- `npm test` overí pravidlá hry a prejazd všetkých 13 etáp.
-- `npm run glb` vyexportuje [model člna s posádkou](docs/model.md).
-- 3D čln sa zostavuje priamo z [plánov tímu Člnota](https://github.com/michallences1-debug/clnota/tree/14188f3ae6c327e6b7065bb8bbad92dc81292db6/model). Údaje z plánu sú vypočítané a neodskúšané. Trasa, počasie, čas a správanie člna sú prispôsobené hre. Hra neslúži na navigáciu ani na posudzovanie bezpečnosti plavby.
+## Ovládanie
 
-Zdroje zemepisnej predlohy sú [mesto Šaľa](https://sala.sk/clanok/infrastruktura-cestovny-ruch), [mapa Dunajskej komisie](https://www.danubecommission.org/dc/en/danube-navigation/interactive-map-of-the-danube/) a [národný park Đerdap](https://npdjerdap.rs/en/cultural-heritage/). Približná herná kilometráž vychádza aj zo schémy výpravy SKIF 510.
+| Klávesy | Úkon |
+| --- | --- |
+| W, S a A, D | Záber alebo poloha plynu, smer |
+| 1, 2, 3 | Pádla, plachta, motor |
+| Q, E | Presun hmotnosti posádky |
+| C a ťah myšou | Zmena pohľadu a rozhliadanie |
+| T, M, H | Skúška člna, mapa a ovládanie |
+| P, R | Pauza a nová skúška |
+
+## Rozsah a dáta
+
+Hra vychádza z modelu člna a fyziky spoločného projektu. Štart je na Váhu nad cestným mostom v Šali. Vzdialenosti sú v metroch. Podklady celej trasy vedieme od Kráľovej cez Komárno po Sulinu. Úplné vykreslenie ďalších úsekov a testy zaťaženia sa priebežne dopĺňajú.
+
+**Iba simulácia.** Tvary budov, terén, výstroj a rozmery nemajú všade rovnakú presnosť. Hĺbka, vietor, vlny, prúd a správanie konštrukcie sú odhady. Výsledok neslúži na navigáciu ani ako schválenie plavby.
+
+[Podklady mesta](docs/sala.md) · [Budovy, cesty a mapa](docs/cesty.md) · [Váh](docs/vah.md) · [Dunaj](docs/dunaj.md) · [Čln](docs/model.md)
+
+© OpenStreetMap contributors · Ortofotomozaika SR © GKÚ Bratislava, NLC · Budovy © GKÚ Bratislava

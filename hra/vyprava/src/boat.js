@@ -4,7 +4,7 @@ import rig from '../../../model/cln-plachta.obj';
 import canopy from '../../../model/cln-strecha.obj';
 import plan from '../../../model/cln-data.json' with {type:'json'};
 import { buildCrew } from './crew.js';
-import { Parts } from './parts.js';
+import { Parts, selectParts, wood, cloth } from './parts.js';
 
 const {sin, cos, PI, abs, sign} = Math;
 const tau = PI * 2, center = plan.rozmery.dlzka / 2 - .07;
@@ -24,6 +24,51 @@ function readParts(text) {
     if (l.startsWith('f ')) list.push(l.slice(2).trim().split(/\s+/).map(i=>vertices[parseInt(i,10)]));
   }
   return parts;
+}
+
+// The grain runs along the plank, then bends around a pair of small
+// knots. The same veneer is mapped lengthwise onto thwarts and blades.
+function materialSwatches(c,rand){
+  const w=462,h=128,map=c.createImageData(w,h);
+  function knot(u,v,a,b){
+    const x=(u-a)*.266,y=v-b;
+    return Math.exp(-(x*x+y*y)*.017);
+  }
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const a=knot(x,y,104,75),b=knot(x,y,327,26),d=knot(x,y,249,124);
+    const bend=1.6*sin(.022*x+y*.051)+.42*sin(.046*x-.045*y)+.24*sin(.002*x*y);
+    const z=y+bend+(y-75)*a*2.7+(y-26)*b*3+(y-124)*d*4;
+    const ring=sin(z*1.41+.38*sin(z*.79)+.42*sin(x*.018));
+    const grain=sin(z*3.1+.36*sin(x*.074));
+    const pore=rand()<.012?rand()*60:0;
+    const v=224+ring*13+grain*6+sin(z*.37)*7+sin(.029*x+z*.096)*5+rand()*11
+      -pore-21*Math.pow(Math.max(0,ring),8)-54*Math.pow(a+b+d,4);
+    const i=4*(x+y*w);
+    map.data[i]=v+6;
+    map.data[i+1]=v;
+    map.data[i+2]=v-9;
+    map.data[i+3]=255;
+  }
+  c.putImageData(map,0,384);
+  for(let k=0;k<980;k++){
+    c.fillStyle=k%2?'#fff5e32c':'#65442c1a';
+    c.fillRect(4+rand()*396,386+122*rand(),.5+57*rand()*rand(),.28+rand()*.63);
+  }
+  // Woven nylon with a fine sewn hem. Reused for all three vests.
+  c.fillStyle='#ebe9e8';c.fillRect(307,300,155,78);
+  const weave=c.createImageData(153,77);
+  for(let y=0;y<77;y++)for(let x=0;x<153;x++){
+    const v=232+4*sin(3.12*x+3.03*y)+rand()*14+2*sin(.37*x+.06*y)
+      +2*sin(.98*x-.05*y)-7*Math.pow(cos(y*.38+sin(x*.07)),6);
+    const i=4*(x+y*153);
+    weave.data[i]=weave.data[i+1]=weave.data[i+2]=v;
+    weave.data[i+3]=255;
+  }
+  c.putImageData(weave,308,301);
+  for(const y of [309,310,367]){
+    c.fillStyle='#53433e47';c.fillRect(310,y,146,1);
+    c.fillStyle='#fff9e898';for(let x=310;x<457;x+=4)c.fillRect(x,y,2,1);
+  }
 }
 
 // Small offline decal sheet. No external fonts or network requests.
@@ -81,24 +126,32 @@ function paintSheet(){
   rect('#1f2c30',315,180,118,116);
   c.fillStyle='#fff6dc';c.font='italic 900 106px Arial';c.textAlign='center';c.fillText('5',371,275);
   rect('#ee5929',326,284,95,5);
-  // Fabric print shared between the full sail and its reefed form.
-  rect('#f16d34',469,179,491,324);
-  rect('#eb5b21',469,179,491,58);
-  rect('#ffb754',469,237,491,7);
-  rect('#fff3cb',469,244,491,133);
-  rect('#ffd57e',469,377,491,7);
-  c.save();c.translate(714,322);c.scale(1,.402);
-  c.fillStyle='#202e32';
-  c.beginPath();c.moveTo(-124,30);c.lineTo(-53,-63);c.lineTo(-30,-34);
-  c.lineTo(15,-110);c.lineTo(66,-40);c.lineTo(82,-60);c.lineTo(141,30);c.fill();
-  c.fillStyle='#fff3cb';
-  c.beginPath();c.moveTo(-14,-39);c.lineTo(15,-89);c.lineTo(43,-48);c.lineTo(19,-62);c.lineTo(18,-45);c.lineTo(10,-53);c.fill();
-  c.strokeStyle='#202e32';c.lineWidth=13;
-  for(let j=0;j<2;j++){
-    c.beginPath();for(let x=-118;x<124;x++)c.lineTo(x,56+j*23+sin(x*.09)*6);c.stroke();
+  // Batten pockets, a reinforced leech and double seams on sun-faded
+  // salmon cloth, following the original alternating material colours.
+  rect('#ee8471',469,179,491,324);
+  const shade=c.createLinearGradient(0,179,0,503);
+  shade.addColorStop(0,'#ffe4bf6c');shade.addColorStop(.24,'#ffb89827');
+  shade.addColorStop(.72,'#e4784921');shade.addColorStop(1,'#993b313b');
+  rect(shade,469,179,491,324);
+  for(let k=0;k<5;k++){
+    const y=179+k*64;
+    if(k%2===0)rect('#fad7974f',469,y,491,64);
+    rect('#8c38264a',469,y,491,2.1);
+    rect('#fbe8c194',469,y+2,491,1.3);
+    for(let i=472;i<957;i+=4)rect('#af614786',i,y+4,2,.8);
   }
-  c.restore();
-  for(let k=0;k<6800;k++)rect(k%2?'#ffffff19':'#532b2414',470+rand()*486,180+rand()*316,1+rand()*3,rand()*1.7);
+  for(const x of [477,536,593,653,716,774,832,890,951]){
+    rect('#a441334b',x,179,2.46,324);rect('#f8dfc571',x+2.6,179,2,324);
+  }
+  for(let k=0;k<4900;k++)rect(k%2?'#ffede124':'#71382f16',470+rand()*463,179+rand()*317,1+rand()*24,rand()*.8);
+  rect('#f5e2c8',469,179,9,324);rect('#f5e2c8',948,179,12,324);
+  rect('#eeb899',469,179,491,6);rect('#ebbd9d',469,496,491,7);
+  for(const x of [474,954]){
+    for(let y=186;y<498;y+=19){
+      c.beginPath();c.ellipse(x,y,3.8,1.8,0,0,tau);c.fillStyle='#827165';c.fill();
+    }
+  }
+  materialSwatches(c,rand);
   const tex=new T.CanvasTexture(canvas);
   tex.colorSpace=T.SRGBColorSpace;
   tex.anisotropy=4;
@@ -145,12 +198,14 @@ function floatTanks(g,faces){
 }
 
 function luggage(g,x,y,z,w,d,col){
+  const start=g.pos.length/3;
   g.loft([
     [y,w*.92,d*.9,x,z,0x373a2e],
     [y+.042,w,d,x,z,col],
     [y+.176,w*.95,d*.95,x+.008,z,col],
     [y+.224,w*.8,d*.76,x,z-.01,paint(col,1.1)]
   ],col,10,.42);
+  g.project(start,(a,b,c)=>cloth(.51+(a-x+c-z)*.2/d,(b-y)/.235));
   for(const q of [-1,1]){
     const b=x+w*.54*q;
     const pts=[[b,y+.035,z+d],[b,y+.178,z+d*.928],[b,y+.225,z+d*.70-.01],
@@ -191,17 +246,23 @@ function flooring(g,width){
     const p=(z,f)=>[width(z,.065)*.99*(f*2-1),.065,z];
     for(let k=1;k<rails.length;k++){
       const a=rails[k-1],b=rails[k];
-      g.quad(p(a,u),p(a,v-.004),p(b,v-.004),p(b,u),c);
+      const region=(i*17)%90;
+      const uv=(z,t)=>wood((z+1.422)/3.102,(region+t*23)/114);
+      const shade=i===0||i===divisions-1?.89:1.16;
+      g.quad(p(a,u),p(a,v-.004),p(b,v-.004),p(b,u),paint(c,shade),
+        [uv(a,0),uv(a,1),uv(b,1),uv(b,0)]);
       g.quad(p(a,v-.004),p(a,v),p(b,v),p(b,v-.004),0x483120);
     }
   }
 }
 
 function hull(parts,mat,width){
-  const g=new Parts();
+  const g=new Parts(true);
+  const lengthwise=([x,y,z])=>wood((z+2.4)/4.8,.5+.18*x+y*.7);
   for(const points of parts.trup){
     if(points.every(p=>p[1]>.19)){
-      g.face(points.map(local),0xc78849);
+      const q=points.map(local);
+      g.face(q,0xd1995e,q.map(([x,y,z])=>wood((z+2.37)/1.01,.5+x*.91)));
       continue;
     }
     const high=points.some(p=>p[1]>.19);
@@ -214,7 +275,7 @@ function hull(parts,mat,width){
     g.face(q,high?0xffffff:0x263e40,uv);
     if(high&&points[0][0]<3.72){
       const inside=q.map(([x,y,z])=>[x*.98,y,z]);
-      g.face(inside,0xb47845);
+      g.face(inside,0xbe824e,inside.map(([x,y,z])=>wood((z+2.4)/4.8,.91-y*2.32)));
       g.quad(q[0],q[1],inside[1],inside[0],0x714327);
     }
   }
@@ -228,9 +289,13 @@ function hull(parts,mat,width){
           v[0]=sign(v[0])*width(v[2],v[1])*.99;
         }
       }
-      g.face(q,col);
+      const across=id==='lavice'||id==='preglejka'||id==='zrkadlo';
+      const z0=Math.min(...q.map(p=>p[2])),off=.23+.19*sin(z0*3);
+      const uv=across?q.map(([x,y,z])=>wood(.5+x*.735,off+(z-z0)*.95+y*1.25)):q.map(lengthwise);
+      g.face(q,paint(col,1.22),uv);
     }
   }
+  const framing=g.pos.length/3;
   g.block([0,.27,center+.070],[1.235,.051,.056],0x85451e);
   g.block([0,.027,center-.001],[.917,.18,.036],0x483225);
   // Brass corners and a second reinforcing strake on the transom.
@@ -239,6 +304,7 @@ function hull(parts,mat,width){
     g.rod([s*.497,.183,2.32],[s*.497,.183,2.35],.012,0x7d7462);
   }
   g.block([0,.191,center+.073],[.36,.213,.044],0x814729);
+  g.project(framing,(x,y,z)=>wood(.5+x*.76,y*2.47+.13),1.2);
   // Longitudinal floor boards stand clear of ordinary wave crests.
   flooring(g,width);
   for(const station of [.32,1.75,3]){
@@ -290,7 +356,7 @@ function hull(parts,mat,width){
 }
 
 function motor(parts,mat) {
-  const g=new Parts();
+  const g=new Parts(true);
   const bounds=parts.motor.flat().map(local);
   const y0=Math.min(...bounds.map(p=>p[1]));
   const y1=Math.max(...bounds.map(p=>p[1]));
@@ -313,6 +379,16 @@ function motor(parts,mat) {
   }
   g.rod([0,.341,z-.03],[.248,.352,2.268],.021,0x1c2426,8);
   g.rod([.248,.352,2.268],[.302,.344,2.062],.024,0x272d2c,8);
+  for(let i=0;i<6;i++)g.rod([.297-i*.004,.345,2.073+i*.014],
+    [.3-i*.004,.345,2.063+i*.014],.0255,0x101818,8);
+  g.ball([0,-.116,2.466],[.042,.044,.074],0x293439,10,5);
+  g.block([0,-.065,2.479],[.133,.008,.153],0x252f35);
+  g.rod([0,-.116,2.468],[0,-.116,2.573],.023,0x202c2e,9,.016);
+  for(let i=0;i<3;i++){
+    const a=tau*i/3;
+    const p=(r,t,z)=>[cos(a+t)*r,sin(a+t)*r-.116,z];
+    g.quad(p(.01,0,2.522),p(.068,.102,2.523),p(.061,.73,2.556),p(.014,.95,2.551),0x445257);
+  }
   return g.mesh(mat,'Dvojtakt • 5 koní');
 }
 
@@ -353,15 +429,39 @@ function fitRig(parts,roof,mat) {
   const mesh=g.mesh(mat,roof?'Plachta nad táborom':'Plachta s latami');
   const attr=mesh.geometry.attributes.position;
   const xyz=attr.array.slice();
+  if(roof)return {mesh};
+  // The drawing has the boom 0.6 rad to port, with its foot on the
+  // mast at the 2.8 m station. Put each point in that spar's own frame.
+  const spar=xyz.slice(),mastZ=center-2.8,ca=cos(-.6),sa=sin(-.6);
+  const profile=Array.from({length:9},()=>({edge:Infinity,body:0}));
+  const station=l=>Math.max(0,Math.min(8,(l+.319)*8/1.86));
+  for(const face of [...parts.plachta_a,...parts.plachta_b]){
+    for(const [a,,x] of face){
+      const z=2.8-a,l=x*sa+z*ca,d=abs(x*ca-z*sa);
+      const q=profile[Math.round(station(l))];
+      q.edge=Math.min(q.edge,d);q.body=Math.max(q.body,d);
+    }
+  }
+  for(let i=0;i<xyz.length;i+=3){
+    const x=xyz[i],l=xyz[i+2]-mastZ,y=xyz[i+1]+draft;
+    spar[i]=x*ca-l*sa;
+    spar[i+2]=x*sa+l*ca;
+    const u=station(spar[i+2]),j=Math.min(7,Math.floor(u));
+    const top=4.4+.05*u;
+    const k=Math.max(0,Math.min(1,Math.min(y-1.3,top-y)/(.589+.0095*u)));
+    const camber=q=>q.edge+(q.body-q.edge)*k;
+    spar[i+1]=camber(profile[j])*(j+1-u)+camber(profile[j+1])*(u-j);
+  }
+  mesh.boundingSphere=new T.Sphere(new T.Vector3(0,2.34,mastZ),3.7);
   let bend=-1,fold=1;
-  function update(t,wind,reef,dt){
-    const target=wind>0?1:-1;
-    const turn=(target===bend?0:1-Math.exp(-dt*5));
-    bend+=(target-bend)*turn;
+  function update(t,wind,reef,dt,boom){
+    const simulated=Number.isFinite(boom);
+    const target=simulated?Math.max(-1,Math.min(1,boom*7.5)):wind>0?1:-1;
+    bend+=simulated?target-bend:(target-bend)*(1-Math.exp(-dt*5));
     const fraction=reef?plan.plachta.zmensena_m2/plan.plachta.plocha_m2:1;
     fold+=(fraction-fold)*(1-Math.exp(-dt*9));
-    const flex=.004+.018*Math.min(1,abs(wind)/22);
-    const angle=(bend+1)*-.60;
+    const flex=.003+.015*Math.min(1,abs(wind)/22);
+    const angle=simulated?boom:.6*bend;
     const cs=cos(angle),sn=sin(angle);
     const y0=1.3-draft;
     for(let i=0;i<xyz.length;i+=3){
@@ -373,12 +473,15 @@ function fitRig(parts,roof,mat) {
         }
         continue;
       }
-      const l=z-(center-2.8);
-      // Horizontal rotation about the mast, with a small billow in the leech.
+      const l=spar[i+2];
+      if(abs(x)<.053&&abs(z-mastZ)<.053)continue;
+      // Reverse the fabric camber on the other tack. A slack sail lies
+      // along the boom, with the thickness of the spars left intact.
       const gust=flex*Math.min(1,abs(l))*sin(t*3.1+z*2.82+y*1.16);
-      attr.array[i]=x*cs-l*sn+gust;
+      const cross=spar[i]+(bend+1)*spar[i+1]-.0454*(1-abs(bend))+gust;
+      attr.array[i]=sn*l+cs*cross;
       attr.array[i+1]=y>y0?y0+(y-y0)*fold:y;
-      attr.array[i+2]=center-2.8+x*sn+l*cs;
+      attr.array[i+2]=mastZ+cs*l-sn*cross;
     }
     attr.needsUpdate=true;
     mesh.geometry.computeVertexNormals();
@@ -414,19 +517,69 @@ function ensign(mat) {
 }
 
 function bilge(width) {
-  const g=new Parts();
+  const g=new Parts(),floor=.065;
   const rails=[-1.417,-1.12,-.915,-.58,-.32,.1,.374,.686,1.07,1.673];
-  for(let i=1;i<rails.length;i++){
-    const a=rails[i-1],b=rails[i];
-    const r=width(a,.10)*.973,s=width(b,.10)*.973;
-    g.quad([-r,0,a],[r,0,a],[s,0,b],[-s,0,b],0x508996);
+  const frames=rails.map(z=>{
+    const w=width(z,floor)*.978;
+    return {z,w,taper:(width(z,.25)*.978-w)/(.25-floor),
+      left:[-w,floor,z],right:[w,floor,z]};
+  });
+  const points=[];
+  for(let i=1;i<frames.length;i++){
+    const a=frames[i-1],b=frames[i];
+    g.quad(a.left,a.right,b.right,b.left,0x508996);
+    points.push(a.left,a.right,b.right,a.left,b.right,b.left);
   }
   // Blend on top of the opaque interior, before the river depth mask.
-  const m=g.mesh(new T.MeshPhongMaterial({vertexColors:true,opacity:.8,depthWrite:false,side:T.DoubleSide,
-    blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,blendDst:T.OneMinusSrcAlphaFactor}),'Voda v člne');
-  m.castShadow=false;
-  m.renderOrder=.5;
-  return m;
+  const mesh=g.mesh(new T.MeshPhongMaterial({vertexColors:true,opacity:.8,depthWrite:false,side:T.DoubleSide,
+    shininess:42,specular:0x9ca5a3,blending:T.CustomBlending,blendSrc:T.SrcAlphaFactor,
+    blendDst:T.OneMinusSrcAlphaFactor}),'Voda v člne');
+  mesh.castShadow=false;
+  mesh.renderOrder=.5;
+  const up=new T.Vector3(),inverse=new T.Quaternion();
+  const {position,normal}=mesh.geometry.attributes;
+  function update(t,water,rotation){
+    mesh.visible=water>1;
+    if(!mesh.visible)return;
+    // The free surface is horizontal in world space. Work in the boat's
+    // frame to intersect the plane with the sloped sides at each station.
+    up.set(0,1,0).applyQuaternion(inverse.copy(rotation).invert());
+    if(up.y<.15){mesh.visible=false;return;}
+    const slopeX=-up.x/up.y,slopeZ=-up.z/up.y;
+    const depth=.003+Math.min(100,water)*.00142;
+    const slope=.555*abs(slopeX)+.79*abs(slopeZ);
+    // In a shallow heel only a wedge of the floor remains wet.
+    const mean=slope>depth?2*Math.sqrt(slope*depth)-slope:depth;
+    let level=mean+.0019*sin(t*4);
+    // Anything higher than the lowest gunwale is already spilling out.
+    // Lower the whole plane together instead of bending it at that edge.
+    for(const f of frames){
+      level=Math.min(level,.19-(f.z-.1)*slopeZ-(f.w+f.taper*.19)*abs(slopeX));
+    }
+    for(const f of frames){
+      const h=level+(f.z-.1)*slopeZ;
+      const radius=Math.max(.02,f.w+f.taper*h);
+      let left=-radius/Math.max(.15,1+f.taper*slopeX);
+      let right=radius/Math.max(.15,1-f.taper*slopeX);
+      if(slopeX>1e-5)left=Math.max(left,-h/slopeX);
+      if(slopeX< -1e-5)right=Math.min(right,-h/slopeX);
+      const maximum=f.w+f.taper*.19;
+      if(left>=right){
+        left=right=slopeX>0?f.w:-f.w;
+      }
+      f.left[0]=Math.max(-maximum,Math.min(maximum,left));
+      f.right[0]=Math.max(-maximum,Math.min(maximum,right));
+      f.left[1]=Math.min(.255,floor+h+f.left[0]*slopeX);
+      f.right[1]=Math.min(.255,floor+h+f.right[0]*slopeX);
+    }
+    for(let i=0;i<points.length;i++){
+      const p=points[i];
+      position.setXYZ(i,p[0],Math.max(floor-.002,p[1]),p[2]);
+      normal.setXYZ(i,-up.x,-up.y,-up.z);
+    }
+    position.needsUpdate=normal.needsUpdate=true;
+  }
+  return {mesh,update};
 }
 
 function waterMask(width){
@@ -514,10 +667,11 @@ function fittedGear(mat,width){
   const index=new T.Uint16BufferAttribute(new Uint16Array(geo.attributes.position.count),1);
   geo.setIndex(index);
   let flags=-1;
-  function update(gear,sailing){
+  function update(gear,sailing,motorFitted){
     let mask=0;
     for(let i=0;i<ranges.length;i++){
       const {name}=ranges[i];
+      if(name==='prop'&&!motorFitted)continue;
       if(name==='tackle'?sailing&&gear.includes('rope'):gear.includes(name))mask|=1<<i;
     }
     if(mask===flags)return;
@@ -541,36 +695,45 @@ export function makeBoat(){
   root.name='Člnota';
   const base=readParts(shell),cloth=readParts(rig),cover=readParts(canopy);
   const texture=paintSheet();
-  const solid=new T.MeshLambertMaterial({vertexColors:true,map:texture,side:T.DoubleSide});
+  const solid=new T.MeshStandardMaterial({vertexColors:true,map:texture,side:T.DoubleSide,
+    roughness:.74,metalness:.015});
   const width=hullWidths(base);
   const body=hull(base,solid,width),outboard=motor(base,solid),flag=ensign(solid),flood=bilge(width);
-  const crew=buildCrew(new Parts(),base.padla,solid,plan,center);
+  const crew=buildCrew(new Parts(true),base.padla,solid,plan,center);
+  const {tankStart,tankEnd}=body.userData.fittings;
+  const hullSelect=selectParts(body,[[tankStart,1],[tankEnd,2],[body.geometry.attributes.position.count,1]]);
+  const tiller=new T.Vector3(),pivot=new T.Vector3(0,0,2.433);
   const sail=fitRig(cloth,false,solid),roof=fitRig(cover,true,solid);
   const upgrades=fittedGear(solid,width),mask=waterMask(width);
-  root.add(body,outboard,flag.mesh,crew.mesh,sail.mesh,roof.mesh,flood,upgrades.mesh,mask);
+  root.add(body,outboard,flag.mesh,crew.mesh,sail.mesh,roof.mesh,flood.mesh,upgrades.mesh,mask);
   let prev='';
-  function update({time=0,dt=0,mode='paddle',speed=0,steer=0,lean=0,wind=0,showCrew=true,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
-    crew.mesh.visible=!!showCrew;
+  function update({time=0,dt=0,mode='paddle',speed=0,steer=0,lean=0,wind=0,
+    showCrew=true,people=3,firstPerson=false,resting=false,reverse=false,
+    tanks=true,motorFitted=true,boom,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
+    hullSelect(tanks?3:1);
+    outboard.visible=!!motorFitted;
+    const running=mode==='motor'&&motorFitted;
+    // Rotate around the clamp, then solve the helmsman's elbow to the grip.
+    outboard.rotation.y=running?steer*.226:0;
+    outboard.position.copy(pivot).applyQuaternion(outboard.quaternion).negate().add(pivot);
+    outboard.position.y=running&&!resting?.0017*sin(time*72):0;
+    tiller.set(.289,.344,2.101).applyQuaternion(outboard.quaternion).add(outboard.position);
     sail.mesh.visible=mode==='sail'||mode==='reef';
     roof.mesh.visible=mode==='roof';
-    flood.visible=water>1;
-    if(flood.visible){
-      flood.position.y=.068+water*.00142+.003*sin(time*4);
-      flood.rotation.z=lean*.032;
-    }
-    upgrades.update(gear,sail.mesh.visible);
-    if(crew.mesh.visible)crew.update(time,dt,mode,speed,steer,lean,stroke,bailing,gear.includes('paddle'));
-    flag.update(time,speed,wind);
-    if(sail.mesh.visible)sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1);
-    outboard.position.y=mode==='motor'?.002*sin(time*72):0;
+    flood.update(time,water,root.quaternion);
+    upgrades.update(gear,sail.mesh.visible,motorFitted);
+    crew.update(time,dt,mode==='motor'&&!motorFitted?'neutral':mode,speed,steer,lean,stroke,bailing,
+      gear.includes('paddle'),showCrew?people:0,firstPerson,resting,reverse,tiller);
+    flag.update(time,abs(speed),wind);
+    if(sail.mesh.visible)sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1,boom);
     prev=mode;
   }
   update();
   function dispose(){
     root.removeFromParent();
     root.traverse(m=>{m.geometry?.dispose();m.skeleton?.dispose();});
-    texture?.dispose();solid.dispose();flood.material.dispose();mask.material.dispose();
+    texture?.dispose();solid.dispose();flood.mesh.material.dispose();mask.material.dispose();
     root.clear();
   }
-  return {root,update,dispose};
+  return {root,update,dispose,eye:crew.eye,paddleTips:crew.tips};
 }

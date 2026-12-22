@@ -5,11 +5,19 @@ const V=p=>new T.Vector3(...p);
 const tau=2*PI;
 const sq=(n,p)=>sign(n)*Math.pow(abs(n),p);
 const flatUV=[1000,492];
+const clamp=v=>Math.min(1,Math.max(0,v));
+// Atlas coordinates in pixels. Leave a guard band around each swatch.
+export const wood=(u,v)=>[8+444*clamp(u),390+114*clamp(v)];
+export const cloth=(u,v)=>[313+142*clamp(u),305+67*clamp(v)];
+
 
 // Merge painted components when building the model. The same geometry
 // builder handles one opaque assembly or a rig of independently posed parts.
 export class Parts {
   pos=[]; col=[]; uv=[]; joints=[]; bones=[]; id=-1;
+  constructor(smooth=false) {
+    this.curves=smooth?[]:null;
+  }
   bone(label) {
     const bone = new T.Bone();
     bone.name = label;
@@ -45,7 +53,10 @@ export class Parts {
         const a = i*tau/n+phase;
         return [x+sq(sin(a),power)*w,y,z-sq(cos(a),power)*d];
       });
-      if(k===0)this.face(ring,color);
+      if(k===0){
+        this.face(ring,color);
+        this.curves?.push({from:this.pos.length/3,rows:rows.length,n});
+      }
       else this.bridge(last,ring,rows[k-1][5]??color);
       if(k===rows.length-1)this.face(ring.slice().reverse(),rows[k][5]??color);
       last=ring;
@@ -75,8 +86,17 @@ export class Parts {
       return V(q).addScaledVector(u,m*sin(t)).addScaledVector(v,m*cos(t)).toArray();
     });
     const l=ring(a,r),h=ring(b,s);
+    this.curves?.push({from:this.pos.length/3,rows:2,n});
     this.bridge(l,h,c);
     this.face(l,c);this.face(h.reverse(),c);
+  }
+  project(start,fn,gain=1){
+    for(let i=start;i<this.pos.length/3;i++){
+      const uv=fn(this.pos[3*i],this.pos[3*i+1],this.pos[3*i+2]);
+      this.uv[i*2]=uv[0]/1024;
+      this.uv[i*2+1]=1-uv[1]/512;
+      for(let j=0;j<3;j++)this.col[3*i+j]*=gain;
+    }
   }
   geometry(){
     const geo=new T.BufferGeometry();
@@ -90,6 +110,7 @@ export class Parts {
       geo.setAttribute('skinWeight',new T.BufferAttribute(weights,4));
     }
     geo.computeVertexNormals();
+    if(this.curves)roundNormals(geo.attributes.normal,this.curves);
     return geo;
   }
   mesh(mat,label) {
@@ -107,3 +128,56 @@ export class Parts {
   }
 }
 
+// The sides of a turned or lofted part share lighting across seams. Caps,
+// sharp profile changes, blocks, straps and adjacent bones retain hard edges.
+function roundNormals(normals,curves){
+  const n0=new T.Vector3(),v=new T.Vector3(),sum=new T.Vector3();
+  const src=normals.array.slice();
+  for(const {from,rows,n} of curves){
+    for(let i=0;i<rows-1;i++){
+      for(let j=0;j<n;j++){
+        const face=from+(i*n+j)*6;
+        for(let vertex=0;vertex<6;vertex++){
+          const row=i+Number(vertex===1||vertex===2||vertex===4);
+          const col=(j+Number(vertex===2||vertex===4||vertex===5))%n;
+          n0.fromArray(src,(face+vertex)*3);
+          sum.set(0,0,0);
+          for(let k=Math.max(0,row-1);k<Math.min(rows-1,row+1);k++){
+            for(let l=col-1;l<=col;l++){
+              const corner=from+(k*n+(l+n)%n)*6;
+              for(let h=corner;h<=corner+3;h+=3){
+                v.fromArray(src,h*3);
+                if(n0.dot(v)>.49)sum.add(v);
+              }
+            }
+          }
+          if(sum.lengthSq()>.01){
+            sum.normalize();normals.setXYZ(face+vertex,sum.x,sum.y,sum.z);
+          }
+        }
+      }
+    }
+  }
+}
+
+// An optional section is a contiguous run of triangles ending at the given
+// vertex. Changing the visible subset never reallocates the GPU buffers.
+export function selectParts(mesh,sections){
+  const g=mesh.geometry,n=g.attributes.position.count;
+  const ArrayType=n<65535?Uint16Array:Uint32Array;
+  const index=new T.BufferAttribute(new ArrayType(n),1);
+  g.setIndex(index);
+  let flags=-1;
+  return mask=>{
+    if(flags===mask)return;
+    flags=mask;
+    let count=0,start=0;
+    for(const [end,bit] of sections){
+      if(mask&bit)for(let i=start;i<end;i++)index.array[count++]=i;
+      start=end;
+    }
+    g.setDrawRange(0,count);
+    index.needsUpdate=true;
+    mesh.visible=count!==0;
+  };
+}
