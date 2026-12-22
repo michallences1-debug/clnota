@@ -9,7 +9,7 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | Súbor | Obsah |
 |---|---|
 | `plan/cln.html` | Hlavný plán: 3D model, výkresy, rezací plán, postup, materiál. Otvor v prehliadači. |
-| `plan/cln-v2.html` | **Vylepšený plán:** vyššie boky, laty dna 45 × 40, zrkadlo s výrezom pre motor, bez plachtenia, len strecha so sieťkou. Vytvára ho `nastroje/uprav-plan.js` |
+| `plan/cln-v2.html` | **Vylepšený plán:** vyššie boky, laty dna 45 × 40, zrkadlo s výrezom pre motor, bez plachtenia, len strecha so sieťkou, vaňa okolo motora a výbava do búrky. Vytvára ho `nastroje/uprav-plan.js` |
 | `plan/plachty.html` | Plachta, stožiar, laty, bočnice. Len k prvej verzii, vo verzii 2 plachta nie je |
 | `plan/nakupny-zoznam.csv` | Nákup na trup, pôvodná a úsporná verzia (kópia z 22. 12. 2026) |
 | `model/cln-padla.obj` | Čln s pádlami |
@@ -23,6 +23,8 @@ Preglejkový čln pre troch, 4,70 × 1,35 m. Pohon: pádla, plachta 6,1 m² a vo
 | `mapa/vah-sala.json` | Brehy, mosty, cesty, budovy, stromy a hrádze v metroch |
 | `mapa/vah-sala-vyska.png` | 16-bitová výšková mapa, 5 m na bod |
 | `nastroje/zabal.js` | Zabalí `hra/vyprava/` do hry, netreba npm ani server |
+| `plan/extremy.md` | Čln v najhoršom počasí na každom úseku až po more a výbava, s ktorou to na rieke prežil |
+| `nastroje/extremy/` | Výpočet k tomu. Spúšťa sa z priečinka `hra/vyprava` Maťovej vetvy |
 | `plan/optimalizacia.md` | Čo na člne zmeniť a o koľko to pomôže |
 | `nastroje/optimalizuj.js` | Prejde kombinácie úprav člna a vyberie najlepšie |
 | `CHYBY.md` | Zoznam chýb a kto ich rieši |

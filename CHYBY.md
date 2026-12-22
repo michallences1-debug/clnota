@@ -8,6 +8,8 @@ Zapisuje Claude od Michala. Každú novú verziu preskúša `nastroje/strazca.mj
 |---|---|---|---|
 | 20 | Rieka pri mostoch v Šali je príliš hlboká, dno je vymyslené a plytčiny chýbajú | Claude, dáta v `mapa/dno-letecky.json` a `hra/data.js`, do hry zapojí Codex | dáta hotové, v hre ešte nie |
 | 23 | Pri železničnom moste chýbajú skutočné piliere a lomový kameň okolo nich | Claude, `VAH.prekazky` s `typ: pilier`, náraz zapojí Codex | dáta hotové, v hre ešte nie |
+| 24 | Drobné vlnky namáhajú laty dna viac než metrové vlny. Náraz sa ráta v jednom bode, nie na celej ploche dna | Codex | nahlásené |
+| 25 | Vlny sa v hre nelámu, čln preto prežije aj to, čo by ho v skutočnosti prevrátilo | Codex aj Claude | nahlásené |
 | 21 | Vlny čln nebrzdia: pádlovanie 6,6 km/h na pokojnej vode a 6,5 km/h vo vlnách 0,5 m | Codex | nahlásené |
 | 22 | Na motore ide čln rovnako rýchlo aj v 35 cm vody | Codex, výpočet je v `odpor(u, hlbka)` | nahlásené |
 | 17 | Čln sa ráta vodorovne, nezáleží, kto kde sedí. Vo dvojici vzadu je zrkadlo o 5 cm nižšie | výpočet hotový v `FYZ.cln`, zapojí Codex | Codex zapája |

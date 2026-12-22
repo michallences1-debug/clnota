@@ -1,0 +1,5 @@
+import fs from 'node:fs';const {plav}=await import('./sim.mjs');const V=JSON.parse(fs.readFileSync(new URL('./vlny.json',import.meta.url)));
+export const S=[...V.map(v=>({meno:v.meno,H:v.vyska.H0,T:v.vyska.T0,vietor:v.stred,naraz:v.naraz,km:v.vyska.km})),{meno:'Železné vráta, vlny 2 m',H:2,T:4.6,vietor:87,naraz:130,km:857},{meno:'More pri Suline, 3 m',H:3,T:5.5,vietor:91,naraz:137,km:1835},{meno:'More pri Suline, 5,5 m',H:5.5,T:6.8,vietor:91,naraz:137,km:1835}];
+export const REZ=[['prova, šnúra s kotvou',{rel:0,tak:'nic',kotva:true}],['prova, pádlujú',{rel:0}],['bokom, bez pohonu',{rel:90,tak:'nic'}],['zadkom, pádlujú',{rel:180}]];
+export function skus(S,cfg,rezim,o={},N=5,sek=600){let pot=0,cas=1e9,w=0,nk=0,q=0,rib=0,dno=0,z=0;for(let i=0;i<N;i++){const r=plav(cfg,{...S,...rezim,...o,seed:i+1,sek});if(r.strata){pot++;cas=Math.min(cas,r.cas)}w=Math.max(w,r.voda);nk=Math.max(nk,r.naklon);q=Math.max(q,r.naliate);rib=Math.max(rib,r.rib);dno=Math.max(dno,r.dno);z+=r.zadkom/N}return{pot,cas,w,nk,q,rib,dno,z}}
+export const bunka=r=>(r.pot?`✗${r.pot}/5 ${(r.cas/60).toFixed(1)}min`:`✓ ${r.w.toFixed(0)}l`).padEnd(13);
