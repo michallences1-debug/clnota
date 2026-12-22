@@ -69,6 +69,15 @@ test('Veľké vlákno používa len štruktúrovaný výsledok toho istého schv
  const result={type:'user',message:{content:[{type:'tool_result',tool_use_id:'ok',content:'<persisted-output>\nOutput too large.'}]},tool_use_result:{structuredContent:full}};
  const check=()=>extract(JSON.stringify(cmd)+'\n'+JSON.stringify(result),expected);
  assert.deepEqual(check(),full);
+ result.message.content[0].content='Error: result (102,023 characters) exceeds maximum allowed length';
+ assert.deepEqual(check(),full);
+ result.message.content[0].content='{"preview":true}';
+ assert.deepEqual(check(),full);
+ result.tool_use_result.structuredContent={...full,messageCount:2};
+ assert.equal(check(),undefined);
+ result.tool_use_result.structuredContent=full;
+ result.tool_use_result.isError=true;assert.equal(check(),undefined);
+ delete result.tool_use_result.isError;
  result.message.content[0].tool_use_id='wrong';assert.equal(check(),undefined);
  result.message.content[0].tool_use_id='ok';result.tool_use_result.structuredContent.id='other';assert.equal(check(),undefined);
 });

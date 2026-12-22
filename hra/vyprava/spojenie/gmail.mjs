@@ -48,13 +48,19 @@ export function extract(output,expected){
      const full=event.tool_use_result;
      const blocks=Array.isArray(full)?full:full?.content;
      if(full?.isError||full?.is_error)continue;
-     try{answer=JSON.parse(raw)}catch{
-       if(raw?.startsWith?.('<persisted-output>')&&expected.tool.endsWith('__get_thread')){
-        const item=Array.isArray(blocks)?blocks.find(v=>v.type==='text'):null;
-        let payload=full?.structuredContent;
-        if(!payload&&item?.text)try{payload=JSON.parse(item.text)}catch{}
-        if(payload?.id===expected.input.threadId&&Array.isArray(payload.messages))answer=payload;
+     if(expected.tool.endsWith('__get_thread')){
+       // UI previews can be a short JSON envelope, a saved-output marker,
+       // or a size-limit message. Do not rely on their wording or open paths
+       // from these previews. Only accept this exact call's complete thread.
+       const item=Array.isArray(blocks)?blocks.find(v=>v.type==='text'):null;
+       for(let payload of [full?.structuredContent,item?.text,raw]){
+         if(typeof payload==='string')try{payload=JSON.parse(payload)}catch{continue}
+         if(payload?.id!==expected.input.threadId||!Array.isArray(payload.messages))continue;
+         if(payload.messageCount!=null&&payload.messageCount!==payload.messages.length)continue;
+         answer=payload;break;
        }
+     }else{
+       try{answer=JSON.parse(raw)}catch{}
      }
    }
  }
