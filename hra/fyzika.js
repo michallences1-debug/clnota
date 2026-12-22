@@ -33,9 +33,9 @@ function rieka(os, dno, krok = 25) {
 const vlny = (U, F) => U < .5 || F < 5 ? { H: 0, T: 1 } : { H: .0016 * Math.sqrt(g * F / (U * U)) * U * U / g, T: .2857 * Math.cbrt(g * F / (U * U)) * U / g };
 
 // ================= ČLN
-const DEF = { ludia: 3, naklad: 124, kanistre: true, plachta: 0, lano: 1, bok: 0, sirka: 0, vyska: 0, kanVon: 0, stoziar: 0, motor: false, voda: 0, vystuha: .02, strecha: false, dnoHr: .009, nakladZ: .41, trupKg: null };
+const DEF = { ludia: 3, naklad: 124, kanistre: true, plachta: 0, lano: 1, bok: 0, sirka: 0, vyska: 0, kanVon: 0, stoziar: 0, motor: false, voda: 0, vystuha: .02, strecha: false, dnoHr: .009, nakladZ: .41, trupKg: null, vystSirka: .045, konce: 8, vrstvy: 5 };
 // hmotnosť trupu podľa úprav: preglejka asi 550 kg/m3, smrek 450 kg/m3, epoxid a spoje 20 % navyše
-const vahaTrupu = n => n.trupKg ?? TRUP + 1.2 * (n.sirka * 4.3 * n.dnoHr * 550 + n.sirka * 2.2 * .009 * 550 + 2 * n.vyska * 4.7 * .006 * 550 + (n.dnoHr - .009) * 4.1 * 550 + (n.vystuha - .02) * .045 * 3 * 3.1 * 450);
+const vahaTrupu = n => n.trupKg ?? TRUP + 1.2 * (n.sirka * 4.3 * n.dnoHr * 550 + n.sirka * 2.2 * .009 * 550 + 2 * n.vyska * 4.7 * .006 * 550 + (n.dnoHr - .009) * 4.1 * 550 + (n.vystuha * n.vystSirka - .02 * .045) * 3 * 3.1 * 450);
 const TRUP = 110, CLOVEK = 90;
 // plachta 2 = celá 6,1 m², 1 = zmenšená 3,7 m²; ťažisko plochy podľa plánu
 const PLACHTA = [null, { S: 3.7, z: 2.3, ar: 1.05 }, { S: 6.1, z: 2.96, ar: 1.8 }];
@@ -142,13 +142,16 @@ function krokMore(cln, S, vstup, M, t, dt) {
   for (const [x, y, z] of OKRAJ) for (const s of [1, -1]) { const l = x - STRED, h = S.h + (z + (B.vyska || 0) - B.ponor) * Math.cos(S.r) - s * y * Math.sin(S.r) + l * Math.sin(S.p) - e(l, s * y); fb = Math.min(fb, h); if (h < 0) q += 1.7 * Math.pow(Math.min(.4, -h), 1.5) * (x === 4.4 ? .35 : .9); }
   S.voda = Math.max(0, (S.voda || 0) + (q * RHO - (vstup.vylievat || 0) * .9) * dt); S.fb = fb; return { ...v, fb, pritok: q * RHO, B };
 }
-// Namáhanie. Tlak na dno rastie s vlnami a rýchlosťou, rádovo ako v pravidlách pre malé člny.
+// Namáhanie. Tlak na dno rastie s vlnami a rýchlosťou. Je to horná hranica: nezávislý odhad dáva 1,5 až 2-krát menej.
+// konce: 8 = laty voľne podopreté pri laviciach (tak sú v pláne), 12 = dokonale votknuté.
+// Dno sa medzi latami ohýba naprieč vláknam vonkajších vrstiev, nesú teda len vnútorné priečne vrstvy preglejky.
+const napriec = v => { let i = 0, y = 0; for (let k = 0; k < v; k++) if (k % 2) { const s = k - (v - 1) / 2; i += 1 / 12 + s * s; y = Math.max(y, Math.abs(s) + .5); } return (i / y) / (v * v / 6); }; // podiel z plného prierezu
 function pevnost(B, H, u, silaPlachty, neistota = 1) {
   const p = neistota * Math.max(RHO * g * B.ponor * 1.5, (2.4 * Math.pow(B.m, .33) + 20) * 500 * Math.min(.75, .10 + .52 * Math.sqrt(H)) * (1 + .06 * Math.abs(u)));
-  const b = .25, t = B.dnoHr, L = 1.0, dno = p * b * b / 12 / (t * t / 6); // preglejka medzi výstuhami
-  const h = B.vystuha, w = .045, A1 = b * t, A2 = w * h, y = (A1 * t / 2 + A2 * (t + h / 2)) / (A1 + A2), I = A1 * (y - t / 2) ** 2 + b * t ** 3 / 12 + A2 * (t + h / 2 - y) ** 2 + w * h ** 3 / 12, vys = p * b * L * L / 12 * (t + h - y) / I;
+  const b = .25, t = B.dnoHr, L = 1.0, dno = p * b * b / 12 / (t * t / 6 * napriec(B.vrstvy)); // preglejka medzi výstuhami
+  const h = B.vystuha, w = B.vystSirka, A1 = b * t, A2 = w * h, y = (A1 * t / 2 + A2 * (t + h / 2)) / (A1 + A2), I = A1 * (y - t / 2) ** 2 + b * t ** 3 / 12 + A2 * (t + h / 2 - y) ** 2 + w * h ** 3 / 12, vys = p * b * L * L / B.konce * (t + h - y) / I;
   const D = .06, d = .054, sto = B.plachta ? silaPlachty * (PLACHTA[B.plachta].z + B.stoziar - .45) / (Math.PI * (D ** 4 - d ** 4) / (32 * D)) : 0;
-  return { tlak: p, dno: dno / 12e6, vystuhy: vys / 22e6, stoziar: sto / 200e6 }; // podiel z dovoleného: preglejka 12, smrek 22, hliník 6082 T6 200 MPa
+  return { tlak: p, dno: dno / 20e6, vystuhy: vys / 22e6, stoziar: sto / 200e6 }; // podiel z dovoleného, odhad: dyha v preglejke 20, smrek 22, hliník 6082 T6 200 MPa
 }
 // Skúška naslepo: čln drží smer, posádka vylieva. Vráti najhoršie hodnoty.
 function plavba(cln, o) {

@@ -32,7 +32,9 @@ const plav = (B, vstup, t, dt = 1 / 60, S = {}) => { S = { x: 0, z: 0, a: 0, u: 
   const mk = o => { const c = {}; return kg => { const i = Math.min(14, Math.round(kg / 30)); return c[i] ??= F.cln(G, { ...o, voda: i * 30 }); }; }, uhol = Math.PI * .75;
   const pokoj = F.plavba(mk({}), { vietor: 3, naraz: .4, H: .04, T: 1, uhol, trvanie: 120 }), burka = F.plavba(mk({ plachta: 2 }), { vietor: 16, naraz: .5, H: 1, T: 3.6, uhol, trvanie: 120, tah: 0 });
   over(!pokoj.koniec && pokoj.voda < 1 && pokoj.naklon < 6, `pokojný deň: náklon ${pokoj.naklon.toFixed(0)}°, voda ${pokoj.voda.toFixed(0)} l`); over(!!burka.koniec, `búrka s celou plachtou: ${burka.koniec}`);
-  const p1 = F.pevnost(F.cln(G, {}), .5, 1, 0), p2 = F.pevnost(F.cln(G, { vystuha: .04 }), .5, 1, 0); over(p2.vystuhy < p1.vystuhy * .5, `vyššie výstuhy dna pomáhajú: ${(p1.vystuhy * 100).toFixed(0)} % -> ${(p2.vystuhy * 100).toFixed(0)} %`);
+  const p1 = F.pevnost(F.cln(G, {}), .5, 1, 0), p2 = F.pevnost(F.cln(G, { vystuha: .04 }), .5, 1, 0), p3 = F.pevnost(F.cln(G, { vystuha: .045, vystSirka: .02 }), .5, 1, 0), p4 = F.pevnost(F.cln(G, { vrstvy: 3 }), .5, 1, 0);
+  over(Math.abs(F.cln(G, { vystuha: .045, vystSirka: .02 }).trup - 110) < .01 && p3.vystuhy < p1.vystuhy * .65, `tie isté laty na výšku: ${(p1.vystuhy * 100).toFixed(0)} % -> ${(p3.vystuhy * 100).toFixed(0)} %`); over(Math.abs(p4.dno / p1.dno - 9 / 2.8846) < .01, 'trojvrstvová preglejka nesie naprieč asi 3-krát menej než päťvrstvová');
+  over(p2.vystuhy < p1.vystuhy * .5, `vyššie výstuhy dna pomáhajú: ${(p1.vystuhy * 100).toFixed(0)} % -> ${(p2.vystuhy * 100).toFixed(0)} %`);
   over(F.cln(G, { voda: 120 }).moment(.2) < F.cln(G, {}).moment(.2), 'voda v člne zhoršuje stabilitu');
 }
 
