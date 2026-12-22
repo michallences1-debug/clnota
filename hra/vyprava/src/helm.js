@@ -128,7 +128,7 @@ export class Helm {
    if(!this.net&&['crash','stop','arrive','info','scrape'].includes(type))this.instruments.event({text:typeof arg==='string'?arg:'Kontakt s dnom'});
    if(type==='info'||type==='stop'||type==='arrive')this.note(arg,3500);
    if(type==='crash')this.note(typeof arg==='string'?arg:'Kontakt s brehom');
-   if(['crash','bail','splash','scrape','carhorn','horn','mode'].includes(type))this.sound.fx(type);
+   if(['crash','bail','splash','scrape','carhorn','horn','mode'].includes(type))this.sound.fx(type,0,arg);
  }
  activate(){this.sound.init();this.sound.set(this.settings)}
  connect(){
@@ -357,7 +357,8 @@ export class Helm {
   w.pendingImage=false;this.lastPaint=now;
   this.redraw=now+(this.dev?1800:4500);
   w.draw(local?this.localTime:n.time,n.running||local?dt:0);
-  this.sound.update({scene:!n.running?'pause':s.mode==='boat'?'river':s.mode,dt,speed:abs(s.speed),drive:s.power,crew:s.crewInput??s.soloInput,people:s.crewInput?2:s.config.people,motorOn:engine(s),paddleOn:paddles(s),wind:s.wind,rain:s.config.rain,throttle:abs(s.throttle),
-    effort:s.mode==='boat'?s.stroke:Number(this.keys.has('KeyW')),storm:0,hull:100});
+  const focus=local||s,playing=local?!this.page:n.running;
+  this.sound.update({scene:!playing?'pause':focus.mode==='boat'?'river':focus.mode,dt,speed:abs(focus.speed),drive:s.power,crew:s.crewInput??s.soloInput,people:s.crewInput?2:s.config.people,motorOn:engine(s),paddleOn:paddles(s),wind:s.wind,rain:s.config.rain,throttle:abs(s.throttle),
+    effort:focus.mode==='boat'?s.stroke:Number(this.input().boost),storm:0,hull:100,state:s,boat:w.boat,camera:w.camera});
  }
 }

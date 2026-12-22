@@ -321,3 +321,28 @@ button svg,svg{flex-shrink:0;display:block}button span{pointer-events:none}butto
  #ui .hud:has(#shipDev.slim) #compassMap{top:160px}
  #ui .hud:has(#shipDev:not(.slim)) #compassMap{display:none}
 }
+
+.workshop .benchModes{display:flex;align-items:stretch;gap:0;border-top:var(--split);border-bottom:var(--split);margin:14px 0}
+.benchModes button{flex:1;padding:13px 3px;border-radius:0;font:700 17px/1.2 var(--cond);color:#bfcec6}
+.benchModes [aria-pressed=true]{color:var(--gold);box-shadow:inset 0 -2px var(--gold);background:#f8bc6a0a}
+.workshop #stormInputs p{margin:8px 0}
+.stormRuns>*{display:grid;grid-template-columns:16% 26% 32% 26%;align-items:center;text-align:right;width:100%;padding:7px 10px;gap:0}
+.stormRuns>div{color:#aab8b2;font:600 14px/1.2 var(--cond)}
+.stormRuns button{font:500 12px var(--mono);border-radius:0;border-bottom:var(--split)}
+.stormRuns button:first-of-type{border-top:var(--split)}
+.stormRuns span:first-child{text-align:left}
+.stormRuns small{grid-column:1/-1;color:#f8af94}
+.stormRuns [aria-pressed=true]{background:#e8c27d12;color:var(--gold);box-shadow:inset 2px 0 var(--gold)}
+#benchLegend{display:flex;gap:18px;font:600 14px/1 var(--cond);padding:16px 0 6px}
+#benchLegend span:first-child{color:#9ccae3}
+#benchLegend span:nth-child(2){color:var(--gold)}
+#benchLegend span+span+span{margin-left:auto;color:#d2ded7}
+#benchLegend span:nth-child(-n+2)::before{content:'';display:inline-block;width:19px;border-top:2px solid currentColor;vertical-align:middle;margin-right:6px}
+#benchLegend span:first-child::before{border-top-style:dashed}
+.stormChoices{padding-top:16px}
+.stormChoices button{white-space:normal;overflow-wrap:anywhere;display:flex;gap:11px;width:100%;justify-content:start;padding:9px 5px;text-align:left;font:600 15px/1.32 var(--cond);border-top:var(--split);border-radius:0}
+.stormChoices button strong{color:var(--gold);font:500 14px var(--mono)}
+.stormChoices button span{min-width:0}
+.stormChoices small{display:block;color:#b1c2bb;margin-top:3px;font:500 11px/1.5 var(--mono)}
+.stormChoices [aria-pressed=true]{background:#e8c27d14;color:var(--gold)}
+@media(max-width:390px){.stormRuns button{font-size:11px}.stormRuns>*{padding:9px 4px}.benchModes button{font-size:15px}}

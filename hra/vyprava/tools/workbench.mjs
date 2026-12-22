@@ -46,13 +46,45 @@ try{
  await p.waitForFunction(()=>document.querySelector('#benchStatus')?.textContent.includes('Porovnaných 54'));
  console.log('Výber',await p.locator('#benchStatus').innerText());
  await snap('best');
+ await action('work.storm');
+ await p.waitForSelector('#stormInputs');
+ assert.equal(await p.locator('.stormRuns button').count(),3);
+ await action('work.bearing2');await p.locator('#benchMetric').selectOption('2');
+ assert.equal(await p.locator('#whichBearing').innerText(),'Vietor 135°');
+ const view=await p.locator('#benchGraph svg').getAttribute('aria-label');
+ assert.match(view,/90 sekúnd/);
+ await snap('storm');await action('work.optimize');
+ await p.waitForSelector('.stormChoices');
+ assert.equal(await p.locator('.stormChoices button[data-act*="pick"]').count(),5);
+ console.log('Búrka',await p.locator('#benchStatus').innerText());
+ const full=p.waitForEvent('download');await action('work.allCSV');
+ const csv=await full;assert.equal(csv.suggestedFilename(),'Clnota-burka.csv');
+ await csv.saveAs('test-results/burka.csv');
+ for(const width of [1360,390]){
+  await p.setViewportSize({width,height:width>500?855:844});
+  const overflow=await p.locator('.stormChoices button').evaluateAll(elements=>elements.filter(e=>e.scrollWidth>e.clientWidth+1).length);
+  assert.equal(overflow,0,'Orezaný názov návrhu na šírke '+width);
+ }
+ await p.setViewportSize({width:1360,height:855});
+ await action('work.pick0');
+ await snap('ranked');
+ assert.equal(before.mass,last.mass);assert.equal(before.tick,last.tick);
+ await p.waitForFunction(()=>!document.querySelector('[data-act="work.apply"]').disabled);
+ await p.setViewportSize({width:390,height:844});await sleep(300);
+ await p.locator('#benchGraph').scrollIntoViewIfNeeded();await snap('phone-storm');
+ await action('work.quick');
  await p.setViewportSize({width:390,height:844});await sleep(350);await snap('phone');
  await p.setViewportSize({width:1220,height:774});
  await action('work.apply');await wait(()=>last.revision>before.revision);
  assert.equal(last.tick,before.tick);
  console.log('Na člne',last.mass,last.config.widthExtra,last.config.ribHeight);
- await p.keyboard.press('3');await wait(()=>last.boat.motorOn);
- await sleep(350);await p.keyboard.press('2');await wait(()=>last.boat.power==='sail');
+ if(!last.boat.paddleOn){await p.keyboard.press('1');await wait(()=>last.boat.paddleOn)}
+ if(!last.boat.motorOn)await p.keyboard.press('3');
+ await wait(()=>last.boat.motorOn);
+ await sleep(400);
+ if(last.boat.power==='reef'){await p.keyboard.press('2');await wait(()=>last.boat.power!=='reef');await sleep(350)}
+ if(last.boat.power!=='sail')await p.keyboard.press('2');
+ await wait(()=>last.boat.power==='sail');
  await p.waitForSelector('#gas');
  await p.locator('#gas').press('Home');
  await p.locator('#gas').press('End');

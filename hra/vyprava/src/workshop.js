@@ -1,4 +1,6 @@
 import {button,esc,fmt,icon} from './icons.js';
+import {planCheck,planConditions,planRank,planVariants} from './plan-check.js';
+import {stormLines,stormStats,stormGuide,stormInputs,stormFooter,assessment,angles,choices,stormCSV} from './storm-view.js';
 import {Inspection} from './inspection.js';
 import {design,valid,validDesign,configuration,params} from './config.js';
 import {trial,rank,variants,setups,duration,original} from './trials.js';
@@ -31,17 +33,17 @@ const viewName=s=>engine(s)?rig(s)?paddles(s)?'all':'motorSail':'motor':rig(s)||
 const describe=v=>v.loss?`Koniec po ${fmt(v.elapsed,2)} s · ${esc(v.loss)}`:`Celých ${duration} s${v.inlet!=null?' · prvá voda v '+fmt(v.inlet,1)+' s':''}`;
 const identical=(a,b)=>Object.keys(a).every(k=>a[k]===b[k]);
 const wait=()=>new Promise(ok=>setTimeout(ok,8));
-function compareGraph(a,b,mode){
- const [,unit,span]=lines[mode-1];
+function compareGraph(a,b,mode,time=duration,series=lines){
+ const [,unit,span]=series[mode-1];
  const data=a.sample.concat(b.sample).map(row=>row[mode]).filter(Number.isFinite);
  let hi=Math.max(0,...data),lo=Math.min(0,...data);
  if(hi-lo<span){const c=(hi+lo)/2;hi=c+span/2;lo=c-span/2}
  const pad=.08*(hi-lo);hi+=pad;lo-=pad;
- const x=t=>58+(t/duration)*484,y=v=>10+106*(hi-v)/(hi-lo);
+ const x=t=>58+(t/time)*484,y=v=>10+106*(hi-v)/(hi-lo);
  const tick=(px,py,t,anchor='end')=>`<text x="${px}" y="${py}" text-anchor="${anchor}">${t}</text>`;
  const grid=(x1,y1,x2,y2,dash='')=>`<path stroke="#b9c9c943" d="M${x1} ${y1}L${x2} ${y2}" stroke-dasharray="${dash}"/>`;
  let m='';
- for(const n of [0,5,10,15,20])m+=grid(x(n),10,x(n),116,'2 5')+tick(x(n),136,n+' s','middle');
+ for(const n of time===90?[0,15,30,45,60,75,90]:[0,5,10,15,20])m+=grid(x(n),10,x(n),116,'2 5')+tick(x(n),136,n+' s','middle');
  for(const n of [hi,(hi+lo)/2,lo])m+=grid(58,y(n),542,y(n))+tick(51,y(n)+4,fmt(n,hi-lo>10?0:1));
  if(lo<0&&hi>0)m+=grid(58,y(0),542,y(0),'5 3');
  for(const sample of [a,b]){
@@ -51,7 +53,7 @@ function compareGraph(a,b,mode){
   m+=`<polyline fill="none" stroke="${color}" stroke-width="2.3" stroke-linejoin="round" points="${curve.join(' ')}" ${sample===a?'stroke-dasharray="7 4"':''}/>`;
   const [cx,cy]=curve.at(-1).split(',');m+=`<circle cx="${cx}" cy="${cy}" r="3" fill="${color}"/>`;
  }
- return `<svg viewBox="0 0 568 145" role="img" aria-label="${lines[mode-1][0]} v ${unit} za 20 sekúnd, pôvodný a upravený čln">${m}</svg>`;
+ return `<svg viewBox="0 0 568 145" role="img" aria-label="${series[mode-1][0]} v ${unit} za ${time} sekúnd, pôvodný a upravený čln">${m}</svg>`;
 }
 export class Workshop{
  constructor(app){this.app=app;this.metric=1;this.epoch=0}
@@ -65,8 +67,9 @@ export class Workshop{
   this.saved={...s.config};this.base=design(this.saved);this.p={...this.base};
   this.scenario={drive:viewName(s),bearing:90,gas:s.throttle>0?Math.round(s.throttle*100):50};
   this.result=null;this.standard=null;this.busy=false;
+  this.direction=1;this.storm=false;this.ranked=null;this.top=null;
   $('#sheet').innerHTML=`<section class="workshop" role="dialog" aria-modal="true" aria-label="Dielňa člna">
-    <header><h2>Dielňa člna</h2><span>${duration} s · rovnaký vietor a vlny</span>
+    <header><h2>Dielňa člna</h2><span id="benchTitle">${duration} s · rovnaký vietor a vlny</span>
       ${button('tools','Nastavenia fyziky · T','tools','Fyzika')+button('close','Zavrieť · Esc','close')}</header>
     <div class="workGrid">
     <aside class="workConfig"><div class="benchHeader"><h3>Úpravy trupu</h3>${button('work.reset','Rozmery z plánu','reset','Podľa plánu')}</div>
@@ -76,18 +79,24 @@ export class Workshop{
       <div class="benchHeader"><h3>Rez trupu</h3><span class="legend">Posuvný rez</span></div>
       <canvas id="cut" tabindex="0" aria-label="Profil a rez člna, šípkami posúvaj rez"></canvas>
       <p>Miesto rezu posunieš potiahnutím po profile.</p>
-      <h3>Skúšobná plavba</h3>
+      <div class="benchModes" aria-label="Typ skúšky">
+       ${button('work.quick','Skúška v aktuálnom počasí na 20 sekúnd','','Plavba · 20 s')+button('work.storm','Porovnať v búrke z troch smerov','','Búrka · 3 × 90 s')}
+      </div>
+      ${stormInputs}
+      <div id="quickInputs"><h3>Skúšobná plavba</h3>
       <label class="workSwitch"><span>Pohon</span><select data-case="drive">${options(Object.fromEntries(Object.entries(setups).filter(([k])=>this.saved.motor||!['motorSail','motor','all'].includes(k))),this.scenario.drive)}</select></label>
       <label class="workSwitch"><span>Vietor k prove</span><select data-case="bearing">${options({0:'Spredu',45:'Šikmo spredu',90:'Sprava',135:'Šikmo zozadu',180:'Zozadu',270:'Zľava'},90)}</select></label>
       <label class="workSwitch" id="trialGas"><span>Plyn</span><div><input type="number" value="${this.scenario.gas}" min="0" max="100" step="1" data-case="gas"> %</div></label>
-      <p id="cond"></p><p id="benchStatus" role="status"></p>
+      <p id="cond"></p></div><p id="benchStatus" role="status"></p>
       <div class="workActions">${button('work.optimize','Porovnať kombinácie rozmerov','graph','Porovnať varianty')+button('work.restore','Načítať zostavu zo simulácie','reset','Aktuálna zostava')}</div>
-      <p>Porovnanie uprednostní dokončený test, potom menej vody, nižšie zaťaženie, menší náklon a ľahší trup.</p>
+      <p id="comparisonRule"></p><div id="ranked"></div>
     </div>
     <div class="workResults">
       <div class="benchHeader"><h3>Výsledky</h3><select id="benchMetric" aria-label="Porovnávaná veličina">${options(Object.fromEntries(lines.map(([k,u],i)=>[i+1,k+' · '+u])),this.metric)}</select></div>
+      <div id="benchDirections"></div>
+      <div id="benchLegend"><span>Plán</span><span>Návrh</span><span id="whichBearing"></span></div>
       <div id="benchGraph"></div><div id="benchTable"></div>
-      <p>¹ Priemer posledných štyroch sekúnd voči vode. Zaťaženie je pomer napätia k zadanej referencii. Hodnota 100 % je hranica porovnania v modeli.</p>
+      <p id="benchFooter"></p>
       <p>Bez skúšok materiálu, spojov a celého člna sa skutočná nosnosť ani pevnosť nedá určiť.</p>
     </div></div>
     <footer><span id="benchHint"></span>${button('work.export','Stiahnuť výsledky a nastavenia','download','Výsledky')+button('work.apply','Použiť vybrané úpravy','boat',a.net?'Použiť pre oboch':'Použiť na člne','apply')}</footer>
@@ -96,6 +105,24 @@ export class Workshop{
   box.addEventListener('input',e=>this.change(e.target,false));
   box.addEventListener('change',e=>this.change(e.target,true));
   this.inspector=new Inspection($('#cut'));
+  this.testType(false);
+ }
+ testType(storm){
+  clearTimeout(this.timer);this.epoch++;this.running=this.busy=false;
+  this.storm=storm;this.standard=null;
+  this.metric=Math.min(4,Math.max(1,this.metric));
+  const all=storm?stormLines:lines;
+  $('#benchMetric').innerHTML=options(Object.fromEntries(all.map(([k,u],i)=>[i+1,k+' · '+u])),this.metric);
+  $('[data-act="work.quick"]').setAttribute('aria-pressed',String(!storm));
+  $('[data-act="work.storm"]').setAttribute('aria-pressed',String(storm));
+  $('#benchTitle').textContent=storm?'3 × 90 s · búrka podľa plánu':'20 s · rovnaký vietor a vlny';
+  $('#comparisonRule').textContent=storm?stormGuide:'Porovnanie uprednostní dokončený test, potom menej vody, nižšie zaťaženie, menší náklon a ľahší trup.';
+  $('#benchFooter').textContent=storm?stormFooter:'¹ Priemer posledných štyroch sekúnd voči vode. Zaťaženie je pomer napätia k zadanej referencii. Hodnota 100 % je hranica porovnania v modeli.';
+  $('#quickInputs').hidden=storm;$('#stormInputs').hidden=!storm;
+  $('#ranked').hidden=!storm;
+  $('[data-design=adjustHull]').disabled=storm;
+  if(storm){this.adjustHull=this.p.adjustHull;this.p.adjustHull=true}
+  else if(this.adjustHull!=null)this.p.adjustHull=this.adjustHull;
   this.compute();
  }
  change(el,final){
@@ -128,6 +155,7 @@ export class Workshop{
   this.timer=setTimeout(()=>this.compute(),final?10:140);
  }
  run(p){
+  if(this.storm)return planCheck(this.app.town.vah,p,{trace:true});
   return trial(this.app.town.vah,{...this.saved,...p},this.scenario);
  }
  compute(){
@@ -137,11 +165,19 @@ export class Workshop{
   this.busy=false;this.running=false;this.status('');
   this.render();
  }
- chart(){if(this.result)$('#benchGraph').innerHTML=compareGraph(this.standard,this.result,this.metric)}
+ chart(){
+  if(!this.result)return;
+  const i=this.direction;
+  $('#benchDirections').innerHTML=this.storm?angles(this.result.runs,i):'';
+  $('#whichBearing').textContent=this.storm?'Vietor '+this.result.runs[i].bearing+'°':'';
+  $('#benchGraph').innerHTML=this.storm?
+    compareGraph(this.standard.runs[i],this.result.runs[i],this.metric,planConditions.seconds,stormLines):
+    compareGraph(this.standard,this.result,this.metric);
+ }
  status(t){
   if(!this.inspector)return;
   $('#benchStatus').textContent=t;
-  $('[data-act="work.optimize"]').innerHTML=icon(this.running?'close':'graph')+(this.running?'Zastaviť':'Porovnať varianty');
+  $('[data-act="work.optimize"]').innerHTML=icon(this.running?'close':'graph')+(this.running?'Zastaviť':this.storm?'Porovnať 144 variantov':'Porovnať varianty');
   this.refresh();
  }
  refresh(){
@@ -157,19 +193,40 @@ export class Workshop{
  render(){
   const a=this.standard,b=this.result;
   this.chart();
-  $('#cond').textContent=`${this.saved.people} os. · vietor ${this.saved.wind} km/h · nárazy ${this.saved.gust} % · vlny Hs ${fmt(b.hs)} cm. Rozjazd z pokoja na hlbokej vode bez prúdu.`;
-  $('#benchTable').innerHTML=`<table><thead><tr><th>Meranie</th><th>Plán</th><th>Návrh</th><th>Rozdiel</th></tr></thead><tbody>${stats.map(([k,label,unit,d,f=1])=>{
+  const showSummary=this.storm?assessment:describe;
+  if(this.storm)$('#ranked').innerHTML=choices(this.top,this.p);
+  if(!this.storm)$('#cond').textContent=`${this.saved.people} os. · vietor ${this.saved.wind} km/h · nárazy ${this.saved.gust} % · vlny Hs ${fmt(b.hs)} cm. Rozjazd z pokoja na hlbokej vode bez prúdu.`;
+  $('#benchTable').innerHTML=`<table><thead><tr><th>Meranie</th><th>Plán</th><th>Návrh</th><th>Rozdiel</th></tr></thead><tbody>${(this.storm?stormStats:stats).map(([k,label,unit,d,f=1])=>{
     const v=a[k],w=b[k],n=w-v;
     const show=x=>x==null?'—':fmt(x*f,d);
     return `<tr><th>${label} <small>${unit}</small></th><td>${show(v)}</td><td>${show(w)}</td><td>${v==null||w==null?'—':(n*f>=.5*10**(-d)?'+':'')+show(n)}</td></tr>`;
   }).join('')}</tbody></table>
-  <div class="workOutcome"><b>Plán</b><span>${describe(a)}</span><b>Návrh</b><span>${describe(b)}</span></div>`;
+  <div class="workOutcome"><b>Plán</b><span>${showSummary(a)}</span><b>Návrh</b><span>${showSummary(b)}</span></div>`;
  }
  async optimize(){
    if(this.running){this.epoch++;this.running=this.busy=false;this.status('Porovnanie zastavené.');return}
    clearTimeout(this.timer);this.compute();
    const token=++this.epoch;
    this.running=this.busy=true;
+   if(this.storm){
+     const rows=[],plans=[...planVariants()];
+     for(const p of plans){
+       if(token!==this.epoch)return;
+       if(rows.length%2===0){
+        this.status('Búrka · '+(rows.length+1)+' z '+plans.length+'…');
+        await wait();if(token!==this.epoch)return;
+       }
+       rows.push(planCheck(this.app.town.vah,p));
+     }
+     this.ranked=rows.sort(planRank);
+     const valid=rows.filter(q=>q.passes);
+     this.top=valid.slice(0,5);
+     this.running=this.busy=false;
+     this.render();
+     this.status('Zo '+rows.length+' návrhov vyhovelo podmienkam skúšky '+valid.length+'. Vyber návrh nižšie.');
+     $('#ranked').scrollIntoView({block:'nearest'});
+     return;
+   }
    const list=[...variants(this.p)];
    let best={result:this.result,p:this.p},n=0;
    for(const p of list){
@@ -188,7 +245,26 @@ export class Workshop{
  command(c){
   if(!this.inspector||!c.startsWith('work.'))return false;
   const kind=c.slice(5);
-  if(kind==='restore'){this.begin();return true}
+  if(kind==='restore'){const storm=this.storm;this.begin();if(storm)this.testType(true);return true}
+  if(kind==='quick'||kind==='storm'){
+   if(this.storm!==(kind==='storm'))this.testType(kind==='storm');
+   return true;
+  }
+  if(kind.startsWith('bearing')&&this.storm){
+    const i=+kind.slice(7);if(this.result?.runs[i]){this.direction=i;this.chart()}
+    return true;
+  }
+  if(kind.startsWith('pick')&&this.storm&&!this.busy){
+    const r=this.top?.[+kind.slice(4)];
+    if(r){this.p={...r.design};this.compute();this.status('Návrh je pripravený na porovnanie.');}
+    return true;
+  }
+  if(kind==='allCSV'&&this.storm&&this.ranked){
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([stormCSV(this.ranked)],{type:'text/csv;charset=utf-8'}));
+    a.download='Clnota-burka.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+    return true;
+  }
   if(kind==='reset'){this.p={...original};this.queue(null,true)}
   if(kind==='flip'){
     const {ribWidth:w,ribHeight:h}=this.p;
@@ -197,10 +273,11 @@ export class Workshop{
   }
   if(kind==='optimize')void this.optimize();
   if(kind==='export'&&!this.busy){
-    const data={units:'m, s, kg, °, cm, N, kPa, MPa, km/h',duration,inputs:this.saved,scenario:this.scenario,
+    const data=this.storm?{conditions:planConditions,units:'m, s, kg, °, cm, N, kPa, km/h, podiel limitu',
+     sampleColumns:['s','deg','cm','l','km/h'],plan:this.standard,proposal:this.result}:{units:'m, s, kg, °, cm, N, kPa, MPa, km/h',duration,inputs:this.saved,scenario:this.scenario,
      sampleColumns:['s','deg','cm','%','km/h'],plan:{values:original,result:this.standard},proposal:{values:this.p,result:this.result}};
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-    a.download='Clnota-porovnanie.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+    a.download=this.storm?'Clnota-burka.json':'Clnota-porovnanie.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1200);
   }
   if(kind==='apply'&&!this.busy&&validDesign(this.p)){
     const a=this.app;

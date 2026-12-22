@@ -23,7 +23,7 @@ export function plyFactor(n,across){
 }
 export function structural(p,head,impactSpeed,force,height){
  const pressure=p.density*9.81*max(0,head);
- const slam=.5*p.density*max(0,impactSpeed)**2*(p.impactFactor??1);
+ const slam=.5*p.density*max(0,impactSpeed)**2*(p.impactFactor??8);
  const q=pressure+slam,span=p.ribSpace/1000;
  const bottom=section(q,span,1,p.skin/1000,p.skinRef,p.fixed);
  bottom.fullStress=bottom.stress;
@@ -86,4 +86,3 @@ export function readLoads(s,dt=0){
    rel,impact,accel:(thrust+wind.X-drag)/(h.mass*1.05)};
  return structure;
 }
-

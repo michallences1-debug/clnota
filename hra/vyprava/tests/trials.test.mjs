@@ -76,6 +76,8 @@ test('Plný prierez, striedavé vrstvy, otočená lata aj spôsob podopretia',()
  const q=configuration(),f=d=>structural({...q,...d},1,2,0,0);
  assert.ok(Math.abs(f().rib.stress/f({ribWidth:20,ribHeight:45}).rib.stress-2.25)<1e-10);
  assert.ok(Math.abs(f().rib.stress/f({fixed:true}).rib.stress-1.5)<1e-10);
+ assert.equal(f().slam,16000);
+ assert.equal(f({impactFactor:0}).slam,0);
  assert.equal(f({impactFactor:5}).slam,10000);
  assert.equal(loadout(q).hull,loadout({...q,ribWidth:20,ribHeight:45}).hull);
 });

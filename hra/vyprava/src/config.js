@@ -41,7 +41,7 @@ export const groups=[
  ['Dno a výstuhy',[
   ['skin','Hrúbka preglejky','mm',9,4,22,1],['skinRef','Referencia napätia dna','MPa',12,3,60,1],
   ['plies','Počet vrstiev dosky','',5,[0,3,5,7]],['outerAcross','Vonkajšie vlákna naprieč člnom','',false],
-  ['impactFactor','Súčiniteľ nárazu vody','×',1,0,20,.25],
+  ['impactFactor','Náraz vody · odhad C','×',8,0,20,.25],
   ['ribSpace','Rozstup lát','mm',250,100,650,5],['ribSpan','Dĺžka poľa','m',1,.3,2.4,.05],
   ['ribWidth','Šírka laty','mm',45,15,120,1],['ribHeight','Výška laty','mm',20,10,90,1],
   ['ribRef','Referencia laty','MPa',22,4,75,1],['fixed','Votknuté konce','',false],
