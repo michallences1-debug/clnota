@@ -5,6 +5,7 @@ import {equipment} from './config.js';
 import {clamp} from './route.js';
 import {channel} from './channel.js';
 import {loadedHull} from './hydro.js';
+import {updateTurn} from './yaw.js';
 const {cos,sin,abs,min,max,hypot}=Math;
 export function townPoint([x,z]){
  return [-190.39815+1.001319567*x+.03738646145*z-6.49548e-10*x*x-2.64951e-9*z*z+1.753722e-7*x*z,
@@ -127,7 +128,7 @@ export class LocalVah {
    const azimuth=(s.windBearing??310)*Math.PI/180-(s.convergence||0);
    const wind=s.wind/3.6;
    s.current=ctx.speed;s.depth=ctx.depth;
-   const input={tah:keys.throttle ?? (keys.brake?-.6:keys.boost?1:0),otoc:-keys.steer,bok:keys.bok??(keys.lean||0)*.35,
+   const input={tah:keys.throttle ?? (keys.brake?-.6:keys.boost?1:0),otoc:0,bok:keys.bok??(keys.lean||0)*.35,
     prudX:ctx.dx*ctx.speed,prudZ:ctx.dz*ctx.speed,vietorX:-wind*sin(azimuth),vietorZ:wind*cos(azimuth)};
    if(s.config?.white||s.config?.lightbar&&s.config.lightbar!=='off')input.bok+=equipment(s.config).offset/(this.F.CLOVEK*b.ludia);
    // The original integrator accepts one normalized thrust. Scale its
@@ -138,9 +139,20 @@ export class LocalVah {
    }
    const a=s.ship.a,wX=input.vietorX-input.prudX,wZ=input.vietorZ-input.prudZ;
    const wx=wX*cos(a)-wZ*sin(a)-s.ship.u,wy=wX*sin(a)+wZ*cos(a)-s.ship.s;
+   const oldRate=-s.ship.w;
    const v=this.F.krokClna(b,s.ship,input,dt);
    v.motorN=keys.motorN||0;v.paddleN=keys.paddleN||0;
-   v.sailN=b.plachta?v.vietor.X-this.F.vietorNaCln(this.models.paddle,wx,wy).X:0;
+   const bare=b.plachta?this.F.vietorNaCln(loadedHull(s,this.models.paddle),wx,wy):v.vietor;
+   v.hullY=bare.Y;
+   v.sailN=v.vietor.X-bare.X;v.sailY=v.vietor.Y-bare.Y;
+   const turn=updateTurn(s,b,keys,v,wx,wy,oldRate,dt);
+   // A Town substep is at most 1/60 s, exactly one FYZ step. Position and
+   // apparent wind use its initial heading. Correct only the three outputs
+   // depending on the new yaw rate: heading, heel velocity and heel.
+   // In FYZ the roll moment m*.3*w*u is divided by the inertia m*.3.
+   const delta=(-turn.rate-s.ship.w)*s.ship.u*dt;
+   s.ship.w=-turn.rate;s.ship.a=a+s.ship.w*dt;
+   s.ship.rw+=delta;s.ship.r+=delta*dt;
    v.drive=b.tah*clamp(input.tah,-.6,1);v.bok=input.bok;s.forces=v;
    s.speed=hypot(v.vx,v.vz);s.boom=v.vietor?.rahno||0;
    s.roll=clamp(s.ship.r,-1.57,1.57);

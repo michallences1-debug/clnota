@@ -1,7 +1,7 @@
 // Optional, CPU-only endurance test. Runs the exact navigator and water model
 // without a browser. The driver steers and requests locks, never moves the hull.
 // Model time ignores rest stops, fuel, navigation rules and real vessel traffic.
-import {courseAt} from '../src/course.js';
+import {aheadOnCourse} from '../src/course.js';
 import {makeRoom} from './room.mjs';
 import {channel} from '../src/channel.js';
 import {performance} from 'node:perf_hooks';
@@ -39,7 +39,7 @@ while(sim.running&&!s.arrived&&s.station<end){
    const exit=q.phase==='exit',l=channel.locks.find(l=>l.id===q.id);
    const g=l.gates[exit?q.open:q.open+1],beyond=exit?45:0;
    waypoint={x:g.x+beyond*g.dx,z:g.z+beyond*g.dz};
- }else waypoint=courseAt(cur.s+min(28,max(10,min(cur.left,cur.right)*.32)));
+ }else waypoint=aheadOnCourse(s.x,s.z,cur,min(28,max(10,min(cur.left,cur.right)*.32)));
  const err=atan2(waypoint.x-s.x,s.z-waypoint.z)-s.yaw;
  input.steer=q?.active?0:max(-1,min(1,atan2(sin(err),cos(err))*2.8));
  let i=6;

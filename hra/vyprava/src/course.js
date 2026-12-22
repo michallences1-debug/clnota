@@ -31,3 +31,35 @@ export function chartCourse(){
   return [p.x,p.z];
  });
 }
+
+// The centre of a reservoir can be hundreds of metres from the lock channel.
+// Project locally onto its entrance/exit line and advance by metres *on that line*.
+// Asking the river axis for station + N can put the target behind the stern.
+export function aheadOnCourse(x,z,cur,metres){
+ for(const {a,b,path} of approaches){
+   if(cur.s<a-2||cur.s>b+2)continue;
+   let closest=Infinity,index=0,fraction=0;
+   for(let i=1;i<path.length;i++){
+     const u=path[i-1],v=path[i],dx=v.x-u.x,dz=v.z-u.z;
+     const l2=dx*dx+dz*dz;
+     if(!l2)continue;
+     const f=Math.max(0,Math.min(1,((x-u.x)*dx+(z-u.z)*dz)/l2));
+     const d=(x-u.x-f*dx)**2+(z-u.z-f*dz)**2;
+     if(d<closest){closest=d;index=i;fraction=f}
+   }
+   if(!index)break;
+   let rest=metres;
+   for(let i=index;i<path.length;i++){
+     const u=path[i-1],v=path[i],dx=v.x-u.x,dz=v.z-u.z;
+     const len=Math.hypot(dx,dz),offset=i===index?fraction:0;
+     if(!len)continue;
+     if(rest<=len*(1-offset)){
+       const f=offset+rest/len;
+       return {x:u.x+dx*f,z:u.z+dz*f};
+     }
+     rest-=len*(1-offset);
+   }
+   return courseAt(b+rest);
+ }
+ return courseAt(cur.s+metres);
+}

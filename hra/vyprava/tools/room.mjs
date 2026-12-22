@@ -12,7 +12,7 @@ const names=['Zadák','Predák'];
 const stream=['x','z','y','yaw','roll','pitch','throttle','speed','steer','boom','power','lean','stroke',
  'motorOn','paddleOn','strokePhase','bailing','splash','litres','waterLevel','freeboard','margin','draft','limit','current','depth','wind','windBearing',
  'convergence','reactions','wave','period','wavePhase','station','river','street','estimated','km','arrived','lock','ship','crewInput','hydro',
- 'lights','beam','whiteLight','battery','drawW','lux','structure','damage'];
+ 'lights','beam','whiteLight','battery','drawW','lux','structure','damage','turn'];
 let data;
 export async function makeRoom(saved){
  if(!data){

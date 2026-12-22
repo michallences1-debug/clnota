@@ -118,6 +118,7 @@ const captions={
  Stabilita:'Voľný bok sa meria od pokojnej hladiny. Bok nad vlnou zohľadňuje aj okamžitú vlnu a pohyb člna. '+directions,
  'Vietor a vlny':'Hs je významná výška vĺn. Zdanlivý vietor zahŕňa pohyb člna. '+directions,
  Sily:'Ťah spolu je súčet motora, pádiel a pozdĺžnej zložky sily plachty. Pozdĺžny vietor zahŕňa aj trup. Kladná bočná sila smeruje doprava.',
+ Stáčanie:'Kladný moment otáča provu doprava. Na udržanie kurzu pri údajoch nad ±100 % nestačí ani plná výchylka kormidla. Poloha síl aj odpor sú odhady.',
  Momenty:'Kladná hodnota nakláňa čln doprava. Vratný moment a tlmenie sú zobrazené so znamienkom, s ktorým pôsobia na čln.',
  Elektrina:'Príkon je súčet zapnutých svetiel. Zostávajúca kapacita vychádza z príkonu a času plavby pri nominálnom napätí 12,8 V.',
  Konštrukcia:'Zaťaženie vyjadruje najvyšší pomer napätia k zadanej referencii. Viac podrobností je v záložke Namáhanie.'
@@ -320,4 +321,3 @@ export class Instruments{
   }
  }
 }
-

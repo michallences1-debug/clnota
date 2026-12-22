@@ -57,6 +57,19 @@ export const catalog=[
  ['Elektrina','draw','Príkon','W',0,75],
  ['Elektrina','charge','Batéria','%',1,12],
  ['Konštrukcia','mastM','Ohyb sťažňa','N·m',0,100],
+ ['Stáčanie','yawAccel','Uhlové zrýchlenie','°/s²',2,5,1],
+ ['Stáčanie','yawPaddle','Od pádiel','N·m',1,100,1],
+ ['Stáčanie','yawWind','Vietor na trup','N·m',1,60,1],
+ ['Stáčanie','yawSail','Od plachty','N·m',1,100,1],
+ ['Stáčanie','yawWater','Bočný posun vo vode','N·m',1,100,1],
+ ['Stáčanie','yawSteer','Kormidlo','N·m',1,180,1],
+ ['Stáčanie','yawDamping','Tlmenie otáčania','N·m',1,90,1],
+ ['Stáčanie','yawNet','Výsledný moment','N·m',1,100,1],
+ ['Stáčanie','yawHold','Kormidlo na držanie kurzu','%',1,200,1],
+ ['Stáčanie','yawMax','Dostupný moment','N·m',1,120],
+ ['Stáčanie','yawCenter','Stred odporu od kormy','m',2,1],
+ ['Stáčanie','yawInertia','Moment zotrvačnosti','kg·m²',0,300],
+ ['Konštrukcia','waterEntry','Nárast hladiny pri dne','m/s',2,1],
 ];
 const palette=['#f4bd6f','#a4d5bb','#94c4eb','#e9a293','#dddc95'];
 export const metrics=Object.fromEntries(catalog.map(([group,key,label,unit,digits,span,signed],n)=>
@@ -67,7 +80,7 @@ Object.assign(metrics.margin,{color:palette[1]});
 const deg=180/Math.PI;
 const finite=x=>Number.isFinite(x)?Math.round(x*1e4)/1e4:null;
 export function reading(s,t){
- const a=s.reactions||{},h=s.hydro||{},u=s.ship||{},k=s.structure||{},crew=s.crewInput||s.soloInput;
+ const a=s.reactions||{},q=s.turn||{},h=s.hydro||{},u=s.ship||{},k=s.structure||{},crew=s.crewInput||s.soloInput;
  return [
   t,s.speed*3.6,u.u*3.6,u.s*3.6,a.accel,-u.w*deg,s.current*3.6,s.depth,s.depth==null?null:100*(s.depth-h.groundDraft),
   s.roll*deg,h.pitch*deg,u.rw*deg,h.mass,s.draft*100,s.freeboard*100,s.margin*100,s.limit,a.gz*100,a.kg*100,
@@ -75,6 +88,7 @@ export function reading(s,t){
   a.thrust,a.propulsion,a.motorN,a.paddleN,a.sailN,crew?.[0]?.pull||0,crew?.[1]?.pull||0,a.x,a.y,a.sail,-a.drag,a.lateral,
   a.windM,-a.restore,a.crewM,a.waveM,a.turn,-a.damping,a.rollM,
   k.peak*100,k.pressure/1000,k.slam/1000,k.bottom?.stress,k.rib?.stress,k.mast?.stress,s.drawW,100*s.battery,k.mast?.moment,
+  q.accel*deg,q.paddle,q.wind,q.sail,q.water,q.steering,q.damping,q.net,Number.isFinite(q.required)?q.required*100:null,q.capacity,q.centre,q.inertia,a.impact,
  ].map(finite);
 }
 export function csv(rows){
@@ -99,4 +113,3 @@ export class Recorder{
   this.push(reading(s,t));
  }
 }
-
