@@ -46,7 +46,9 @@ git clone https://github.com/michallences1-debug/clnota.git
 Úsek má 10 km. Začína 300 m pod hrádzou Kráľová, ide cez Dlhú nad Váhom a Šaľu a končí asi 2,5 km za železničným mostom.
 
 - **Skutočné, z OpenStreetMap:** tok, brehy, ostrovy, mosty, cesty, trate, pôdorysy budov, lesy a zakreslené hrádze.
-- **Odhadnuté:** hĺbka, výška brehov, hrádzí a väčšiny budov, piliere mostov, sklon hladiny. Na navigáciu sa to použiť nedá.
+- **Z leteckých snímok (`mapa/dno-letecky.json`):** poloha plytčín a deviatich prekážok, ktoré je na hladine vidno: spenená voda za pilierom železničného mosta, zvírená voda na km 8,72 a 9,53 a dva popadané stromy. Čo presne je pod spenenou vodou, zo snímky nevidno. Snímky sú z jedného dňa a hĺbka plytčín je odhad z farby vody.
+- **Z textu na webe:** pri nízkej vode asi 1,25 m nad cestným a 1,0 m pod železničným mostom. Stránka plavidla.sk už nefunguje, údaj je len z výpisu vyhľadávača a prietok pri ňom nepoznáme.
+- **Odhadnuté:** ostatná hĺbka, výška brehov, hrádzí a väčšiny budov, piliere mostov, sklon hladiny. Verejné meranie dna Váhu sme nenašli. Na navigáciu sa to použiť nedá.
 - Súradnice: X východ, Y hore, Z juh. Nula je stred Šale, Y = 0 je hladina pri prietoku 150 m³/s. Čln má rovnakú mierku.
 - Výšková mapa: čierna je −10 m, biela +20 m. Prvý bod leží na `x0`, `z0` z `vah-sala.json`.
 
@@ -84,4 +86,4 @@ node nastroje/export-model.js
 
 ## Licencie
 
-Údaje v `mapa/` a `hra/data.js`: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencia ODbL 1.0. V hre musí byť tento zdroj uvedený. Knižnica `hra/three.js` (r180) má licenciu MIT.
+Údaje v `mapa/` a `hra/data.js`: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licencia ODbL 1.0. V hre musí byť tento zdroj uvedený. Plytčiny a prekážky sú odvodené z [Ortofotomozaiky SR](https://www.skgeodesy.sk/geoportal/zbgis/ortofotomozaika/), © GKÚ Bratislava, NLC, licencia CC BY 4.0. Knižnica `hra/three.js` (r180) má licenciu MIT.

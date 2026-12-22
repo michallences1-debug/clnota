@@ -121,7 +121,8 @@ function inside(p, R) {
   }
 
   // ---- výšky
-  // Hĺbku nikto nezmeral. Úzke miesta sú hlbšie, aby v nich prúd nebol nereálne silný.
+  // Verejné meranie dna neexistuje. Základ je odhad, úzke miesta sú hlbšie, aby v nich prúd nebol nereálne silný.
+  // Potom sa dno zdvihne tam, kde je plytčina vidno na leteckej snímke, a pri dvoch plytkých úsekoch pri mostoch.
   const h = new Float32Array(W * H), isWet = (x, z) => { const i = Math.round((x - x0) / CELL), j = Math.round((z - z0) / CELL); return i >= 0 && j >= 0 && i < W && j < H && wet[j * W + i]; };
   const wide = axis.map((p, k) => { const a = axis[Math.max(0, k - 1)], b = axis[Math.min(axis.length - 1, k + 1)], l = dist(a, b), n = [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; let w = 0; for (const s of [1, -1]) for (let t = 0; t < 200; t += 2) { if (!isWet(p[0] + n[0] * t * s, p[1] + n[1] * t * s)) break; w += 2; } return w; });
   const shape = axis.map((_, k) => { let s = 0, c = 0; for (let j = -6; j <= 6; j++) if (wide[k + j]) { s += wide[k + j]; c++; } const w = s / c; return [Math.max(3, Math.min(6.5, DEPTH * Math.pow(110 / w, .75))), Math.min(45, w * .42)]; });
@@ -129,6 +130,13 @@ function inside(p, R) {
     const n = j * W + i, d = bank[n], x = x0 + i * CELL, z = z0 + j * CELL;
     if (wet[n]) { const s = shape[Math.round(near([x, z])[1] / 25)]; h[n] = -.25 - (s[0] - .25) * smooth(d / s[1]); }
     else h[n] = .15 + (BANK - .15) * smooth(d / 14) + (.35 * Math.sin(x / 83) * Math.cos(z / 97) + .15 * Math.sin(x / 31 + z / 23)) * smooth(d / 40);
+  }
+  const letecky = JSON.parse(fs.readFileSync(path.join(root, 'mapa', 'dno-letecky.json'), 'utf8')), snimka = letecky.hladina_snimky;
+  // Pri nízkej vode uvádzal web plavidla.sk hĺbku asi 1,25 m nad cestným a 1,0 m pod železničným mostom. Nízku vodu beriem ako -1,43 m.
+  const prahy = [{ s: 5040, pol: 170, dno: -1.43 - 1.25 }, { s: 7650, pol: 230, dno: -1.43 - 1.0 }];
+  for (let n = 0; n < h.length; n++) if (wet[n] && h[n] < -2) { const x = x0 + (n % W) * CELL, z = z0 + Math.floor(n / W) * CELL, s = near([x, z])[1]; for (const p of prahy) { const t = Math.abs(s - p.s) / p.pol; if (t < 1.6 && h[n] < p.dno) h[n] += (p.dno - h[n]) * (1 - smooth((t - .6) / 1)); } }
+  for (const [x, z, hl] of letecky.plytciny) { // plytčina zo snímky a jej svah do hĺbky
+    const ci = Math.round((x - x0) / CELL), cj = Math.round((z - z0) / CELL); for (let dj = -4; dj <= 4; dj++) for (let di = -4; di <= 4; di++) { const i = ci + di, j = cj + dj, n = j * W + i, d = Math.hypot(di, dj) * CELL; if (i < 0 || j < 0 || i >= W || j >= H || !wet[n] || d > 18) continue; h[n] = Math.max(h[n], snimka - hl - d * .11); }
   }
   const lines = [];
   for (const e of E) { // protipovodňové hrádze z mapy
@@ -202,7 +210,8 @@ function inside(p, R) {
   const data = {
     zdroj: '© OpenStreetMap contributors, ODbL 1.0, stav ' + map.osm3s.timestamp_osm_base,
     suradnice: 'metre, X východ, Y hore, Z juh; nula je ' + LAT0 + ' N ' + LON0 + ' E, Y = 0 je hladina',
-    vymyslene: 'hĺbka, výška brehov, hrádzí a väčšiny budov, piliere mostov, rýchlosť prúdu',
+    dno: 'Plytčiny a prekážky: ' + letecky.zdroj + '. Poloha je zo snímky, hĺbka je odhad z farby vody. Ostatná hĺbka je odhad.',
+    vymyslene: 'hĺbka mimo plytčín, výška brehov, hrádzí a väčšiny budov, piliere mostov, rýchlosť prúdu', prekazky: letecky.prekazky,
     mriezka: meta, os_rieky: axis.map(p => p.map(r1)), voda: water.filter(r => r.some(inBox)).map(r => r.filter((p, i) => !i || dist(p, r[i - 1]) > .2).map(p => p.map(r1))),
     hradze: lines.map(g => g.map(p => p.map(r1))), hradza_kralova: dam, mosty: bridges, cesty: roads, miesta: places, budovy: buildings, stromy: trees
   };

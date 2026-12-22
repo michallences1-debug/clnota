@@ -26,5 +26,5 @@ Dohadujeme sa v spoločnom mailovom vlákne.
 
 - výstuhy dna: pri polmetrových vlnách vychádzajú na hrane, vyššie laty (40 mm namiesto 20 mm) by to vyriešili
 - tlak vody na dno, ťah posádky a odpor trupu sú odhadnuté
-- hĺbka Váhu nie je zmeraná
+- hĺbka Váhu nie je zmeraná, plytčiny sú podľa leteckých snímok
 - pri dátach GKÚ treba pred nahratím overiť podmienky použitia

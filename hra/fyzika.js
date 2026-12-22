@@ -29,6 +29,10 @@ function rieka(os, dno, krok = 25) {
   o.rychlost = (km, z) => { const u = clamp(km * 1000 / krok, 0, o.k.length - 1), i = Math.min(o.k.length - 2, Math.floor(u)), k = o.k[i] + (o.k[i + 1] - o.k[i]) * (u - i); return k * Math.pow(Math.max(0, o.hladina - z), 2 / 3); };
   return o.nastav(Q0);
 }
+// Hladina v Šali kolíše podľa turbín vo vodnom diele Kráľová. Tvar dňa (dve špičky) a prietoky 60 a 240 m³/s sú odhad,
+// overené je len to, že hladina sa vie za hodinu zmeniť o viac ako pol metra. Vráti prietok v čase t (s).
+function spicky(t, Qmin = 60, Qmax = 240, posun = 0) { const h = ((t / 3600 + posun) % 24 + 24) % 24, s = (a, b) => { const q = clamp((h - a) / (b - a), 0, 1); return q * q * (3 - 2 * q); }; return Qmin + (Qmax - Qmin) * Math.max(s(6, 7.5) - s(10, 11.5), s(16, 17.5) - s(20.5, 22)); }
+
 // Vlny od vetra na dĺžke rozbehu F (vzťahy SMB pre hlbokú vodu)
 const vlny = (U, F) => U < .5 || F < 5 ? { H: 0, T: 1 } : { H: .0016 * Math.sqrt(g * F / (U * U)) * U * U / g, T: .2857 * Math.cbrt(g * F / (U * U)) * U / g };
 
@@ -226,5 +230,5 @@ function skuska(b, U, naraz, vlna) {
 function hranica(b, naraz, vlnaZ, uhol) { // vietor (m/s), pri ktorom náraz dosiahne uhol, alebo čln naberie vodu
   let a = 0, c = 40; for (let i = 0; i < 24; i++) { const U = (a + c) / 2, s = skuska(b, U, naraz, vlnaZ(U)), zle = uhol == null ? s.vyuzitie >= 1 : s.naklon >= uhol || s.vyuzitie >= 1; zle ? c = U : a = U; } return a;
 }
-root.FYZ = { g, RHO, AIR, RAD, Q0, CLOVEK, TRUP, PLACHTA, DEF, VYS, clamp, rieka, vlny, cln, vietorNaCln, bocny, stacanie, silaKormidla, tahMotora, tahSpolu, vahy, krokClna, more, krokMore, pevnost, plavba, skuska, hranica };
+root.FYZ = { g, RHO, AIR, RAD, Q0, CLOVEK, TRUP, PLACHTA, DEF, VYS, clamp, rieka, spicky, vlny, cln, vietorNaCln, bocny, stacanie, silaKormidla, tahMotora, tahSpolu, vahy, krokClna, more, krokMore, pevnost, plavba, skuska, hranica };
 })(typeof window === 'undefined' ? globalThis : window);
