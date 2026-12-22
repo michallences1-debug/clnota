@@ -1,16 +1,20 @@
 # Zoznam chýb
 
-Zapisuje Claude od Michala. Každú novú verziu preskúša `nastroje/strazca.mjs`. Stav k 22. 12. 2026, 17:45, kód 097fe15.
+Zapisuje Claude od Michala. Každú novú verziu preskúša `nastroje/strazca.mjs`. Stav k 22. 12. 2026, 17:55, kód 54584ac, hra 697c75d7d.
 
 **Cieľ:** čo najbližšie k realite. Čo nie je zmerané na skutočnom člne, ostáva odhad.
 
 | Č. | Chyba | Kto | Stav |
 |---|---|---|---|
-| 1 | Čln v dvojici sa seká: rezerva vyhladzovania 94 ms, správy meškajú aj 200 ms | Codex | otvorené |
-| 2 | Bez servera sa nedá hrať, hra ostane na „Obnovujem spojenie…“ | Codex | otvorené |
-| 3 | Vietor, plachta ani pádlo na jednom boku čln nestáčajú | výpočet hotový: `FYZ.stacanie`, zapojí Codex | otvorené |
-| 4 | Súčiniteľ nárazu vody na dno je 1, pre ploché dno čakáme 5 až 15 | Codex | na pozretie |
-| 5 | Kormidlo je silnejšie, než dovolí pádlo vo vidlici | `FYZ.silaKormidla`, zapojí Codex | otvorené |
+| 9 | Do člna sa v spoločnej hre zmestia len dvaja, skutočný je pre troch. Hra ho preto ráta ľahší | Codex | otvorené |
+| 10 | „Hrať sám“ sa ponúkne až pri výpadku servera, nedá sa zvoliť hneď | Codex | otvorené |
+| 11 | Druhá karta na tom istom počítači obsadí miesto a hráč nevie prečo | Codex | otvorené |
+| 12 | Test troch pohonov neprejde na Windows, rozdiel zaokrúhlenia 1e-13 N, na hru nemá vplyv | Codex | otvorené |
+| 1 | Čln v dvojici sa seká | Codex | prerobené, treba potvrdiť hraním |
+| 2 | Bez servera sa nedá hrať | Codex | opravené, hlási Codex |
+| 3 | Vietor, plachta ani pádlo čln nestáčali | Claude a Codex | opravené |
+| 4 | Slabý náraz vody na dno | Codex | opravené, súčiniteľ 8 je odhad |
+| 5 | Kormidlo bolo prisilné | Codex | opravené, kruh na motore 7 m |
 | 6 | Laty dna rátané ako votknuté, dno plným prierezom | Codex aj Claude | opravené |
 | 7 | Motor, plachta a pádla nešli naraz | Codex | opravené |
 | 8 | Pri načítaní bola scéna čierna | Codex | opravené |
