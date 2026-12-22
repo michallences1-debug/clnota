@@ -249,7 +249,7 @@ function shipState(x,z,yaw) {
   return {x,z,a:PI/2-yaw,u:0,s:0,w:0,r:0,rw:0};
 }
 function paddler(){
-  return {stroke:0,phase:0,lean:0,steer:0,reverse:false,bailing:0};
+  return {stroke:0,phase:0,lean:0,steer:0,reverse:false,bailing:0,pull:0};
 }
 
 // FYZ multiplies crew displacement by a reference mass of 90 kg per seat.
@@ -845,6 +845,14 @@ export class Town {
     if(this.y!==alt)this.lift=0;
   }
 
+  // A hidden rower must not finish a previous stroke after reboarding.
+  // Leave the phase and trim of every retained seat alone.
+  trimSolo(count){
+    if(!this.soloInput)return;
+    for(let i=count;i<this.soloInput.length;i++)this.soloInput[i]=paddler();
+    this.stroke=max(...this.soloInput.map(p=>p.stroke));
+  }
+
   // Port stern and starboard bow have independent blades. Pulling on the
   // port side turns the bow to starboard. With equal simultaneous strokes
   // the turning moments cancel. On recovery a blade exerts no thrust.
@@ -985,7 +993,8 @@ export class Town {
     let blocked=this.boatBlock(ship.x,ship.z,yaw);
     // The bathymetry covers the surveyed ten-kilometre reach only. Near
     // a shoal, let the crew back out towards deeper water after grounding.
-    const draft=this.hydro?.groundDraft??this.vah.models?.[this.power]?.ponor??.153;
+    // The pivoting leeboard kicks up and must not trigger a hull collision.
+    const draft=this.hydro?.hardDraft??this.hydro?.groundDraft??this.vah.models?.[this.power]?.ponor??.153;
     if(!blocked && ctx.depth!==null && ctx.depth<max(.4,draft+.15)){
       const depth=this.vah.flow(ship.x,ship.z,w.line,this.config).depth;
       if(depth!==null && depth<draft && depth<=ctx.depth)blocked='Plytčina';

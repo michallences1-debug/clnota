@@ -3,6 +3,7 @@
 // The shared FYZ angle is mathematical, hence the minus sign on ship.w.
 import plan from '../../../model/cln-data.json' with {type:'json'};
 import {paddleLength} from './paddle.js';
+import {boardEffect,boardShape,fullBoardForce} from './board.js';
 
 const {abs,min,max,sin,cos,sqrt,hypot}=Math;
 const numeric=(v,defaultValue=0)=>Number.isFinite(v)?v:defaultValue;
@@ -45,8 +46,10 @@ function sectionHeight(line,x){
 
 function hullData(s,b){
   const base=s.vah.models[s.power],p=s.config||{};
-  const prior=cache.get(base);
-  if(prior&&prior.mass===b.m&&prior.draft===b.ponor&&prior.trimA===p.trimA&&prior.trimB===p.trimB)return prior;
+  const prior=cache.get(base),board=s.hydro?.board;
+  const effect=boardEffect(b,board),station=numeric(board?.station,boardShape.x);
+  if(prior&&prior.mass===b.m&&prior.draft===b.ponor&&prior.trimA===p.trimA&&prior.trimB===p.trimB&&
+    prior.effect===effect&&prior.station===station)return prior;
   const G=s.vah.D.cln.tvar,depth=b.ponor;
   // Same 10 cm longitudinal stations as FYZ.cln. Accumulate first area
   // moments separately above and below the waterline.
@@ -67,7 +70,7 @@ function hullData(s,b){
   // The paired 40 mm runners share a projected silhouette. The board in
   // the sailing plan spans 1.81 to 2.15 m, with a 30 cm foot at -0.48 m.
   for(let i=0;i<36;i++)append((i+.5)*.1,.04*.1);
-  if(b.plachta)append(1.98,.32*limit(depth+.48,0,1));
+  if(effect)append(station,.32*limit(depth+boardShape.foot-boardShape.y,0,1)*effect);
   const centre=wetX/wet;
   const n=b.ludia;
   const sideArea=4.7*max(.1,b.volny),can=b.kanistre?.25:0;
@@ -93,7 +96,7 @@ function hullData(s,b){
     point(crewA,stations.zadak,numeric(p.trimA))+point(crewB,stations.hacik,numeric(p.trimB))+
     point(thirdSeat,stations.stred)+point(motor,-.115)+point(floats,1.98,.885+numeric(b.kanVon)+numeric(b.sirka)*.5)+
     (cargo+flood)*(2.8**2+1)/12+point(cargo+flood,2.03)+.55*b.m*second/wet;
-  const data={centre,air,inertia,density,draft:b.ponor,mass:b.m,trimA:p.trimA,trimB:p.trimB};
+  const data={centre,air,inertia,density,draft:b.ponor,mass:b.m,trimA:p.trimA,trimB:p.trimB,effect,station};
   cache.set(base,data);
   return data;
 }
@@ -146,9 +149,9 @@ export function updateTurn(s,b,keys,v,wx,wy,oldRate,dt){
   // Hull drag, board lift and the moment due to oblique flow are distinct
   // from yaw damping. The 2.2 m hull pressure station and 0.35 factor are
   // estimates in the project reference, not measured hydrodynamic data.
-  const board=b.plachta?-.5*s.vah.F.RHO*.22*3.2*max(.3,abs(u))*drift:0;
-  const hull=s.vah.F.bocny(b,u,drift)-board;
-  t.water=(2.20-c)*hull+(1.98-c)*board-.35*.55*b.m*u*drift;
+  const fullBoard=fullBoardForce(s.vah.F,b,u,drift);
+  const hull=s.vah.F.bocny(b,u,drift)-fullBoard;
+  t.water=(2.20-c)*hull+(h.station-c)*h.effect*fullBoard-.35*.55*b.m*u*drift;
   // Legacy saves without seat controls use a paired bow-and-stern pivot.
   const paired=keys.blades&&keys.paddleN===undefined&&b.ludia>1;
   const full=steeringCapacity(u,v.motorN,keys.motor,paired?2:1);

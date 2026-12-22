@@ -1,6 +1,8 @@
 // Diagnostic estimates, in SI. These compare a simplified section with user-selected
 // reference stresses. They are NOT failure criteria, material certificates or a load rating.
 import {engine} from './drives.js';
+import {loadedHull} from './hydro.js';
+import {lateralForce} from './board.js';
 import {clamp} from './route.js';
 const {cos,sin,PI,hypot,max,abs,atan2}=Math;
 export function section(q,span,width,height,limit,fixity){
@@ -74,14 +76,14 @@ export function readLoads(s,dt=0){
  const roll=u.r,weight=h.mass*F.g;
  const restore=b.moment(roll),crewM=crew*F.g*cos(roll);
  const thrust=s.lock?.active?0:dt&&Number.isFinite(v.drive)?v.drive:engine(s)?p.motorThrust*clamp(s.throttle,-.6,1):0;
- const drag=b.odpor(u.u),turn=h.mass*u.w*u.u*.3;
+ const wet=loadedHull(s,b),drag=wet.odpor(u.u),turn=h.mass*u.w*u.u*.3;
  const motorN=dt&&!s.lock?.active?v.motorN||0:engine(s)&&!s.lock?.active?p.motorThrust*s.throttle:0;
  const paddleN=dt&&!s.lock?.active?v.paddleN||0:0;
  const sailN=dt&&!s.lock?.active?v.sailN||0:b.plachta?wind.X-F.vietorNaCln(s.vah.models.paddle,appX,appY).X:0;
  s.reactions={motorN,paddleN,sailN,propulsion:motorN+paddleN+sailN,x:wind.X,y:wind.Y,windM:wind.naklon,sail:wind.plachta,thrust,drag,restore,
    crewM,turn,waveM:h.moment,damping:260*u.rw,
    rollM:wind.naklon+crewM+turn+h.moment-restore-260*u.rw,
-   lateral:F.bocny(b,u.u,u.s),kg:b.KG,gz:weight?restore/(b.m*F.g):0,
+   lateral:lateralForce(F,wet,u.u,u.s,h.board),kg:b.KG,gz:weight?restore/(b.m*F.g):0,
    apparent:hypot(appX,appY)*3.6,apparentSide:atan2(-appY,-appX)*180/PI,
    rel,impact,accel:(thrust+wind.X-drag)/(h.mass*1.05)};
  return structure;

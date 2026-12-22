@@ -4,6 +4,7 @@ import canopy from '../../../model/cln-strecha.obj';
 import mosquitoNet from '../assets/nature/sietka.obj';
 import plan from '../../../model/cln-data.json' with {type:'json'};
 import { buildCrew } from './crew.js';
+import {boardShape,motorShape} from './board.js';
 import { readParts, standardDimensions, dimensions, adjustedHull,
   hullProfile, timberProfiles } from './inspection.js';
 import { Parts, selectParts, wood, cloth } from './parts.js';
@@ -502,7 +503,13 @@ function motor(parts,mat) {
   const y1=Math.max(...bounds.map(p=>p[1]));
   const z=(Math.max(...bounds.map(p=>p[2]))+Math.min(...bounds.map(p=>p[2])))*.5;
   for(const f of parts.motor_noha)g.face(f.map(local),0x212b32);
-  g.loft([[-.17,.029,.064,0,z,0x1a292b],[.124,.049,.051,0,z,0x2c363a],
+  const M=motorShape,hub=M.hubY-draft,prop=center-M.hubX;
+  const leg=side=>M.leg.map(([x,y,w])=>[side*w,y-draft,center-x]);
+  const aLeg=leg(-1),bLeg=leg(1);
+  g.face(aLeg.slice().reverse(),0x1a292b);
+  g.face(bLeg,0x1a292b);
+  g.bridge(aLeg,bLeg,0x1a292b);
+  g.loft([[-.029,.029,.044,0,z,0x1a292b],[.124,.049,.051,0,z,0x2c363a],
     [.203,.067,.088,0,z-.01,0x232e33],[y0,.097,.117,0,z,0x1e272d],
     [y0+.032,.125,.132,0,z,0x333436],[y0+.048,.124,.147,0,z,0x811f1a],
     [y0+.064,.128,.145,0,z,0xb22920],[y1-.043,.123,.14,0,z-.005,0xda3823],
@@ -521,15 +528,43 @@ function motor(parts,mat) {
   g.rod([.248,.352,2.268],[.302,.344,2.062],.024,0x272d2c,8);
   for(let i=0;i<6;i++)g.rod([.297-i*.004,.345,2.073+i*.014],
     [.3-i*.004,.345,2.063+i*.014],.0255,0x101818,8);
-  g.ball([0,-.116,2.466],[.042,.044,.074],0x293439,10,5);
-  g.block([0,-.065,2.479],[.133,.008,.153],0x252f35);
-  g.rod([0,-.116,2.468],[0,-.116,2.573],.023,0x202c2e,9,.016);
+  g.ball([0,hub,2.466],[.042,.044,.074],0x293439,10,5);
+  g.block([0,.034-draft,2.479],[.133,.008,.153],0x252f35);
+  g.rod([0,hub,2.468],[0,hub,prop+.034],.023,0x202c2e,9,.016);
   for(let i=0;i<3;i++){
     const a=tau*i/3;
-    const p=(r,t,z)=>[cos(a+t)*r,sin(a+t)*r-.116,z];
-    g.quad(p(.01,0,2.522),p(.068,.102,2.523),p(.061,.73,2.556),p(.014,.95,2.551),0x445257);
+    const p=(r,t,z)=>[cos(a+t)*r,sin(a+t)*r+hub,prop+z];
+    g.quad(p(.01,0,-.015),p(M.radius,.102,0),p(.066,.73,.02),p(.014,.95,.014),0x445257);
   }
   return g.mesh(mat,'Dvojtakt • 5 koní');
+}
+
+// The OBJ shows the plywood only down to the drawn waterline at 152 mm.
+// Rebuild its entire 1.00 m trapezoid about the M12 pin so the visible
+// tip follows the same hinge and contact envelope as the river simulation.
+function leeboard(mat){
+  const g=new Parts(),d=boardShape;
+  const edge=(x)=>[[x,d.head,-d.top/2],[x,d.head,d.top/2],
+    [x,-d.foot,d.bottom/2],[x,-d.foot,-d.bottom/2]];
+  const a=edge(-d.thickness/2),b=edge(d.thickness/2);
+  for(const [i,points] of [a,b].entries()){
+    const face=i?points:points.slice().reverse();
+    g.face(face,0xd3a16a,face.map(([,y,z])=>wood(d.head-y,.5+z/d.top)));
+  }
+  g.bridge(a,b,0x96623b);
+  for(const k of [-1,1]){
+    g.rod([k*.012,0,0],[k*.015,0,0],.024,0xc0c0b9,12);
+    g.rod([k*.015,0,0],[k*.024,0,0],.0105,0x55574e,6);
+  }
+  g.rod([-.056,0,0],[.056,0,0],.006,0x81867d,8);
+  const mesh=g.mesh(mat,'Bočná doska • čap M12');
+  mesh.visible=false;
+  return {mesh,update(board,half,boom,wind){
+    const side=board?.side??(sign(boom||wind)||-1);
+    mesh.visible=side===-1||side===1;
+    mesh.position.set(side*(d.across+half),d.y-draft,center-d.x);
+    mesh.rotation.x=-Math.max(0,Math.min(PI/2,board?.angle||0));
+  }};
 }
 
 function fitRig(parts,roof,mat) {
@@ -544,9 +579,6 @@ function fitRig(parts,roof,mat) {
   if(!roof){
     for(const f of parts.drevo_tmave){
       if(f.some(v=>v[1]>1.1)||f.every(v=>abs(v[0]-2.8)<.065))g.face(f.map(local),0x965129);
-    }
-    for(const f of parts.preglejka){
-      if(f.some(v=>v[0]<2.31))g.face(f.map(local),0x825131);
     }
     for(const y of [.302,1.608,3.019]){
       g.rod([0,y,center-2.8],[0,y+.045,center-2.8],.044,0x243338,8);
@@ -787,11 +819,12 @@ function fittedGear(mat,width,dims){
   });
   section('prop',()=>{
     // Brass propeller and the matching gold identification bands.
-    g.rod([0,-.116,2.472],[0,-.116,2.592],.029,0xe0a44c,9,.022);
+    const hub=motorShape.hubY-draft;
+    g.rod([0,hub,2.472],[0,hub,2.612],.029,0xe0a44c,9,.022);
     for(let j=0;j<3;j++){
       const a=j*tau/3;
-      const p=(r,t,z)=>[cos(a+t)*r,sin(a+t)*r-.116,z];
-      g.quad(p(.01,0,2.527),p(.099,.106,2.521),p(.089,.72,2.56),p(.014,.94,2.551),0xe5a344);
+      const p=(r,t,z)=>[cos(a+t)*r,sin(a+t)*r+hub,z];
+      g.quad(p(.01,0,2.552),p(.092,.106,2.565),p(.089,.72,2.59),p(.014,.94,2.575),0xe5a344);
     }
     for(const s of [-1,1]){
       g.block([s*.081,.359,2.595],[.013,.071,.011],0xffc241);
@@ -1046,8 +1079,9 @@ export function makeBoat(){
     roughness:.74,metalness:.015});
   const outboard=motor(base,solid),flag=ensign(solid);
   const crew=buildCrew(new Parts(true),base.padla,solid,plan,center);
-  const tiller=new T.Vector3(),pivot=new T.Vector3(0,0,2.433);
+  const tiller=new T.Vector3(),pivot=new T.Vector3(0,0,center-motorShape.swivel);
   const sail=fitRig(cloth,false,solid),roof=fitRig(cover,true,solid);
+  const blade=leeboard(solid);sail.mesh.add(blade.mesh);
   const navigation=navigationLights(solid),screen=canopyNet(solid);
   roof.mesh.add(screen.mesh,screen.rolled);
   const surface={normal:new T.Vector3(),offset:0};
@@ -1088,12 +1122,12 @@ export function makeBoat(){
   let prev='';
   function update({time=0,dt=0,mode='paddle',speed=0,steer=0,lean=0,wind=0,
     showCrew=true,people=3,firstPerson=false,resting=false,reverse=false,
-    seat=0,crewInput=null,trimA=0,trimB=0,canopy=false,net=false,
+    seat=0,crewInput=null,trimA=0,trimB=0,trimC=0,canopy=false,net=false,
     lightbar=null,beam=false,whiteLight=false,
     widthExtra=0,heightExtra=0,ribHeight=20,skin=9,ribWidth=45,ribSpace=250,
     draft:loadedDraft,litres,slope,mast=0,tankOffset=0,leftWave=0,rightWave=0,
     motorOn=mode==='motor',paddleOn=mode==='paddle',
-    tanks=true,motorFitted=true,boom,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
+    tanks=true,motorFitted=true,boom,board,water=0,stroke=.6,gear=NO_GEAR,bailing=0}={}){
     if(widthExtra!==dims.widthExtra||heightExtra!==dims.heightExtra||skin!==dims.skin||
        ribHeight!==dims.ribHeight||ribWidth!==dims.ribWidth||ribSpace!==dims.ribSpace){
       const next=dimensions({widthExtra,heightExtra,skin,ribHeight,ribWidth,ribSpace});
@@ -1107,7 +1141,7 @@ export function makeBoat(){
     // stow his own blade when his right hand is needed at the tiller.
     const rowing=!!paddleOn&&people>Number(running);
     // Rotate around the clamp, then solve the helmsman's elbow to the grip.
-    outboard.rotation.y=running?steer*.226:0;
+    outboard.rotation.y=running?steer*motorShape.steering:0;
     outboard.position.copy(pivot).applyQuaternion(outboard.quaternion).negate().add(pivot);
     outboard.position.y=running&&!resting?.0017*sin(time*72):0;
     tiller.set(.289,.344,2.101).applyQuaternion(outboard.quaternion).add(outboard.position);
@@ -1135,9 +1169,12 @@ export function makeBoat(){
     const motion=rowing&&!screen.mesh.visible?'paddle':inactive;
     crew.update(time,dt,motion,speed,steer,lean,stroke,bailing,
       gear.includes('paddle'),showCrew?people:0,firstPerson,resting,reverse,tiller,
-      seat,crewInput,trimA,trimB,surface,running);
+      seat,crewInput,trimA,trimB,surface,running,trimC);
     flag.update(time,abs(speed),wind);
-    if(sail.mesh.visible)sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1,boom,mast);
+    if(sail.mesh.visible){
+      sail.update(time,wind,mode==='reef',prev==='sail'||prev==='reef'?dt:1,boom,mast);
+      blade.update(board,dims.widthExtra*.5,boom,wind);
+    }
     prev=mode;
   }
   update();

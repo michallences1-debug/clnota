@@ -29,6 +29,7 @@ export class Skipper{
  configure(config,record=true){
    const p=configuration(config),s=this.town,v=s.vah;
    const old=s.config;
+   if(old&&old.people!==p.people)s.trimSolo?.(min(old.people,p.people));
    if(engine(s)&&!p.motor)setDrives(s,{...arrangement(s),motor:false});
    if(s.power==='sail'||s.power==='reef')p.canopy=false;
    if(!old||geometryKeys.some(k=>old[k]!==p[k]))v.models=models(v,p);

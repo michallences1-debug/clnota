@@ -1,4 +1,5 @@
 import hullSource from '../../../model/cln-padla.obj';
+import {pitchFactor,taperStart,taperEnd} from './board.js';
 
 // Drawing axes in metres: x from the transom towards the bow, y above
 // the floor datum, z to starboard. Keep this module independent of Three.
@@ -82,8 +83,6 @@ export function hullProfile(dims=standardDimensions){
 // The plan view in plan/cln.html draws each outer centreline from
 // 3.16 m to 3.69 m at 80% of its original spacing. Use the same
 // projected centreline under the plywood for the paired runners.
-const taperStart=3.16,taperEnd=3.69;
-const pitchFactor=x=>1-.2*clamp((x-taperStart)/(taperEnd-taperStart),0,1);
 export function ribStations(dims=standardDimensions,x=0){
   const pitch=dims.ribSpace*.001*pitchFactor(x);
   return [-pitch,0,pitch];

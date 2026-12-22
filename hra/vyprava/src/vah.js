@@ -6,6 +6,7 @@ import {clamp} from './route.js';
 import {channel} from './channel.js';
 import {loadedHull} from './hydro.js';
 import {updateTurn} from './yaw.js';
+import {boardDemand,boardEffect,fullBoardForce} from './board.js';
 const {cos,sin,abs,min,max,hypot}=Math;
 export function townPoint([x,z]){
  return [-190.39815+1.001319567*x+.03738646145*z-6.49548e-10*x*x-2.64951e-9*z*z+1.753722e-7*x*z,
@@ -139,12 +140,20 @@ export class LocalVah {
    }
    const a=s.ship.a,wX=input.vietorX-input.prudX,wZ=input.vietorZ-input.prudZ;
    const wx=wX*cos(a)-wZ*sin(a)-s.ship.u,wy=wX*sin(a)+wZ*cos(a)-s.ship.s;
-   const oldRate=-s.ship.w;
+   const oldRate=-s.ship.w,oldDrift=s.ship.s;
    const v=this.F.krokClna(b,s.ship,input,dt);
    v.motorN=keys.motorN||0;v.paddleN=keys.paddleN||0;
    const bare=b.plachta?this.F.vietorNaCln(loadedHull(s,this.models.paddle),wx,wy):v.vietor;
    v.hullY=bare.Y;
    v.sailN=v.vietor.X-bare.X;v.sailY=v.vietor.Y-bare.Y;
+   if(b.plachta){
+     v.boardDemand=boardDemand(this.F,b,wx,wy,v.sailY);
+     // Shared FYZ includes the full leeboard force, evaluated at the new
+     // forward speed and the incoming drift. Remove only its lifted share.
+     const full=fullBoardForce(this.F,b,s.ship.u,oldDrift);
+     const effect=boardEffect(b,s.hydro?.board);
+     s.ship.s+=(effect-1)*full*dt/(b.m*1.6);
+   }
    const turn=updateTurn(s,b,keys,v,wx,wy,oldRate,dt);
    // A Town substep is at most 1/60 s, exactly one FYZ step. Position and
    // apparent wind use its initial heading. Correct only the three outputs

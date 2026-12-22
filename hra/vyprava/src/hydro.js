@@ -1,6 +1,7 @@
 // Additional hydrostatics for the skiff. SI throughout except litres,
 // degrees in the tabulated curve and wind bearings. Positive heel and
 // transverse displacement point to starboard. Positive pitch raises the bow.
+import {updateGround} from './board.js';
 const {PI,abs,sin,cos,tan,atan,sqrt,tanh,exp,min,max,floor,ceil,sign}=Math;
 const rad=PI/180, tau=2*PI;
 const limit=(v,a,b)=>max(a,min(b,v));
@@ -70,12 +71,10 @@ function sectionTable(shape,i){
   if(shape.rows[i])return shape.rows[i];
   const volume=new Float64Array(count+1),first=new Float64Array(count+1);
   const c=cos(i*rad),s=sin(i*rad);
-  let bottom=Infinity;
   for(const {length,v} of shape.sections){
     const q=v.map(([y,z])=>[y*c+z*s,z*c-y*s]);
     for(let k=0;k<4;k++){
       const [u,h]=q[k],[w,t]=q[(k+1)%4];
-      bottom=min(bottom,h);
       if(t===h)continue;
       const start=max(0,ceil((min(h,t)-low)/dz-.5));
       const end=min(count,ceil((max(h,t)-low)/dz-.5));
@@ -91,7 +90,7 @@ function sectionTable(shape,i){
     volume[j]=volume[j-1]+max(0,volume[j]);
     first[j]+=first[j-1];
   }
-  return shape.rows[i]={volume,first,bottom};
+  return shape.rows[i]={volume,first};
 }
 function atHeight(table,h){
   const i=limit((h-low)/dz,0,count-1e-8),j=floor(i);
@@ -356,9 +355,7 @@ function sample(s,h,dt,elapsed,emit){
   s.draft=wet.zw;
   s.freeboard=wet.fb;
   s.limit=floodingAngle(ref,s.litres,max(0,finite(s.wave)));
-  const d=abs(roll)/rad,i=min(39,floor(d));
-  const bottom=mix(sectionTable(ref.shape,i).bottom,sectionTable(ref.shape,i+1).bottom,d-i);
-  h.groundDraft=max(s.draft,s.draft-bottom-h.heave);
+  updateGround(s,b,h,roll,dt);
   if(!h.loss){
     if(abs(roll)>=40*rad)h.loss='Náklon prekročil rozsah výpočtu';
     else if(s.litres>=h.capacity)h.loss='Čln je plný vody';
