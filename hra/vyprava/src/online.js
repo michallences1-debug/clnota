@@ -51,6 +51,9 @@ export class CrewLink{
     this.app.note('Toto miesto už niekto obsadil. Voľné miesto si vyber hore.');
    }else if(m.type==='crew'){
     this.occupied=m.occupied;this.paint();
+   }else if(m.type==='history'){
+     const rec=this.app.sim.record;rec.reset();this.recordEpoch=m.epoch;
+     for(const row of m.rows||[])rec.push(row);
    }else if(m.type==='state')this.receive(m);
    else if(m.type==='warn')this.app.note(m.text);
   });
@@ -98,18 +101,22 @@ export class CrewLink{
    const first=this.serial===null,teleport=this.epoch!==m.epoch;
    this.epoch=m.epoch;
    if(this.revision!==m.revision){
-    this.revision=m.revision;n.configure(m.config);
+    this.revision=m.revision;n.configure(m.config,false);
     a.refreshPanel?.();a.world.force=true;
    }
+   if(this.recordEpoch!==m.epoch){n.record.reset();this.recordEpoch=m.epoch}
+   if(m.samples)for(const r of m.samples)n.record.push(r);
+   if(first||teleport||!n.record.last)n.record.sample(m.boat,m.elapsed,true);
    this.present=m.present;this.paint();
    n.running=m.running;n.loss=m.loss;n.stats=m.stats;n.length=m.length;
    if(!n.running||teleport||!this.queue.length)this.queue=[];
    if(teleport)a.world.center();
    if(!first){
     for(const ev of m.changes)if(ev.n>this.serial){
+      a.instruments?.event(ev);
       if(ev.seat===-1)a.emit(ev.event,ev.text);
       else {
-       if(ev.event==='set'||ev.seat!==this.seat)a.note(labels[ev.seat]+' · '+ev.text);
+       if(!(ev.event==='set'&&a.page==='tools')&&(ev.event==='set'||ev.seat!==this.seat))a.note(labels[ev.seat]+' · '+ev.text);
        if(['horn','bail','mode'].includes(ev.event))a.sound.fx(ev.event);
        if(ev.event==='set'&&a.page==='tools')a.changedBy?.(ev);
       }

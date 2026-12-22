@@ -1,3 +1,4 @@
+import {Instruments,instrumentsHUD} from './instruments.js';
 import {CrewLink} from './online.js';
 import {controls,changeOption,mirror,updateFields,resetControls} from './options.js';
 import {Stage} from './stage3d.js';
@@ -20,6 +21,7 @@ const hud=()=>`<div class="hud">
  <div class="corner nw mark">${icon('boat',38)}<div><h1 id="area">Šaľa</h1><div id="where" class="minor">Váh</div></div></div>
  <nav class="corner ne instrument">
  ${button('tools','Skúška člna a počasie · T','tools','<span>Skúška</span>')}
+ ${button('log','Merania a grafy · I','graph')}
  ${button('map','Mapa a presun · M','map')}
  ${button('camera','Pohľad · C','camera')}
  ${button('audio','Zvuk · N','mute')}
@@ -39,7 +41,7 @@ const hud=()=>`<div class="hud">
  </div><div id="vehicles" class="instrument controls" hidden>${Object.keys(symbol).map(m=>button(m,DRIVES[m],symbol[m],DRIVES[m])).join('')}</div></div>
  <button id="release" data-act="pause">${icon('play',18)}<span>Spustiť simuláciu</span><kbd>W</kbd></button>
  <div class="credit"><span>© OpenStreetMap contributors · Ortofotomozaika SR © GKÚ Bratislava, NLC</span><span><span id="buildId"></span> · Modelové údaje · neslúži na navigáciu</span></div>
- <div id="touch"></div>
+ <div id="touch"></div>${instrumentsHUD()}
  </div><div id="sheet"></div>`;
 function number(id,val,unit){const n=$('#'+id);let html=val+` <em>${unit}</em>`;if(n.innerHTML!==html)n.innerHTML=html}
 function text(id,v){let a=$('#'+id);if(a&&a.textContent!==String(v))a.textContent=v}
@@ -55,7 +57,8 @@ export class Helm {
  async start(){
   const initial=this.dev&&get(devKey,'sessionStorage'),remember=get(saveKey);
   const old=this.online?{prefs:remember?.prefs}:initial||remember;
-  const {quality,volume,muted,motion}=old?.prefs||{};
+  const {quality,volume,muted,motion,pins,folded}=old?.prefs||{};
+  Object.assign(this.settings,{pins,folded});
   if(['high','medium','low'].includes(quality)&&(!this.dev||quality!=='high'))this.settings.quality=quality;
   if(Number.isFinite(volume))this.settings.volume=clamp(volume);
   if(muted!=null)this.settings.muted=!!muted;
@@ -74,7 +77,7 @@ export class Helm {
   this.sound.set(this.settings);
   await this.progress?.('Načítavam oblohu a vodnú hladinu…');
   this.world.draw(this.sim.time,1/60);
-  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.connect();if(this.online)this.net=new CrewLink(this);this.updateUI();
+  $('#ui').innerHTML=hud();text('buildId',this.dev?'Vývoj':'V '+(document.documentElement.dataset.version||'lokálna'));this.instruments=new Instruments(this);this.connect();if(this.online)this.net=new CrewLink(this);this.updateUI();
   requestAnimationFrame(this.frame);
   setTimeout(()=>this.world.force=true,400);
   return this;
@@ -116,6 +119,7 @@ export class Helm {
  }
  emit(type,arg){
    if(type==='stamp')return;
+   if(!this.net&&['crash','stop','arrive','info','scrape'].includes(type))this.instruments.event({text:typeof arg==='string'?arg:'Kontakt s dnom'});
    if(type==='info'||type==='stop'||type==='arrive')this.note(arg,3500);
    if(type==='crash')this.note(typeof arg==='string'?arg:'Kontakt s brehom');
    if(['crash','bail','splash','scrape','carhorn','horn','mode'].includes(type))this.sound.fx(type);
@@ -123,7 +127,7 @@ export class Helm {
  activate(){this.sound.init();this.sound.set(this.settings)}
  connect(){
    const w=this.world,k=this.keys;
-   addEventListener('resize',()=>{w.resize();this.mapDraw?.()});
+   addEventListener('resize',()=>{w.resize();this.mapDraw?.();this.instruments?.paint(true)});
    addEventListener('pagehide',()=>this.save());
    addEventListener('blur',()=>{k.clear();w.drag=false;if(this.net)this.net.clear();else this.sim.running=false});
    document.addEventListener('visibilitychange',()=>{
@@ -148,8 +152,13 @@ export class Helm {
      if(e.repeat)return;
      this.activate();
      const cmd={Digit1:'paddle',Digit2:'sail',Digit3:'motor',KeyC:'camera',KeyH:'help',KeyM:'map',KeyP:'pause',KeyN:'audio',
-      KeyK:'lock',KeyR:'reset',KeyT:'tools',KeyV:'next',KeyF:'full',KeyB:'bail',KeyL:'lights',KeyG:'horn',KeyI:'log',Digit4:'roof',Tab:'ui',Escape:this.page?'close':'pause'}[e.code];
-     if(this.page){if(['close',this.page].includes(cmd))this.action('close');return}
+      KeyK:'lock',KeyR:'reset',KeyT:'tools',KeyV:'next',KeyF:'full',KeyB:'bail',KeyL:'lights',KeyG:'horn',KeyI:'log',KeyJ:'fold',Digit4:'roof',Tab:'ui',Escape:this.page?'close':'pause'}[e.code];
+     if(this.page){
+       if(['close',this.page].includes(cmd))this.action('close');
+       else if(['log','tools','fold'].includes(cmd))this.action(cmd);
+       else if(this.page==='log'&&cmd==='pause'){this.action(cmd);if(!this.net)this.resume=this.sim.running}
+       return;
+     }
      if(cmd){this.action(cmd);return}
      k.add(e.code);
      if(['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)&&!this.sim.running&&!this.sim.loss){
@@ -175,6 +184,7 @@ export class Helm {
  }
  action(c){
   const w=this.world,s=this.town,l=this.level,n=this.sim;
+  if(this.instruments.handle(c))return;
   if(['defaults','applyDefaults','cancelDefaults'].includes(c)){resetControls(this,c);return}
   if(c==='roof'){
    const value=!s.config.canopy;
@@ -189,7 +199,7 @@ export class Helm {
    if(c==='next'||Object.hasOwn(symbol,c)){this.note('V spoločnej plavbe zostávaš na člne.');return}
   }
   if(c==='close'){
-   $('#sheet').replaceChildren();this.page='';this.keys.clear();
+   $('#sheet').replaceChildren();this.page='';$('#ui').dataset.page='';this.keys.clear();
    if(!this.net)n.running=this.resume&&!n.loss;this.resume=false;
   }else if(c==='pause'){
    if(n.loss){this.note(n.loss+' · R na novú skúšku');return}
@@ -234,14 +244,17 @@ export class Helm {
  drawer(title,body){$('#sheet').innerHTML=`<section class="drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header><h2>${esc(title)}</h2>${button('close','Zavrieť · Esc','close')}</header>${body}</section>`}
  show(name){
   if(!this.page)this.resume=this.sim.running;
-  this.page=name;if(this.net)this.net.clear();else this.sim.running=false;this.keys.clear();
+  this.page=name;$('#ui').dataset.page=name;
+  if(this.net)this.net.clear();else this.sim.running=name==='log'&&!!this.resume&&!this.sim.loss;
+  this.keys.clear();
   const s=this.town,n=this.sim,p=s.config;
+  if(name==='log'){this.instruments.open();return}
   if(name==='tools'){
-    this.drawer('Skúška člna',controls(this));updateFields(this);
+    this.drawer('Nastavenia fyziky',controls(this));updateFields(this);
   }else if(name==='map'){
    this.drawer('Šaľa · 1 : 1',`<div class="jump">${Object.keys(symbol).map(m=>button(m,DRIVES[m],symbol[m],DRIVES[m])).join('')}</div><h3>Prejsť na miesto</h3>${places.map(a=>button('jump.'+a.id,a.name,symbol[a.mode],a.name,'place')).join('')}<p>Ortofotomozaika SR © GKÚ Bratislava, NLC. Budovy © GKÚ Bratislava. © OpenStreetMap contributors.</p>`);
   }else{
-   const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Skrátiť plachtu','2 znovu'],['Strecha','4'],['Plavebná komora','K'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale','M'],['Nastavenie skúšky','T'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
+   const help=[['Pohyb a kormidlo','W A S D'],['Pádla, plachta, motor','1 2 3'],['Skrátiť plachtu','2 znovu'],['Strecha','4'],['Plavebná komora','K'],['Presun hmotnosti','Q  E'],['Neutrál / stiahnuť plachtu','Medzerník'],['Poloha kamery','C'],['Rozhliadnuť sa','Ťah myšou'],['Vrátiť pohľad','Dvojklik'],['Mapa Šale','M'],['Nastavenia fyziky','T'],['Merania a grafy','I'],['Zbaliť živé grafy','J'],['Vyliať vodu','B'],['Zmena vozidla','V'],['Dron dolu / hore','Q  E'],['Nová skúška','R'],['Skryť prístroje','Tab'],['Pauza','P']];
    this.drawer('Ovládanie',`<p>Na pádlach drž W pre zábery. Pri motore W a S menia polohu plynu, ktorá potom zostáva nastavená. Dvojitým stlačením 2 zmenšíš plachtu.</p>${help.map(([a,b])=>`<div class="rule">${a}<kbd>${b}</kbd></div>`).join('')}<p>Simulátor vychádza z projektu Člnota. Výpočty a modelové údaje nenahrádzajú skúšku člna na vode.</p>`);
   }
  }
@@ -262,6 +275,7 @@ export class Helm {
    const lock=$('#lock');lock.hidden=!b||!s.lock;
    if(!lock.hidden){const a=s.lock;lock.disabled=a.phase!=='ready';lock.textContent=a.name+' · '+a.label+(a.remaining>0?' · '+Math.ceil(a.remaining)+' s':a.phase==='ready'?' · K':'')}
    if(this.page==='tools')updateFields(this);
+   this.instruments?.paint();
    if(this.net){this.net.paint();}
    selected('roof',s.config.canopy);
    text('where',b?(s.km!=null?'Úsek Kráľová   /   '+fmt(s.km,2)+' km':fmt((s.station||0)/1000,2)+' km · '+(s.river||'Váh')):'Šaľa   /   '+DRIVES[s.mode]);
@@ -295,7 +309,7 @@ export class Helm {
   }
   if(now>this.next){this.updateUI();this.next=now+80}
   if(!n.running&&!w.force&&!w.drag&&now<this.redraw)return;
-  this.redraw=now+1800;
+  this.redraw=now+(this.dev?1800:4500);
   w.draw(n.time,n.running?dt:0);
   this.sound.update({scene:!n.running?'pause':s.mode==='boat'?'river':s.mode,dt,speed:abs(s.speed),drive:s.power,wind:s.wind,
     effort:s.mode==='boat'?(s.power==='paddle'?s.stroke:abs(s.throttle)):Number(this.keys.has('KeyW')),storm:0,hull:100});

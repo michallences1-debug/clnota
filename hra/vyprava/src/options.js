@@ -22,13 +22,18 @@ export function controls(app){
   ${button('log','Prístroje a záznam skúšky · I','graph','Grafy a sily')}
   </div><div id="confirmDefaults" hidden><p>Obnoviť všetky parametre člna a počasia${online?' obom hráčom':''}? Poloha, prejdená trasa a voda v člne zostanú zachované.</p>
   ${button('applyDefaults','Obnoviť pôvodné hodnoty','reset','Obnoviť','primary')} ${button('cancelDefaults','Ponechať nastavenia','','Zrušiť')}</div>
-  <p id="changeBy" role="status">${title}</p>${groups.map(([name,rows],i)=>`<details class="params" ${i===(online?0:2)?'open':''}><summary>${name}</summary>
-    ${rows.map(a=>row(a,p,online)).join('')}</details>`).join('')}
+  <p id="changeBy" role="status">${title}</p><fieldset id="fields">${groups.map(([name,rows],i)=>`<details class="params" ${i===(online?0:2)?'open':''}><summary>${name}</summary>
+    ${rows.map(a=>row(a,p,online)).join('')}</details>`).join('')}</fieldset>
   <p>Hodnoty sú výpočty a modelové odhady. Prietok patrí k Váhu, násobiteľ a odklon menia miestny prúd. Výšky ťažísk sú nad dnom člna. Ostatný náklad nezahŕňa osobitne uvedené diely.</p>
   ${button('close','Späť k simulácii','back','Späť k simulácii','action')}`;
 }
 export function updateFields(app){
  const s=app.town;
+ const control=!app.net||(app.net.ready&&app.net.seat>=0);
+ const reset=document.querySelector('[data-act=defaults]');
+ if(reset)reset.disabled=!control;
+ const scope=document.getElementById('fields');
+ if(scope&&scope.disabled===control)scope.disabled=!control;
  const put=(n,v)=>{if(n&&n.textContent!==v)n.textContent=v};
  put(document.getElementById('weight'),fmt(s.hydro?.mass??app.sim.boat.m,1));
  put(document.getElementById('depthNow'),fmt(s.draft*100));

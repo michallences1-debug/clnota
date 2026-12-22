@@ -173,9 +173,21 @@ class Room {
    n.loss=last.loss||'';s.throttle=0;
    n.windAndWaves(0);n.readout();this.pause();
  }
- snapshot(){
+ history(){
+   return {type:'history',epoch:this.epoch,rows:this.sim.record.rows.slice(-300)};
+ }
+ snapshot(network=false){
    const n=this.sim,s=this.town,boat=pick(s,stream);
-   return {type:'state',tick:this.tick,revision:this.revision,epoch:this.epoch,
+   let samples;
+   if(network){
+    const count=n.record.n;
+    if(count!==this.sentCount||this.sentEpoch!==this.epoch){
+     const nrows=this.sentEpoch===this.epoch?Math.max(1,count-(this.sentCount||0)):1;
+     samples=n.record.rows.slice(-Math.min(nrows,20));
+     this.sentEpoch=this.epoch;this.sentCount=count;
+    }
+   }
+   return {type:'state',samples,tick:this.tick,revision:this.revision,epoch:this.epoch,
     present:[...this.presenceFlags],running:n.running,elapsed:n.elapsed,length:n.length,
     loss:n.loss,stats:n.stats,boat,config:s.config,mass:n.boat.m,changes:this.changes};
  }

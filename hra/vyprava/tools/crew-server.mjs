@@ -14,7 +14,7 @@ const GRACE_MS = 10_000;
 const TICK_MS = 16;
 const STATE_EVERY = 4; // každý 4. tik, približne 15 Hz
 const MAX_DT = 0.25; // po uspaní Macu nedobiehame celý výpadok
-const HEARTBEAT_MS = 1_500; // mŕtve spojenie skončí do 4,5 s
+const HEARTBEAT_MS = 5_000; // allow slow shader compilation on software renderers
 const RATE = 90; // správ za sekundu
 const BURST = 180;
 const JOIN_COST = 15;
@@ -52,9 +52,15 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
   }
 
   // Komu ešte neodišli staršie dáta, ten tento stav vynechá a dostane až niektorý novší.
-  function sendState(maxBuffered) {
+  let pausedSnapshot='',pausedAt=0;
+  function sendState(maxBuffered,force=false) {
     if (!peers.size) return;
-    const text = JSON.stringify(room.snapshot());
+    const packet=room.snapshot(true),text=JSON.stringify(packet);
+    if(packet.running===false){
+      const now=performance.now();
+      if(!force && text===pausedSnapshot && now-pausedAt<2000)return;
+      pausedAt=now;pausedSnapshot=text;
+    }else pausedSnapshot='';
     for (const peer of peers) {
       if (peer.ws.bufferedAmount > MAX_BUFFER) peer.ws.terminate();
       else if (peer.ws.bufferedAmount <= maxBuffered) push(peer,text);
@@ -112,7 +118,11 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
       send(peer, { type: 'seat', seat: index, key: seats[index].key });
       sendCrew();
     } else return;
-    sendState(JOIN_SLACK);
+    if(room.history && performance.now()-(peer.historyAt??-5000)>4000){
+      peer.historyAt=performance.now();
+      send(peer,room.history());
+    }
+    sendState(JOIN_SLACK,true);
   }
 
   function deliver(peer, msg) {
@@ -210,7 +220,7 @@ export function attachCrew(server, { room, prefix = '', publicHost = '', version
   const heartbeat = setInterval(() => {
     for (const peer of peers) {
       peer.over = 0;
-      if (peer.missed >= 2) peer.ws.terminate();
+      if (peer.missed >= 3) peer.ws.terminate();
       else {
         peer.missed++;
         peer.ws.ping();

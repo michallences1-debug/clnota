@@ -27,7 +27,7 @@ const d={
 };
 export const icon=(name,size=21)=>`<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="${d[name]||d.boat}"/></svg>`;
 export const esc=t=>String(t??'').replace(/[<>"'&]/g,v=>({'<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','&':'&amp;'}[v]));
-export const fmt=(n,dec=1)=>(Number.isFinite(n)?Number(n).toFixed(dec).replace('.',','):'—');
+export const fmt=(n,dec=1)=>(Number.isFinite(n)?Number(Math.abs(n)<.5*10**(-dec)?0:n).toFixed(dec).replace('.',','):'—');
 export const clock=sec=>new Date((sec%86400)*1000).toISOString().slice(11,19);
 export const deg=deg=>String(Math.round((deg%360+360)%360)%360).padStart(3,'0')+'°';
 export const button=(cmd,title,symbol,label='',cls='')=>`<button type="button" class="${cls}" data-act="${cmd}" title="${esc(title)}" aria-label="${esc(title)}">${symbol?icon(symbol):''}${label}</button>`;

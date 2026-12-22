@@ -1,4 +1,5 @@
 // All amounts in SI, except user-facing wind (km/h), degrees and litres.
+import {Recorder} from './readings.js';
 import {readLoads,planWarning,sailingRule} from './loads.js';
 import {hydroReset,hydroReadout,hydroStep} from './hydro.js';
 import {clamp,damp} from './route.js';
@@ -12,18 +13,19 @@ export function interpolate(table,r,k){
 }
 export class Skipper{
  constructor(town,config={}){
-  this.town=town;
+  this.town=town;this.record=new Recorder();
   this.running=false;this.elapsed=0;this.length=0;this.time=0;this.dt=0;
   this.events=[];this.stats={};this.clearTrial();
   this.configure(config);
  }
  clearTrial(){
+   this.record.reset();
    this.stats={maxRoll:0,maxSpeed:0,water:0,low:10,maxWind:0,peakLoad:0,peakBottom:0,peakRib:0,peakMast:0,maxThrust:0};
    const s=this.town;s.lastDelta=undefined;s.forces=null;s.reactions=null;s.litres=0;s.bailing=0;s.lean=0;s.splash=0;s.waterLevel=0;
    this.elapsed=0;this.length=0;this.time=0;this.loss='';this.events=[];s.wavePhase=0;s.crewInput=null;s.hydro=null;
    if(s.config)hydroReset(s);
  }
- configure(config){
+ configure(config,record=true){
    const p=configuration(config),s=this.town,v=s.vah;
    const old=s.config;
    if(s.power==='motor'&&!p.motor){s.power='paddle';s.throttle=0}
@@ -31,7 +33,7 @@ export class Skipper{
    if(!old||geometryKeys.some(k=>old[k]!==p[k]))v.models=models(v,p);
    if(!old||old.flow!==p.flow)v.river.nastav(p.flow);
    s.config=p;s.windBearing=p.windBearing;
-   this.windAndWaves(0);this.readout();
+   this.windAndWaves(0);this.readout(record);
  }
  windAndWaves(dt){
    const s=this.town,p=s.config;
@@ -46,10 +48,10 @@ export class Skipper{
     const c=v.flow(s.x,s.z,s.world.line,p);s.current=c.speed;s.depth=c.depth;
    }
  }
- readout(){
+ readout(record=true){
    const s=this.town,b=s.vah.models[s.power];
    this.boat=b;
-   hydroReadout(s);readLoads(s);
+   hydroReadout(s);readLoads(s);if(record)this.record.sample(s,this.elapsed,true);
  }
  power(m){
    const s=this.town;
@@ -90,6 +92,7 @@ export class Skipper{
      q.maxWind=max(q.maxWind,s.wind);q.low=min(q.low,s.margin);
      this.length+=hypot(s.x-x,s.z-z);
      q.water=max(q.water,s.litres);
+     this.record.sample(s,this.elapsed,!!h.loss);
      if(h.loss){this.loss=h.loss;this.running=false;emit('stop',this.loss)}
    }else{
     s.brake=input.brake;s.step(input,dt,emit);

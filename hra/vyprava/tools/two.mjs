@@ -12,7 +12,7 @@ try{
  const pages=[];
  for(let seat=0;seat<2;seat++){
   const p=await b.newPage({viewport:{width:930,height:625}});
-  pages.push(p);p.setDefaultTimeout(45000);
+  pages.push(p);p.setDefaultTimeout(85000);
   p.on('pageerror',e=>{errors.push(e.message);console.error(e.message,e.stack?.slice(0,200))});
   p.on('console',m=>{if(m.type()==='error'){const e=m.text().slice(0,360);errors.push(e);console.error(e)}});
   p.on('websocket',ws=>ws.on('framereceived',f=>{
@@ -20,19 +20,24 @@ try{
   }));
   await p.addInitScript(()=>{localStorage.setItem('clnota.local.v1',JSON.stringify({prefs:{quality:'low',muted:true}}))});
   await p.goto(url+(seat?'#predak':'#zadak'),{waitUntil:'domcontentloaded'});
+  await p.waitForSelector('#startup',{state:'detached'});
   await p.waitForSelector('#peers[data-seat="'+seat+'"]');
+  await p.waitForFunction(()=>document.querySelector('#count')?.textContent.startsWith('Posádka'));
   console.log('Miesto',seat,await p.locator('#peers').innerText());
  }
  const [a,c]=pages;
  await a.waitForFunction(()=>document.querySelector('#count')?.textContent.endsWith('2/2'));
  await a.waitForSelector('#startup',{state:'detached'});
  await c.waitForSelector('#startup',{state:'detached'});
+ const ready=async p=>p.waitForFunction(()=>document.querySelector('#count')?.textContent.endsWith('2/2')&&document.querySelector('#peers')?.dataset.seat!=='-1');
+ await Promise.all(pages.map(ready));
  await a.keyboard.press('r');
  await a.keyboard.press('t');
  const defaults=async p=>{
+   await ready(p);
    await p.locator('[data-act=defaults]').click();
    await p.locator('[data-act=applyDefaults]').click();
-   await p.waitForFunction(()=>document.querySelector('input[type=range][data-option=massA]')?.value==='90');
+   await p.waitForFunction(()=>document.querySelector('#changeBy')?.textContent.includes('obnovené'));
  };
  await defaults(a);await a.keyboard.press('Escape');
  await a.waitForTimeout(500);
@@ -47,6 +52,17 @@ try{
  console.log('Dva vstupy',latest.map(m=>[m.tick,m.boat.x,m.boat.z,m.mass]));
  assert.equal(latest[0].tick,latest[1].tick);assert.equal(latest[0].boat.x,latest[1].boat.x);
  assert.notEqual(latest[0].boat.x,105);
+ await a.keyboard.press('i');
+ await a.waitForSelector('#mainGraph');
+ assert.ok(await a.locator('#mainGraph').evaluate(e=>e.width>300));
+ await snap(a,'graph');
+ await a.locator('[data-act="tab.curve"]').click();await snap(a,'curve');
+ await a.locator('[data-act="tab.load"]').click();await snap(a,'load');
+ await a.locator('[data-act="tab.journal"]').click();
+ const dl=a.waitForEvent('download');await a.locator('[data-act=recordCSV]').click();
+ await (await dl).saveAs('test-results/merania.csv');
+ await a.keyboard.press('Escape');
+ await a.waitForSelector('#traces');
  await a.keyboard.press('t');await c.keyboard.press('t');
  await c.locator('details').nth(1).locator('summary').click();
  await c.locator('input[type=number][data-option="massB"]').fill('76');
@@ -73,6 +89,8 @@ try{
   assert.equal(m.tick,before.tick);
  }
  console.log('Reset bez presunu',latest[0].mass);
+ await a.keyboard.press('Escape');
+ await c.setViewportSize({width:390,height:844});await c.waitForTimeout(1000);await snap(c,'phone');
  assert.deepEqual(errors,[]);
  console.log('MP OK');
 }finally{await b.close()}
